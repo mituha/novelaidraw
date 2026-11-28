@@ -11,7 +11,7 @@ export type DiagramDirection = 'DOWN' | 'RIGHT' | 'UP' | 'LEFT';
 /**
  * ダイアグラム種別
  */
-export type DiagramKind = 'relation' | 'family';
+export type DiagramKind = 'relation' | 'family' | 'floor';
 
 /**
  * 相関図の矢印演算子種別
@@ -27,6 +27,26 @@ export type MarriageKind = '===' | '=.=';
  * 家系図の親子関係線種別
  */
 export type ParentChildKind = '->' | '-.->';
+
+/**
+ * 室内9方位ゾーン（間取り図用）
+ */
+export type CompassPosition = 'N' | 'NE' | 'E' | 'SE' | 'S' | 'SW' | 'W' | 'NW' | 'C';
+
+/**
+ * 上下左右の4方位（壁・接続方向用）
+ */
+export type CardinalDirection = 'N' | 'S' | 'E' | 'W';
+
+/**
+ * 間取り図のドア・通路種別
+ */
+export type FloorDoorKind = 'door' | 'sliding' | 'double' | 'secret' | 'opening' | 'wall';
+
+/**
+ * 間取り図の家具・任意図形種別
+ */
+export type FloorItemShape = 'rect' | 'rounded' | 'circle' | 'diamond' | 'mark' | 'stairs';
 
 /**
  * フロントマターおよびレンダリング設定
@@ -48,6 +68,10 @@ export interface PersonNodeIR {
   color?: string;
   status?: string;
   groupId?: string;
+  /** 間取り図で所属する部屋 ID */
+  roomId?: string;
+  /** 間取り図での室内配置方位 */
+  at?: CompassPosition;
   attributes: Record<string, string>;
 }
 
@@ -62,7 +86,7 @@ export interface GroupNodeIR {
 }
 
 /**
- * 人物相関図エッジの中間表現 (IR)
+ * 人物相関図・動線エッジの中間表現 (IR)
  */
 export interface RelationEdgeIR {
   id: string;
@@ -87,6 +111,74 @@ export interface FamilyUnionIR {
 }
 
 /**
+ * 間取り図の窓の中間表現 (IR)
+ */
+export interface FloorWindowIR {
+  id: string;
+  roomId: string;
+  label?: string;
+  wall: CardinalDirection;
+  status?: string;
+  attributes: Record<string, string>;
+}
+
+/**
+ * 間取り図の家具・任意図形の中間表現 (IR)
+ */
+export interface FloorItemIR {
+  id: string;
+  roomId: string;
+  label: string;
+  shape: FloorItemShape;
+  at?: CompassPosition;
+  color?: string;
+  attributes: Record<string, string>;
+}
+
+/**
+ * 間取り図の部屋の中間表現 (IR)
+ */
+export interface FloorRoomIR {
+  id: string;
+  label: string;
+  gridW: number;
+  gridH: number;
+  color?: string;
+  windows: FloorWindowIR[];
+  items: FloorItemIR[];
+  personIds: string[];
+  attributes: Record<string, string>;
+}
+
+/**
+ * 間取り図の部屋間接続（ドア・通路）の中間表現 (IR)
+ */
+export interface FloorConnectionIR {
+  id: string;
+  from: string;
+  to: string;
+  kind: FloorDoorKind;
+  dir?: CardinalDirection;
+  open?: string;
+  status?: string;
+  label?: string;
+  attributes: Record<string, string>;
+}
+
+/**
+ * 全ダイアグラム共通の吹き出し・注釈の中間表現 (IR)
+ */
+export interface NoteIR {
+  id: string;
+  targetId?: string;
+  roomId?: string;
+  text: string;
+  at?: CompassPosition;
+  color?: string;
+  attributes: Record<string, string>;
+}
+
+/**
  * パーサーが出力するグラフ中間表現 (Graph IR)
  */
 export interface GraphIR {
@@ -96,6 +188,9 @@ export interface GraphIR {
   groups: GroupNodeIR[];
   edges: RelationEdgeIR[];
   unions: FamilyUnionIR[];
+  rooms: FloorRoomIR[];
+  connections: FloorConnectionIR[];
+  notes: NoteIR[];
 }
 
 /**
@@ -128,7 +223,7 @@ export interface PositionedLabel {
 }
 
 /**
- * レイアウト後の人物カード情報
+ * レイアウト後の人物カード・人物ピン情報
  */
 export interface PositionedPersonNode {
   id: string;
@@ -164,6 +259,74 @@ export interface PositionedUnionNode {
 }
 
 /**
+ * レイアウト後の部屋情報（間取り図用）
+ */
+export interface PositionedRoom {
+  id: string;
+  room: FloorRoomIR;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * レイアウト後の窓情報（間取り図用）
+ */
+export interface PositionedFloorWindow {
+  id: string;
+  window: FloorWindowIR;
+  x: number;
+  y: number;
+  length: number;
+  wall: CardinalDirection;
+}
+
+/**
+ * レイアウト後のドア情報（間取り図用）
+ */
+export interface PositionedFloorDoor {
+  id: string;
+  connection: FloorConnectionIR;
+  /** 壁の中点座標 */
+  x: number;
+  y: number;
+  /** 開口幅 (px) */
+  width: number;
+  /** 壁の向き ('H': 水平壁＝上下部屋間, 'V': 垂直壁＝左右部屋間) */
+  orientation: 'H' | 'V';
+  /** 開く先の方角 ('N' | 'S' | 'E' | 'W') */
+  swingDir: CardinalDirection;
+  /** 蝶番の位置 ('start' | 'end') */
+  hingeSide: 'start' | 'end';
+}
+
+/**
+ * レイアウト後の家具・任意図形情報（間取り図用）
+ */
+export interface PositionedFloorItem {
+  id: string;
+  item: FloorItemIR;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * レイアウト後の吹き出し・注釈情報（全ダイアグラム共通）
+ */
+export interface PositionedNote {
+  id: string;
+  note: NoteIR;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  anchor?: Point2D;
+}
+
+/**
  * レイアウト後のエッジ種別
  */
 export type PositionedEdgeRole = 'relation' | 'marriage' | 'parent-child';
@@ -186,7 +349,7 @@ export interface PositionedEdge {
 }
 
 /**
- * ELKjs レイアウト結果から変換された SVG 描画用の確定グラフ構造
+ * レイアウト結果から変換された SVG 描画用の確定グラフ構造
  */
 export interface PositionedGraph {
   kind: DiagramKind;
@@ -200,4 +363,9 @@ export interface PositionedGraph {
   nodes: PositionedPersonNode[];
   unionNodes: PositionedUnionNode[];
   edges: PositionedEdge[];
+  rooms: PositionedRoom[];
+  windows: PositionedFloorWindow[];
+  doors: PositionedFloorDoor[];
+  items: PositionedFloorItem[];
+  notes: PositionedNote[];
 }

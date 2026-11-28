@@ -280,6 +280,11 @@ export function convertRelationLayoutToPositioned(
     groups,
     nodes,
     unionNodes: [],
-    edges
+    edges,
+    rooms: [],
+    windows: [],
+    doors: [],
+    items: [],
+    notes: []
   };
 }

@@ -10,8 +10,9 @@ export const NovelaidrawTerminals = {
     WS: /\s+/,
     HASH_COMMENT: /#[^\n\r]*/,
     SL_COMMENT: /\/\/[^\n\r]*/,
-    ID: /[a-zA-Z_][a-zA-Z0-9_]*/,
+    DIM_LIT: /[0-9]+x[0-9]+/,
     NUMBER_LIT: /-?[0-9]+(\.[0-9]+)?/,
+    ID: /[a-zA-Z_][a-zA-Z0-9_]*/,
     STRING: /"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/,
 };
 
@@ -19,6 +20,7 @@ export type NovelaidrawTerminalNames = keyof typeof NovelaidrawTerminals;
 
 export type NovelaidrawKeywordNames =
     | ","
+    | "--"
     | "---"
     | "-->"
     | "-.->"
@@ -31,15 +33,26 @@ export type NovelaidrawKeywordNames =
     | "["
     | "]"
     | "family"
+    | "floor"
+    | "for"
     | "group"
+    | "in-left"
+    | "in-right"
+    | "item"
+    | "note"
+    | "out-left"
+    | "out-right"
+    | "person"
     | "relation"
+    | "room"
+    | "window"
     | "{"
     | "}";
 
 export type NovelaidrawTokenNames = NovelaidrawTerminalNames | NovelaidrawKeywordNames;
 
 export interface AttributeBlock extends langium.AstNode {
-    readonly $container: FamilyIdentifierStatement | RelationIdentifierStatement;
+    readonly $container: FamilyIdentifierStatement | FloorIdentifierStatement | ItemDecl | NoteDecl | PersonDecl | RelationIdentifierStatement | RoomDecl | WindowDecl;
     readonly $type: 'AttributeBlock';
     entries: Array<AttributeEntry>;
 }
@@ -56,7 +69,7 @@ export function isAttributeBlock(item: unknown): item is AttributeBlock {
 export interface AttributeEntry extends langium.AstNode {
     readonly $container: AttributeBlock;
     readonly $type: 'AttributeEntry';
-    key: string;
+    key: IdentifierOrKeyword;
     value: AttrValue;
 }
 
@@ -70,13 +83,13 @@ export function isAttributeEntry(item: unknown): item is AttributeEntry {
     return reflection.isInstance(item, AttributeEntry.$type);
 }
 
-export type AttrValue = string;
+export type AttrValue = IdentifierOrKeyword | OpenDirection | string;
 
 export function isAttrValue(item: unknown): item is AttrValue {
-    return (typeof item === 'string' && (/"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/.test(item) || /[a-zA-Z_][a-zA-Z0-9_]*/.test(item) || /-?[0-9]+(\.[0-9]+)?/.test(item)));
+    return isIdentifierOrKeyword(item) || isOpenDirection(item) || (typeof item === 'string' && (/"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/.test(item) || /[0-9]+x[0-9]+/.test(item) || /-?[0-9]+(\.[0-9]+)?/.test(item)));
 }
 
-export type Diagram = FamilyDiagram | RelationDiagram;
+export type Diagram = FamilyDiagram | FloorDiagram | RelationDiagram;
 
 export const Diagram = {
     $type: 'Diagram'
@@ -127,7 +140,7 @@ export function isFamilyIdentifierStatement(item: unknown): item is FamilyIdenti
     return reflection.isInstance(item, FamilyIdentifierStatement.$type);
 }
 
-export type FamilyStatement = FamilyIdentifierStatement;
+export type FamilyStatement = FamilyIdentifierStatement | NoteDecl;
 
 export const FamilyStatement = {
     $type: 'FamilyStatement'
@@ -135,6 +148,59 @@ export const FamilyStatement = {
 
 export function isFamilyStatement(item: unknown): item is FamilyStatement {
     return reflection.isInstance(item, FamilyStatement.$type);
+}
+
+export interface FloorDiagram extends langium.AstNode {
+    readonly $type: 'FloorDiagram';
+    statements: Array<FloorStatement>;
+}
+
+export const FloorDiagram = {
+    $type: 'FloorDiagram',
+    statements: 'statements'
+} as const;
+
+export function isFloorDiagram(item: unknown): item is FloorDiagram {
+    return reflection.isInstance(item, FloorDiagram.$type);
+}
+
+export interface FloorIdentifierStatement extends langium.AstNode {
+    readonly $container: FloorDiagram;
+    readonly $type: 'FloorIdentifierStatement';
+    arrow?: RelationArrow;
+    attrs?: AttributeBlock;
+    connType?: IdentifierOrKeyword;
+    displayName?: string;
+    edgeAttrs?: AttributeBlock;
+    edgeLabel?: string;
+    id: string;
+    target?: string;
+}
+
+export const FloorIdentifierStatement = {
+    $type: 'FloorIdentifierStatement',
+    arrow: 'arrow',
+    attrs: 'attrs',
+    connType: 'connType',
+    displayName: 'displayName',
+    edgeAttrs: 'edgeAttrs',
+    edgeLabel: 'edgeLabel',
+    id: 'id',
+    target: 'target'
+} as const;
+
+export function isFloorIdentifierStatement(item: unknown): item is FloorIdentifierStatement {
+    return reflection.isInstance(item, FloorIdentifierStatement.$type);
+}
+
+export type FloorStatement = FloorIdentifierStatement | ItemDecl | NoteDecl | PersonDecl | RoomDecl | WindowDecl;
+
+export const FloorStatement = {
+    $type: 'FloorStatement'
+} as const;
+
+export function isFloorStatement(item: unknown): item is FloorStatement {
+    return reflection.isInstance(item, FloorStatement.$type);
 }
 
 export interface GroupDecl extends langium.AstNode {
@@ -156,16 +222,87 @@ export function isGroupDecl(item: unknown): item is GroupDecl {
     return reflection.isInstance(item, GroupDecl.$type);
 }
 
+export type IdentifierOrKeyword = 'family' | 'floor' | 'group' | 'item' | 'note' | 'person' | 'relation' | 'room' | 'window' | string;
+
+export function isIdentifierOrKeyword(item: unknown): item is IdentifierOrKeyword {
+    return item === 'room' || item === 'window' || item === 'item' || item === 'person' || item === 'note' || item === 'group' || item === 'relation' || item === 'family' || item === 'floor' || (typeof item === 'string' && (/[a-zA-Z_][a-zA-Z0-9_]*/.test(item)));
+}
+
+export interface ItemDecl extends langium.AstNode {
+    readonly $container: FloorDiagram | RoomDecl;
+    readonly $type: 'ItemDecl';
+    attrs?: AttributeBlock;
+    id: string;
+    label?: string;
+}
+
+export const ItemDecl = {
+    $type: 'ItemDecl',
+    attrs: 'attrs',
+    id: 'id',
+    label: 'label'
+} as const;
+
+export function isItemDecl(item: unknown): item is ItemDecl {
+    return reflection.isInstance(item, ItemDecl.$type);
+}
+
 export type MarriageOp = '=.=' | '===';
 
 export function isMarriageOp(item: unknown): item is MarriageOp {
     return item === '===' || item === '=.=';
 }
 
+export interface NoteDecl extends langium.AstNode {
+    readonly $container: FamilyDiagram | FloorDiagram | GroupDecl | RelationDiagram | RoomDecl;
+    readonly $type: 'NoteDecl';
+    attrs?: AttributeBlock;
+    id?: string;
+    target?: string;
+    text: string;
+}
+
+export const NoteDecl = {
+    $type: 'NoteDecl',
+    attrs: 'attrs',
+    id: 'id',
+    target: 'target',
+    text: 'text'
+} as const;
+
+export function isNoteDecl(item: unknown): item is NoteDecl {
+    return reflection.isInstance(item, NoteDecl.$type);
+}
+
+export type OpenDirection = 'in-left' | 'in-right' | 'out-left' | 'out-right';
+
+export function isOpenDirection(item: unknown): item is OpenDirection {
+    return item === 'in-left' || item === 'in-right' || item === 'out-left' || item === 'out-right';
+}
+
 export type ParentChildOp = '-.->' | '->';
 
 export function isParentChildOp(item: unknown): item is ParentChildOp {
     return item === '->' || item === '-.->';
+}
+
+export interface PersonDecl extends langium.AstNode {
+    readonly $container: FloorDiagram | RoomDecl;
+    readonly $type: 'PersonDecl';
+    attrs?: AttributeBlock;
+    id: string;
+    label?: string;
+}
+
+export const PersonDecl = {
+    $type: 'PersonDecl',
+    attrs: 'attrs',
+    id: 'id',
+    label: 'label'
+} as const;
+
+export function isPersonDecl(item: unknown): item is PersonDecl {
+    return reflection.isInstance(item, PersonDecl.$type);
 }
 
 export type RelationArrow = '---' | '-->' | '-.->' | '<-->' | '==>';
@@ -215,7 +352,7 @@ export function isRelationIdentifierStatement(item: unknown): item is RelationId
     return reflection.isInstance(item, RelationIdentifierStatement.$type);
 }
 
-export type RelationStatement = GroupDecl | RelationIdentifierStatement;
+export type RelationStatement = GroupDecl | NoteDecl | RelationIdentifierStatement;
 
 export const RelationStatement = {
     $type: 'RelationStatement'
@@ -225,6 +362,56 @@ export function isRelationStatement(item: unknown): item is RelationStatement {
     return reflection.isInstance(item, RelationStatement.$type);
 }
 
+export interface RoomDecl extends langium.AstNode {
+    readonly $container: FloorDiagram;
+    readonly $type: 'RoomDecl';
+    attrs?: AttributeBlock;
+    id: string;
+    label?: string;
+    statements: Array<RoomInnerStatement>;
+}
+
+export const RoomDecl = {
+    $type: 'RoomDecl',
+    attrs: 'attrs',
+    id: 'id',
+    label: 'label',
+    statements: 'statements'
+} as const;
+
+export function isRoomDecl(item: unknown): item is RoomDecl {
+    return reflection.isInstance(item, RoomDecl.$type);
+}
+
+export type RoomInnerStatement = ItemDecl | NoteDecl | PersonDecl | WindowDecl;
+
+export const RoomInnerStatement = {
+    $type: 'RoomInnerStatement'
+} as const;
+
+export function isRoomInnerStatement(item: unknown): item is RoomInnerStatement {
+    return reflection.isInstance(item, RoomInnerStatement.$type);
+}
+
+export interface WindowDecl extends langium.AstNode {
+    readonly $container: FloorDiagram | RoomDecl;
+    readonly $type: 'WindowDecl';
+    attrs?: AttributeBlock;
+    id?: string;
+    label?: string;
+}
+
+export const WindowDecl = {
+    $type: 'WindowDecl',
+    attrs: 'attrs',
+    id: 'id',
+    label: 'label'
+} as const;
+
+export function isWindowDecl(item: unknown): item is WindowDecl {
+    return reflection.isInstance(item, WindowDecl.$type);
+}
+
 export type NovelaidrawAstType = {
     AttributeBlock: AttributeBlock
     AttributeEntry: AttributeEntry
@@ -232,10 +419,19 @@ export type NovelaidrawAstType = {
     FamilyDiagram: FamilyDiagram
     FamilyIdentifierStatement: FamilyIdentifierStatement
     FamilyStatement: FamilyStatement
+    FloorDiagram: FloorDiagram
+    FloorIdentifierStatement: FloorIdentifierStatement
+    FloorStatement: FloorStatement
     GroupDecl: GroupDecl
+    ItemDecl: ItemDecl
+    NoteDecl: NoteDecl
+    PersonDecl: PersonDecl
     RelationDiagram: RelationDiagram
     RelationIdentifierStatement: RelationIdentifierStatement
     RelationStatement: RelationStatement
+    RoomDecl: RoomDecl
+    RoomInnerStatement: RoomInnerStatement
+    WindowDecl: WindowDecl
 }
 
 export class NovelaidrawAstReflection extends langium.AbstractAstReflection {
@@ -319,6 +515,60 @@ export class NovelaidrawAstReflection extends langium.AbstractAstReflection {
             },
             superTypes: []
         },
+        FloorDiagram: {
+            name: FloorDiagram.$type,
+            properties: {
+                statements: {
+                    name: FloorDiagram.statements,
+                    defaultValue: [],
+                    optional: true
+                }
+            },
+            superTypes: [Diagram.$type]
+        },
+        FloorIdentifierStatement: {
+            name: FloorIdentifierStatement.$type,
+            properties: {
+                arrow: {
+                    name: FloorIdentifierStatement.arrow,
+                    optional: true
+                },
+                attrs: {
+                    name: FloorIdentifierStatement.attrs,
+                    optional: true
+                },
+                connType: {
+                    name: FloorIdentifierStatement.connType,
+                    optional: true
+                },
+                displayName: {
+                    name: FloorIdentifierStatement.displayName,
+                    optional: true
+                },
+                edgeAttrs: {
+                    name: FloorIdentifierStatement.edgeAttrs,
+                    optional: true
+                },
+                edgeLabel: {
+                    name: FloorIdentifierStatement.edgeLabel,
+                    optional: true
+                },
+                id: {
+                    name: FloorIdentifierStatement.id
+                },
+                target: {
+                    name: FloorIdentifierStatement.target,
+                    optional: true
+                }
+            },
+            superTypes: [FloorStatement.$type]
+        },
+        FloorStatement: {
+            name: FloorStatement.$type,
+            properties: {
+            },
+            superTypes: []
+        },
         GroupDecl: {
             name: GroupDecl.$type,
             properties: {
@@ -336,6 +586,61 @@ export class NovelaidrawAstReflection extends langium.AbstractAstReflection {
                 }
             },
             superTypes: [RelationStatement.$type]
+        },
+        ItemDecl: {
+            name: ItemDecl.$type,
+            properties: {
+                attrs: {
+                    name: ItemDecl.attrs,
+                    optional: true
+                },
+                id: {
+                    name: ItemDecl.id
+                },
+                label: {
+                    name: ItemDecl.label,
+                    optional: true
+                }
+            },
+            superTypes: [FloorStatement.$type, RoomInnerStatement.$type]
+        },
+        NoteDecl: {
+            name: NoteDecl.$type,
+            properties: {
+                attrs: {
+                    name: NoteDecl.attrs,
+                    optional: true
+                },
+                id: {
+                    name: NoteDecl.id,
+                    optional: true
+                },
+                target: {
+                    name: NoteDecl.target,
+                    optional: true
+                },
+                text: {
+                    name: NoteDecl.text
+                }
+            },
+            superTypes: [FamilyStatement.$type, FloorStatement.$type, RelationStatement.$type, RoomInnerStatement.$type]
+        },
+        PersonDecl: {
+            name: PersonDecl.$type,
+            properties: {
+                attrs: {
+                    name: PersonDecl.attrs,
+                    optional: true
+                },
+                id: {
+                    name: PersonDecl.id
+                },
+                label: {
+                    name: PersonDecl.label,
+                    optional: true
+                }
+            },
+            superTypes: [FloorStatement.$type, RoomInnerStatement.$type]
         },
         RelationDiagram: {
             name: RelationDiagram.$type,
@@ -386,6 +691,52 @@ export class NovelaidrawAstReflection extends langium.AbstractAstReflection {
             properties: {
             },
             superTypes: []
+        },
+        RoomDecl: {
+            name: RoomDecl.$type,
+            properties: {
+                attrs: {
+                    name: RoomDecl.attrs,
+                    optional: true
+                },
+                id: {
+                    name: RoomDecl.id
+                },
+                label: {
+                    name: RoomDecl.label,
+                    optional: true
+                },
+                statements: {
+                    name: RoomDecl.statements,
+                    defaultValue: [],
+                    optional: true
+                }
+            },
+            superTypes: [FloorStatement.$type]
+        },
+        RoomInnerStatement: {
+            name: RoomInnerStatement.$type,
+            properties: {
+            },
+            superTypes: []
+        },
+        WindowDecl: {
+            name: WindowDecl.$type,
+            properties: {
+                attrs: {
+                    name: WindowDecl.attrs,
+                    optional: true
+                },
+                id: {
+                    name: WindowDecl.id,
+                    optional: true
+                },
+                label: {
+                    name: WindowDecl.label,
+                    optional: true
+                }
+            },
+            superTypes: [FloorStatement.$type, RoomInnerStatement.$type]
         }
     } as const satisfies langium.AstMetaData
 }

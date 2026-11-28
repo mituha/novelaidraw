@@ -435,6 +435,11 @@ export function convertFamilyLayoutToPositioned(
     groups: [],
     nodes,
     unionNodes,
-    edges
+    edges,
+    rooms: [],
+    windows: [],
+    doors: [],
+    items: [],
+    notes: []
   };
 }

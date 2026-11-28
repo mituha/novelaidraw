@@ -189,3 +189,106 @@ alice === bob`;
     expect(() => parseNovelaidraw(invalid)).toThrow(/構文解析エラー \(5行目/);
   });
 });
+
+describe('parseNovelaidraw (floor & note)', () => {
+  it('間取り図の部屋・窓・家具・人物・ドア接続・動線・吹き出しを正しくGraph IRへ変換できる', () => {
+    const dsl = `---
+title: 紅蓮館 2階犯行現場
+theme: sepia
+---
+floor
+
+room study "書斎（密室）" [size: 2x2] {
+  window "北窓" [at: N, status: locked]
+  item desk "執務机" [at: N, shape: rect]
+  item table "丸テーブル" [at: E, shape: circle]
+  item weapon "燭台" [at: C, shape: mark, color: "#ef4444"]
+  person lord "館の主人" [at: C, status: deceased, role: "被害者"]
+  note for lord "後頭部に打撲痕"
+}
+
+room hall "2階廊下" [size: 4x1]
+person alice "アリス" [in: hall, at: W, role: "探偵"]
+note memo1 "22:05 廊下到着" [in: hall, at: E]
+
+hall -- study : door [dir: N, open: in-left, status: locked, label: "内側から施錠"]
+alice -.-> study : "扉の隙間から確認" [type: rival]
+`;
+
+    const ir = parseNovelaidraw(dsl);
+    expect(ir.kind).toBe('floor');
+    expect(ir.rooms).toHaveLength(2);
+
+    const study = ir.rooms.find((r) => r.id === 'study')!;
+    expect(study).toMatchObject({
+      id: 'study',
+      label: '書斎（密室）',
+      gridW: 2,
+      gridH: 2,
+      personIds: ['lord']
+    });
+    expect(study.windows).toHaveLength(1);
+    expect(study.windows[0]).toMatchObject({
+      label: '北窓',
+      wall: 'N',
+      status: 'locked'
+    });
+    expect(study.items).toHaveLength(3);
+    expect(study.items[1]).toMatchObject({
+      id: 'table',
+      shape: 'circle',
+      at: 'E'
+    });
+
+    const hall = ir.rooms.find((r) => r.id === 'hall')!;
+    expect(hall).toMatchObject({ gridW: 4, gridH: 1, personIds: ['alice'] });
+
+    // 動線ターゲット study(部屋) や desk(家具) が人物ノードとして誤登録されないこと
+    expect(ir.nodes.map((n) => n.id)).toEqual(['lord', 'alice']);
+
+    expect(ir.connections).toHaveLength(1);
+    expect(ir.connections[0]).toMatchObject({
+      from: 'hall',
+      to: 'study',
+      kind: 'door',
+      dir: 'N',
+      open: 'in-left',
+      status: 'locked',
+      label: '内側から施錠'
+    });
+
+    expect(ir.edges).toHaveLength(1);
+    expect(ir.edges[0]).toMatchObject({
+      from: 'alice',
+      to: 'study',
+      arrow: '-.->',
+      label: '扉の隙間から確認'
+    });
+
+    expect(ir.notes).toHaveLength(2);
+    expect(ir.notes[0]).toMatchObject({
+      targetId: 'lord',
+      roomId: 'study',
+      text: '後頭部に打撲痕'
+    });
+    expect(ir.notes[1]).toMatchObject({
+      id: 'memo1',
+      roomId: 'hall',
+      at: 'E',
+      text: '22:05 廊下到着'
+    });
+  });
+
+  it('人物相関図でも共通注釈 note をパースできる', () => {
+    const dsl = `relation
+alice "アリス"
+note for alice "記憶喪失の主人公"
+`;
+    const ir = parseNovelaidraw(dsl);
+    expect(ir.notes).toHaveLength(1);
+    expect(ir.notes[0]).toMatchObject({
+      targetId: 'alice',
+      text: '記憶喪失の主人公'
+    });
+  });
+});

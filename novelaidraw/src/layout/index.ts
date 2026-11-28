@@ -1,0 +1,39 @@
+import ELK from 'elkjs/lib/elk.bundled.js';
+import type { DiagramDirection, GraphIR, PositionedGraph, RenderOptions } from '../types';
+import { buildFamilyElkGraph, convertFamilyLayoutToPositioned } from './family-layout';
+import { buildRelationElkGraph, convertRelationLayoutToPositioned } from './relation-layout';
+
+const elkInstance = new ELK();
+
+/**
+ * Graph IR に対して ELKjs レイアウト計算を実行し、確定座標付きの PositionedGraph を返す
+ */
+export async function layoutGraph(
+  ir: GraphIR,
+  options: RenderOptions = {}
+): Promise<PositionedGraph> {
+  const defaultDirection: DiagramDirection = ir.kind === 'family' ? 'DOWN' : 'RIGHT';
+  const direction = options.direction ?? ir.metadata.direction ?? defaultDirection;
+  const theme = options.theme ?? ir.metadata.theme ?? 'dark';
+  const title = options.title ?? ir.metadata.title;
+  const padding = options.padding ?? 24;
+
+  const effectiveIR: GraphIR = {
+    ...ir,
+    metadata: {
+      title,
+      theme,
+      direction
+    }
+  };
+
+  if (effectiveIR.kind === 'family') {
+    const { elkGraph, generations } = buildFamilyElkGraph(effectiveIR, direction);
+    const laidOut = await elkInstance.layout(elkGraph);
+    return convertFamilyLayoutToPositioned(effectiveIR, laidOut, generations, direction, padding);
+  }
+
+  const { elkGraph } = buildRelationElkGraph(effectiveIR, direction);
+  const laidOut = await elkInstance.layout(elkGraph);
+  return convertRelationLayoutToPositioned(effectiveIR, laidOut, direction, padding);
+}

@@ -1,0 +1,75 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build novelaidraw workspace
+        run: npm run build
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v4
+
+      - name: Prepare Jekyll documentation site
+        run: |
+          mkdir -p public_site/docs/notes
+          cp docs/_config.yml public_site/
+          cp -r docs/_layouts public_site/
+          cp -r docs/assets public_site/
+          cp docs/index.md public_site/docs/
+          cp -r docs/manual public_site/docs/
+          cp -r docs/dev public_site/docs/
+          cp -r making/notes/* public_site/docs/notes/
+          echo "Prepared public_site/docs/ successfully."
+          ls -la public_site/docs/
+
+      - name: Build docs with Jekyll
+        uses: actions/jekyll-build-pages@v1
+        with:
+          source: ./public_site
+          destination: ./_site
+
+      - name: Overlay novelaidraw-editor at site root
+        run: |
+          cp -r novelaidraw-editor/dist/* _site/
+          echo "Merged novelaidraw-editor/dist into _site/ root."
+          ls -la _site/
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./_site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

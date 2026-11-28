@@ -1,0 +1,25 @@
+{
+  "name": "novelaidraw-editor",
+  "private": true,
+  "version": "0.1.0",
+  "description": "GitHub Pages 対応の novelaidraw Web ライブプレビューエディター",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "novelaidraw": "^0.1.0",
+    "novelaidraw-react": "^0.1.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^6.0.1",
+    "typescript": "~6.0.2",
+    "vite": "^8.0.10"
+  }
+}

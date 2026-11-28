@@ -1,0 +1,83 @@
+#!/usr/bin/env node
+import { readFile, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { render, type DiagramDirection, type DiagramTheme } from 'novelaidraw';
+
+interface CliArgs {
+  inputPath?: string;
+  outputPath?: string;
+  theme?: DiagramTheme;
+  direction?: DiagramDirection;
+  help: boolean;
+}
+
+function printHelp(): void {
+  process.stdout.write(`novelaidraw-cli: 小説向け人物相関図・家系図 SVG 生成ツール
+
+使い方:
+  novelaidraw <input.ndraw> [オプション]
+  cat diagram.ndraw | novelaidraw - > out.svg
+
+オプション:
+  -o, --out <file>         出力SVGファイルパス (省略時は標準出力へ出力)
+  -t, --theme <theme>      テーマ上書き (light | dark | sepia)
+  -d, --direction <dir>    展開方向上書き (DOWN | RIGHT | UP | LEFT)
+  -h, --help               このヘルプを表示
+`);
+}
+
+function parseArgs(argv: string[]): CliArgs {
+  const result: CliArgs = { help: false };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '-h' || arg === '--help') {
+      result.help = true;
+    } else if (arg === '-o' || arg === '--out') {
+      result.outputPath = argv[++i];
+    } else if (arg === '-t' || arg === '--theme') {
+      result.theme = argv[++i] as DiagramTheme;
+    } else if (arg === '-d' || arg === '--direction') {
+      result.direction = argv[++i] as DiagramDirection;
+    } else if (!result.inputPath) {
+      result.inputPath = arg;
+    }
+  }
+  return result;
+}
+
+async function readStdin(): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin) {
+    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+async function main(): Promise<void> {
+  const args = parseArgs(process.argv.slice(2));
+  if (args.help || !args.inputPath) {
+    printHelp();
+    process.exit(args.help ? 0 : 1);
+  }
+
+  const inputText = args.inputPath === '-'
+    ? await readStdin()
+    : await readFile(resolve(args.inputPath), 'utf8');
+
+  const svg = await render(inputText, {
+    theme: args.theme,
+    direction: args.direction
+  });
+
+  if (args.outputPath) {
+    await writeFile(resolve(args.outputPath), svg, 'utf8');
+  } else {
+    process.stdout.write(svg + '\n');
+  }
+}
+
+main().catch((err) => {
+  const message = err instanceof Error ? err.message : String(err);
+  process.stderr.write(`Error: ${message}\n`);
+  process.exit(1);
+});

@@ -1,0 +1,16 @@
+{
+  "name": "novelaidraw-workspace",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "novelaidraw",
+    "novelaidraw-*"
+  ],
+  "scripts": {
+    "langium:generate": "npm run langium:generate -w novelaidraw",
+    "build": "npm run build -w novelaidraw",
+    "test": "npm test -w novelaidraw",
+    "dev": "npm run dev -w novelaidraw"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "projectName": "Novelaidraw",
+  "languages": [
+    {
+      "id": "novelaidraw",
+      "grammar": "src/parser/novelaidraw.langium",
+      "fileExtensions": [".ndraw", ".novelaidraw"]
+    }
+  ],
+  "out": "src/parser/generated",
+  "importExtension": ".js"
+}

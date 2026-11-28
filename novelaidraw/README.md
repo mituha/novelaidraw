@@ -65,6 +65,30 @@ alfred === elizabeth -> edward, mary
 
 ![家系図の出力例](../docs/manual/images/02_家系図_プレビュー.png)
 
+### 間取り図（`floor`）の例
+
+```text
+---
+title: 紅蓮館 2階犯行現場（見取り図）
+theme: sepia
+---
+floor
+
+room study "書斎（密室）" [size: 2x2] {
+  window "北窓" [at: N, status: locked]
+  item desk "執務机" [at: N, shape: rect]
+  item weapon "燭台" [at: C, shape: mark, color: "#ef4444"]
+  person lord "館の主人" [at: C, status: deceased, role: "被害者"]
+  note for lord "後頭部に打撲痕"
+}
+room hall "2階廊下" [size: 4x1] {
+  person alice "アリス" [at: W, role: "探偵", color: "#38bdf8"]
+}
+hall -- study : door [dir: N, open: in-left, status: locked, label: "内側から施錠"]
+```
+
+![間取り図の出力例](../docs/manual/images/06_間取り図_プレビュー.png)
+
 ### 公開 API
 
 | 関数 | 説明 |

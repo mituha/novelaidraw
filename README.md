@@ -25,6 +25,9 @@
 #### 家系図（`family`）の出力例
 ![家系図の出力例](./docs/manual/images/02_家系図_プレビュー.png)
 
+#### 間取り図・フロアプラン（`floor`）の出力例
+![間取り図の出力例](./docs/manual/images/06_間取り図_プレビュー.png)
+
 ---
 
 ## パッケージ構成（モノレポ）
@@ -64,5 +67,6 @@ npm run publish:dry-run
 * [基本設計仕様書](./docs/dev/01_novelaidraw基本設計仕様.md)
 * [GitHub Pages 公開仕様書](./docs/dev/02_GitHubPages公開仕様.md)
 * [npm パッケージ公開・運用仕様書](./docs/dev/03_npmパッケージ公開・運用仕様.md)
+* [間取り図および人物配置機能仕様書](./docs/dev/04_間取り図および人物配置機能仕様.md)
 * [DSL 記法マニュアル](./docs/manual/01_DSL記法マニュアル.md)
 * [メイキング連載記事目次](./making/notes/index.md)

@@ -2,10 +2,10 @@
 
 小説向け人物相関図・家系図描画ライブラリ `novelaidraw` の **React コンポーネントラッパー** です。
 
-* **Web ライブエディター（GitHub Pages）**: https://mituha.github.io/novelaidraw/
-* **公式ドキュメント**: https://mituha.github.io/novelaidraw/docs/
-* **DSL 記法マニュアル**: https://mituha.github.io/novelaidraw/docs/manual/01_DSL記法マニュアル.html
-* **GitHub リポジトリ**: https://github.com/mituha/novelaidraw
+* 🎨 **[Web ライブエディター (GitHub Pages)](https://mituha.github.io/novelaidraw/)**
+* 📚 **[公式ドキュメントポータル](https://mituha.github.io/novelaidraw/docs/)**
+* 📖 **[DSL 記法マニュアル](https://mituha.github.io/novelaidraw/docs/manual/01_DSL記法マニュアル.html)**
+* 🔗 **[GitHub リポジトリ](https://github.com/mituha/novelaidraw)**
 
 ---
 
@@ -44,6 +44,8 @@ export function CharacterRelation() {
   );
 }
 ```
+
+![人物相関図の出力例](../docs/manual/images/01_人物相関図_プレビュー.png)
 
 ### `NovelaidrawDiagramProps`
 

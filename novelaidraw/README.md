@@ -2,10 +2,10 @@
 
 小説執筆向けの **人物相関図（`relation`）** や **家系図（`family`）** を簡易テキスト（DSL）から自己完結した SVG 文字列として生成する、Pure TypeScript コアライブラリです。
 
-* **Web ライブエディター（GitHub Pages）**: https://mituha.github.io/novelaidraw/
-* **公式ドキュメント**: https://mituha.github.io/novelaidraw/docs/
-* **DSL 記法マニュアル**: https://mituha.github.io/novelaidraw/docs/manual/01_DSL記法マニュアル.html
-* **GitHub リポジトリ**: https://github.com/mituha/novelaidraw
+* 🎨 **[Web ライブエディター (GitHub Pages)](https://mituha.github.io/novelaidraw/)**
+* 📚 **[公式ドキュメントポータル](https://mituha.github.io/novelaidraw/docs/)**
+* 📖 **[DSL 記法マニュアル](https://mituha.github.io/novelaidraw/docs/manual/01_DSL記法マニュアル.html)**
+* 🔗 **[GitHub リポジトリ](https://github.com/mituha/novelaidraw)**
 
 ---
 
@@ -44,6 +44,8 @@ alice <--> carol : "宿敵" [type: rival]
 const svgString = await render(dsl);
 ```
 
+![人物相関図の出力例](../docs/manual/images/01_人物相関図_プレビュー.png)
+
 ### 家系図（`family`）の例
 
 ```text
@@ -60,6 +62,8 @@ mary "メアリー" [role: "第一王女"]
 
 alfred === elizabeth -> edward, mary
 ```
+
+![家系図の出力例](../docs/manual/images/02_家系図_プレビュー.png)
 
 ### 公開 API
 

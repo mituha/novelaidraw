@@ -8,9 +8,22 @@
 
 ブラウザ上ですぐに DSL の記述と SVG プレビューを試せます。
 
-* **Web ライブエディター (`novelaidraw-editor`)**: https://mituha.github.io/novelaidraw/
-* **公式ドキュメントポータル**: https://mituha.github.io/novelaidraw/docs/
-* **DSL 記法マニュアル**: https://mituha.github.io/novelaidraw/docs/manual/
+* 🎨 **[Web ライブエディター (`novelaidraw-editor`) を開く (GitHub Pages)](https://mituha.github.io/novelaidraw/)**
+* 📚 **[公式ドキュメントポータル](https://mituha.github.io/novelaidraw/docs/)**
+* 📖 **[DSL 記法マニュアル](https://mituha.github.io/novelaidraw/docs/manual/01_DSL記法マニュアル.html)**
+* 🛠️ **[開発者向け仕様書一覧](https://mituha.github.io/novelaidraw/docs/dev/)**
+* 📝 **[開発メイキング連載](https://mituha.github.io/novelaidraw/docs/notes/)**
+
+### 画面イメージ・描画サンプル
+
+#### `novelaidraw-editor`（Web ライブプレビュー）
+![novelaidraw-editor 画面](./docs/manual/images/03_Webエディター_人物相関図.png)
+
+#### 人物相関図（`relation`）の出力例
+![人物相関図の出力例](./docs/manual/images/01_人物相関図_プレビュー.png)
+
+#### 家系図（`family`）の出力例
+![家系図の出力例](./docs/manual/images/02_家系図_プレビュー.png)
 
 ---
 

@@ -2,10 +2,10 @@
 
 小説向け人物相関図・家系図描画ライブラリ `novelaidraw` をコマンドラインから利用し、DSL テキストから SVG ファイルを生成するための **CLI ラッパー** です。
 
-* **Web ライブエディター（GitHub Pages）**: https://mituha.github.io/novelaidraw/
-* **公式ドキュメント**: https://mituha.github.io/novelaidraw/docs/
-* **DSL 記法マニュアル**: https://mituha.github.io/novelaidraw/docs/manual/01_DSL記法マニュアル.html
-* **GitHub リポジトリ**: https://github.com/mituha/novelaidraw
+* 🎨 **[Web ライブエディター (GitHub Pages)](https://mituha.github.io/novelaidraw/)**
+* 📚 **[公式ドキュメントポータル](https://mituha.github.io/novelaidraw/docs/)**
+* 📖 **[DSL 記法マニュアル](https://mituha.github.io/novelaidraw/docs/manual/01_DSL記法マニュアル.html)**
+* 🔗 **[GitHub リポジトリ](https://github.com/mituha/novelaidraw)**
 
 ---
 
@@ -33,6 +33,10 @@ novelaidraw diagram.ndraw > diagram.svg
 # 標準入力 (-) から読み込み、テーマや方向を上書きして出力
 cat diagram.ndraw | novelaidraw - --theme sepia --direction DOWN -o out.svg
 ```
+
+### 出力 SVG イメージ例
+
+![人物相関図の出力例](../docs/manual/images/01_人物相関図_プレビュー.png)
 
 ### オプション一覧
 

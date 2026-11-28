@@ -7,7 +7,9 @@ description: 小説執筆向け 人物相関図・家系図ダイアグラム描
 
 小説執筆エディター `novelaide` / `novelaid-markdown` 向けの、簡易テキスト（DSL）から **人物相関図** や **家系図** などの SVG ダイアグラムを生成するライブラリ **`novelaidraw`** のドキュメントポータルです。
 
-* 🎨 **[novelaidraw-editor（Web ライブプレビュー）へ戻る](../)**
+* 🎨 **[novelaidraw-editor（Web ライブプレビュー）を開く](../)**
+
+![novelaidraw-editor 画面](./manual/images/03_Webエディター_人物相関図.png)
 
 ---
 

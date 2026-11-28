@@ -73,11 +73,22 @@ GitHub Actions 上で一時フォルダ `public_site/docs/notes/` に `making/no
 
 ---
 
-## 3. ビルド・構成の確認結果
+## 3. ビルド・構成と画面の確認結果
 
+* **公開サイト（GitHub Pages）**:
+  - Web ライブエディター: https://mituha.github.io/novelaidraw/
+  - 公式ドキュメントポータル: https://mituha.github.io/novelaidraw/docs/
 * **`docs/` ポータル一式**: `_config.yml`、`_layouts/default.html`、`assets/css/style.scss`、`index.md`、`manual/index.md`、`dev/index.md` を整備。
 * **`novelaidraw-editor`（`v0.1.1`）**: `npm run build` および `npm test` にて型チェック・全パッケージビルド・Vitest（10テスト）が正常完了。
 * **`.github/workflows/pages.yml`**: `main` ブランチへのプッシュおよび手動トリガーで自動ビルド＆ GitHub Pages デプロイを行うワークフローを配置。
+
+### 実際の画面（`novelaidraw-editor`）
+
+#### 人物相関図のライブ編集画面
+![Webエディター（人物相関図）](./images/03/03_Webエディター_人物相関図.png)
+
+#### 家系図のライブ編集画面
+![Webエディター（家系図）](./images/03/04_Webエディター_家系図.png)
 
 ---
 

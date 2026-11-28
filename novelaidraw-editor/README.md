@@ -2,9 +2,20 @@
 
 `novelaidraw` の人物相関図・家系図 DSL をブラウザ上で編集し、リアルタイムで SVG プレビューおよび保存が行える **Web ライブプレビューエディター** です。
 
-* **公開サイト（GitHub Pages）**: https://mituha.github.io/novelaidraw/
-* **公式ドキュメント**: https://mituha.github.io/novelaidraw/docs/
-* **GitHub リポジトリ**: https://github.com/mituha/novelaidraw
+* 🎨 **[公開サイトを開く (GitHub Pages)](https://mituha.github.io/novelaidraw/)**
+* 📚 **[公式ドキュメントポータル](https://mituha.github.io/novelaidraw/docs/)**
+* 📖 **[DSL 記法マニュアル](https://mituha.github.io/novelaidraw/docs/manual/01_DSL記法マニュアル.html)**
+* 🔗 **[GitHub リポジトリ](https://github.com/mituha/novelaidraw)**
+
+---
+
+## 画面プレビュー
+
+### 人物相関図モード
+![Webエディター（人物相関図）](../docs/manual/images/03_Webエディター_人物相関図.png)
+
+### 家系図モード
+![Webエディター（家系図）](../docs/manual/images/04_Webエディター_家系図.png)
 
 ---
 

@@ -1,6 +1,14 @@
 # `novelaidraw` DSL 記法マニュアル
 
+[← マニュアル一覧に戻る](./index.md) ｜ [🏠 ドキュメントトップ](../index.md) ｜ [🎨 Web ライブエディターで試す](https://mituha.github.io/novelaidraw/)
+
 `novelaidraw` は、小説執筆向けの **人物相関図（`relation`）** および **家系図（`family`）** をシンプルなテキストから SVG 図表として描画するための記法です。
+
+### Web ライブエディターでの試用
+
+ブラウザ上からすぐに記法を試して SVG プレビューを確認できます（[novelaidraw-editor (GitHub Pages)](https://mituha.github.io/novelaidraw/)）。
+
+![Web ライブエディター（人物相関図）](./images/03_Webエディター_人物相関図.png)
 
 ---
 
@@ -21,6 +29,10 @@ direction: RIGHT   # DOWN | RIGHT | UP | LEFT (相関図省略時: RIGHT, 家系
 | `title` | `タイトル` | 文字列 | 図の上部に表示するタイトル |
 | `theme` | `テーマ` | `light` / `dark` / `sepia` | カラーテーマ |
 | `direction` | `向き` | `DOWN` / `RIGHT` / `UP` / `LEFT` | グラフ全体の展開方向 |
+
+#### テーマ比較イメージ（`light` テーマの例）
+
+![人物相関図（light テーマ）](./images/05_人物相関図_ライトテーマ.png)
 
 ---
 
@@ -109,6 +121,10 @@ alice <--> carol : "宿敵" [type: rival]
 bob -.-> carol : "かつての師弟"
 ```
 
+#### 出力イメージ
+
+![人物相関図の出力イメージ](./images/01_人物相関図_プレビュー.png)
+
 ---
 
 ## 4. 家系図（`family`）の記法
@@ -181,3 +197,11 @@ alfred === elizabeth -> edward, mary
 alfred =.= rosa -> richard
 edward === sophia -> george
 ```
+
+#### 出力イメージ
+
+![家系図の出力イメージ](./images/02_家系図_プレビュー.png)
+
+---
+
+[← マニュアル一覧に戻る](./index.md) ｜ [🏠 ドキュメントトップ](../index.md) ｜ [🎨 Web ライブエディターで試す](https://mituha.github.io/novelaidraw/)

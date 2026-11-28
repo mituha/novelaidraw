@@ -204,4 +204,112 @@ edward === sophia -> george
 
 ---
 
+## 5. 間取り図・フロアプラン（`floor`）の記法
+
+先頭（フロントマターの直後）に `floor` と宣言して記述を開始します。座標を手書きで指定せず、部屋の繋がり・サイズ比・室内の方位から自動的に見取り図を生成します。
+
+### 5.1 部屋（`room`）の宣言
+
+```text
+room <ID> "<部屋名>" [size: <幅>x<高さ>, color: "<色>"] {
+  # 窓・家具・人物・吹き出しなどを記述
+}
+```
+
+* **`size`**: グリッド単位の縦横比（例: `2x2`, `4x1`）。省略時は室内要素数から自動決定されます。
+
+### 5.2 窓・家具（任意図形）・人物の配置
+
+部屋ブロック `{ ... }` の内部、または部屋の外（`in: <部屋ID>` を指定）に記述できます。
+
+#### 窓（`window`）
+```text
+window "<ラベル>" [at: N | S | E | W, status: locked | open | broken]
+```
+
+#### 家具・任意図形（`item`）
+```text
+item <ID> "<表示名>" [at: <方位>, shape: <図形種別>, color: "<色>"]
+```
+* **`at`（室内9方位）**: `N`, `NE`, `E`, `SE`, `S`, `SW`, `W`, `NW`, `C`（中央）。省略時は空きスペースへ自動配置されます（同一方位に複数要素があっても重ならないよう自動整列されます）。
+* **`shape`（図形種別）**: `rect`（長方形・既定）、`rounded`（角丸）、`circle`（円形テーブル等）、`diamond`（ひし形）、`mark`（×印・現場マーカー）、`stairs`（階段）。
+
+#### 人物（`person`）
+```text
+person <ID> "<名前>" [at: <方位>, role: "<役割>", status: deceased, color: "<色>", in: <部屋ID>]
+```
+* 部屋の外に `in: hall` のように書くことで、同じ間取り定義に対して時刻別の人物配置だけを切り替えて描くことも可能です。
+
+### 5.3 部屋の接続とドア（`--`）
+
+```text
+<元部屋ID> -- <先部屋ID> : <種別> [dir: N | S | E | W, open: <開き方>, status: locked, label: "<注記>"]
+```
+
+* **ドア種別**: `door`（開き戸・既定）、`sliding`（引き戸）、`double`（両開き）、`secret`（隠し扉）、`opening`（通路開口）。
+* **`dir`**: 接続元から見た接続先の配置方角（`N`: 北/上、`S`: 南/下、`E`: 東/右、`W`: 西/左）。省略時は自動配置されます。
+* **`open`**: 開き戸の開く方向（`in` / `out` / `in-left` / `in-right` / `out-left` / `out-right`）。`in` は接続先側、`out` は接続元側へドアが開きます。
+* **`status: locked`**: 鍵マーク（🔒）を表示します。
+
+### 5.4 動線・視線矢印
+
+人物相関図と同じ矢印演算子（`-->`, `==>`, `-.->`, `<-->`）で、人物の移動ルートや視線を表現できます。
+
+```text
+alice -.-> study : "扉の隙間から確認" [type: rival]
+```
+
+### 5.5 間取り図の記述例
+
+```text
+---
+title: 紅蓮館 2階犯行現場（見取り図）
+theme: sepia
+---
+floor
+
+room study "書斎（密室）" [size: 2x2] {
+  window "北窓" [at: N, status: locked]
+  item desk "執務机" [at: N, shape: rect]
+  item bookshelf "本棚" [at: W]
+  item table "丸テーブル" [at: E, shape: circle]
+  item weapon "燭台" [at: C, shape: mark, color: "#ef4444"]
+  person lord "館の主人" [at: C, status: deceased, role: "被害者"]
+  note for lord "後頭部に打撲痕"
+}
+
+room bedroom "隣室（客間）" [size: 2x2] {
+  window "北窓" [at: N]
+  item bed "ベッド" [at: NE, shape: rounded]
+  person butler "執事" [at: S, role: "第一発見者"]
+}
+
+room hall "2階廊下" [size: 4x1] {
+  person alice "アリス" [at: W, role: "探偵", color: "#38bdf8"]
+  note for alice "22:05 廊下に到着"
+}
+
+hall -- study : door [dir: N, open: in-left, status: locked, label: "内側から施錠"]
+hall -- bedroom : door [dir: N, open: in-right]
+study -- bedroom : secret [dir: E, label: "本棚裏の隠し通路"]
+
+alice -.-> study : "扉の隙間から確認" [type: rival]
+```
+
+---
+
+## 6. 全ダイアグラム共通：吹き出し・注釈（`note`）
+
+`relation`、`family`、`floor` のすべての図種で、任意の人物や要素へコメント・吹き出しを付与できます。
+
+```text
+# 特定の要素への紐付け（引き出し線付き吹き出し）
+note for alice "22:05 現場到着"
+
+# 独立したメモ（間取り図の部屋内や図中）
+note memo1 "西側の窓は外から施錠不可" [at: SW]
+```
+
+---
+
 [← マニュアル一覧に戻る](./index.md) ｜ [🏠 ドキュメントトップ](../index.md) ｜ [🎨 Web ライブエディターで試す](https://mituha.github.io/novelaidraw/)

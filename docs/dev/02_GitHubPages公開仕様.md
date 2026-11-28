@@ -96,3 +96,23 @@ GitHub 上でデプロイ先を有効化するため、一度だけ以下の設�
 2. 左メニューから **Pages** を選択する。
 3. **Build and deployment** の **Source** を「**`GitHub Actions`**」に変更する。
 4. `main` ブランチへのプッシュ後、Actions が成功すると `https://mituha.github.io/novelaidraw/` にて `novelaidraw-editor` および `/docs/` が公開されます。
+
+---
+
+## 6. スクリーンショット自動撮影基盤（`scripts/capture-screenshots.js`）
+
+マニュアル・README・メイキング記事のスクリーンショットを最新 UI に保ち続けるため、Playwright を用いた自動撮影スクリプトを用意しています。
+
+```powershell
+# novelaidraw-editor ビルド後に撮影を実行
+npm run build -w novelaidraw-editor
+npm run capture:screenshots
+```
+
+* **`scripts/capture-screenshots.js`**: `novelaidraw-editor/dist` をローカル静的サーバーで起動し、ヘッドレス Chrome/Edge（`deviceScaleFactor: 2`）で以下の5枚を撮影・配置します。
+  - `docs/manual/images/01_人物相関図_プレビュー.png`（`making/notes/images/02/` にもコピー）
+  - `docs/manual/images/02_家系図_プレビュー.png`（`making/notes/images/02/` にもコピー）
+  - `docs/manual/images/03_Webエディター_人物相関図.png`（`making/notes/images/03/` にもコピー）
+  - `docs/manual/images/04_Webエディター_家系図.png`（`making/notes/images/03/` にもコピー）
+  - `docs/manual/images/05_人物相関図_ライトテーマ.png`
+* GitHub Actions のビルド時には `docs/manual/images/` および `making/notes/images/` がそのまま `public_site/docs/` 配下にコピーされるため、GitHub Pages 上でも追加設定なしで画像が表示されます。

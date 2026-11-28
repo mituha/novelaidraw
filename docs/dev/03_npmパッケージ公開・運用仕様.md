@@ -31,7 +31,7 @@
   ```json
   {
     "type": "git",
-    "url": "https://github.com/mituha/novelaidraw.git",
+    "url": "git+https://github.com/mituha/novelaidraw.git",
     "directory": "<パッケージディレクトリ名>"
   }
   ```

@@ -2,20 +2,43 @@
   "name": "novelaidraw-cli",
   "version": "0.1.0",
   "description": "novelaidraw 用コマンドライン SVG 出力ラッパー",
+  "author": "Mizuki Mituha",
   "license": "MIT",
+  "homepage": "https://mituha.github.io/novelaidraw/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mituha/novelaidraw.git",
+    "directory": "novelaidraw-cli"
+  },
+  "bugs": {
+    "url": "https://github.com/mituha/novelaidraw/issues"
+  },
+  "keywords": [
+    "novelaide",
+    "novelaid",
+    "novelaidraw",
+    "cli",
+    "diagram",
+    "svg",
+    "novel"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "files": [
     "dist"
   ],
   "bin": {
-    "novelaidraw": "./dist/cli.js"
+    "novelaidraw": "dist/cli.js"
   },
   "scripts": {
     "build": "tsc",
+    "prepublishOnly": "npm run build",
     "test": "node --check dist/cli.js"
   },
   "dependencies": {
-    "novelaidraw": "^0.1.0"
+    "novelaidraw": "^0.1.1"
   },
   "devDependencies": {
     "@types/node": "^25.6.0",

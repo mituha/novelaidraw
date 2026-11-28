@@ -2,7 +2,31 @@
   "name": "novelaidraw",
   "version": "0.1.1",
   "description": "小説執筆向け 人物相関図・家系図ダイアグラム描画ライブラリ",
+  "author": "Mizuki Mituha",
   "license": "MIT",
+  "homepage": "https://mituha.github.io/novelaidraw/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mituha/novelaidraw.git",
+    "directory": "novelaidraw"
+  },
+  "bugs": {
+    "url": "https://github.com/mituha/novelaidraw/issues"
+  },
+  "keywords": [
+    "novelaide",
+    "novelaid",
+    "diagram",
+    "svg",
+    "novel",
+    "character-relationship",
+    "family-tree",
+    "langium",
+    "elkjs"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "files": [
     "dist"
@@ -21,6 +45,7 @@
     "langium:generate": "langium generate",
     "dev": "vite",
     "build": "npm run langium:generate && tsc --noEmit && vite build",
+    "prepublishOnly": "npm run build",
     "test": "vitest run"
   },
   "dependencies": {

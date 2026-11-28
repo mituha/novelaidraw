@@ -127,6 +127,15 @@ export function parse(code: string): GraphIR;
 
 // レイアウト計算のみ（Graph IR → 座標付きグラフ）
 export function layout(ir: GraphIR, options?: RenderOptions): Promise<PositionedGraph>;
+
+// 座標確定済みグラフから SVG 文字列を生成
+export function renderSvgFromLayout(graph: PositionedGraph): string;
 ```
+
+### ラッパー・アプリ利用形態
+
+* **React (`novelaidraw-react`)**: `<NovelaidrawDiagram code={dsl} theme="dark" />`
+* **CLI (`novelaidraw-cli`)**: `novelaidraw input.ndraw -o output.svg`（`-` で標準入力読み込み対応）
+* **Web エディター (`novelaidraw-editor`)**: `vite build` による静的ファイルをそのまま GitHub Pages 等へ配信可能（`base: './'`）
 
 * 詳細はユーザー向けマニュアル [01_DSL記法マニュアル.md](../manual/01_DSL記法マニュアル.md) を参照してください。

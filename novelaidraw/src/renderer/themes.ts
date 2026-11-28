@@ -19,6 +19,18 @@ export interface ThemePalette {
   titleColor: string;
   unionDotFill: string;
   edgePresets: Record<string, string>;
+  floorRoomBg: string;
+  floorWallStroke: string;
+  floorHeaderBg: string;
+  floorItemBg: string;
+  floorItemBorder: string;
+  floorDoorColor: string;
+  floorSecretColor: string;
+  floorLockedColor: string;
+  floorWindowColor: string;
+  noteBg: string;
+  noteBorder: string;
+  noteText: string;
 }
 
 export const THEME_PALETTES: Record<DiagramTheme, ThemePalette> = {
@@ -47,7 +59,19 @@ export const THEME_PALETTES: Record<DiagramTheme, ThemePalette> = {
       family: '#60a5fa',
       hostile: '#ef4444',
       trust: '#22c55e'
-    }
+    },
+    floorRoomBg: '#162032',
+    floorWallStroke: '#94a3b8',
+    floorHeaderBg: '#1e293b',
+    floorItemBg: '#273549',
+    floorItemBorder: '#64748b',
+    floorDoorColor: '#38bdf8',
+    floorSecretColor: '#f59e0b',
+    floorLockedColor: '#ef4444',
+    floorWindowColor: '#7dd3fc',
+    noteBg: '#fef3c7',
+    noteBorder: '#f59e0b',
+    noteText: '#451a03'
   },
   light: {
     background: '#ffffff',
@@ -74,7 +98,19 @@ export const THEME_PALETTES: Record<DiagramTheme, ThemePalette> = {
       family: '#2563eb',
       hostile: '#dc2626',
       trust: '#16a34a'
-    }
+    },
+    floorRoomBg: '#f8fafc',
+    floorWallStroke: '#334155',
+    floorHeaderBg: '#e2e8f0',
+    floorItemBg: '#e2e8f0',
+    floorItemBorder: '#64748b',
+    floorDoorColor: '#0284c7',
+    floorSecretColor: '#d97706',
+    floorLockedColor: '#dc2626',
+    floorWindowColor: '#0ea5e9',
+    noteBg: '#fef9c3',
+    noteBorder: '#ca8a04',
+    noteText: '#422006'
   },
   sepia: {
     background: '#f5efe6',
@@ -101,7 +137,19 @@ export const THEME_PALETTES: Record<DiagramTheme, ThemePalette> = {
       family: '#1d4ed8',
       hostile: '#b91c1c',
       trust: '#15803d'
-    }
+    },
+    floorRoomBg: '#fbf7f0',
+    floorWallStroke: '#4a3529',
+    floorHeaderBg: '#eadfd0',
+    floorItemBg: '#ede0cf',
+    floorItemBorder: '#8d7361',
+    floorDoorColor: '#8d5b4c',
+    floorSecretColor: '#b45309',
+    floorLockedColor: '#b91c1c',
+    floorWindowColor: '#5c7c89',
+    noteBg: '#fff8db',
+    noteBorder: '#b45309',
+    noteText: '#451a03'
   }
 };
 

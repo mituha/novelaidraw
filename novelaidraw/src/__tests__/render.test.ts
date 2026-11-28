@@ -119,6 +119,76 @@ a "アリス"
     const svg = await render(dsl, { theme: 'light' });
     expect(svg).toContain('nd-theme-light');
   });
+
+  it('間取り図 (floor) のDSLから部屋隣接・ドア開閉アーク・窓・家具図形・人物・吹き出しを描画できる', async () => {
+    const dsl = `---
+title: 紅蓮館 2階犯行現場（見取り図）
+theme: sepia
+---
+floor
+
+room study "書斎（密室）" [size: 2x2] {
+  window "北窓" [at: N, status: locked]
+  item desk "執務机" [at: N, shape: rect]
+  item bookshelf "本棚" [at: W]
+  item table "丸テーブル" [at: E, shape: circle]
+  item weapon "燭台" [at: C, shape: mark, color: "#ef4444"]
+  person lord "館の主人" [at: C, status: deceased, role: "被害者"]
+  note for lord "後頭部に打撲痕"
+}
+
+room bedroom "隣室（客間）" [size: 2x2] {
+  window "北窓" [at: N]
+  item bed "ベッド" [at: NE, shape: rounded]
+  person butler "執事" [at: S, role: "第一発見者"]
+}
+
+room hall "2階廊下" [size: 4x1] {
+  person alice "アリス" [at: W, role: "探偵", color: "#38bdf8"]
+  note for alice "22:05 廊下に到着"
+}
+
+hall -- study : door [dir: N, open: in-left, status: locked, label: "内側から施錠"]
+hall -- bedroom : door [dir: N, open: in-right]
+study -- bedroom : secret [dir: E, label: "本棚裏の隠し通路"]
+
+alice -.-> study : "扉の隙間から確認" [type: rival]
+`;
+
+    const ir = parse(dsl);
+    const pos = await layout(ir);
+
+    const study = pos.rooms.find((r) => r.id === 'study')!;
+    const bedroom = pos.rooms.find((r) => r.id === 'bedroom')!;
+    const hall = pos.rooms.find((r) => r.id === 'hall')!;
+
+    // 部屋同士が壁を接して隣接配置されていること
+    expect(study.x + study.width).toBe(bedroom.x);
+    expect(study.y + study.height).toBe(hall.y);
+    expect(pos.doors).toHaveLength(3);
+
+    const svg = await render(dsl);
+    expect(svg).toContain('nd-floor-room');
+    expect(svg).toContain('nd-floor-window');
+    expect(svg).toContain('nd-door-arc');
+    expect(svg).toContain('nd-door-secret');
+    expect(svg).toContain('nd-shape-circle');
+    expect(svg).toContain('nd-shape-mark');
+    expect(svg).toContain('nd-floor-person');
+    expect(svg).toContain('nd-note');
+    expect(svg).toContain('内側から施錠');
+    expect(svg).toContain('後頭部に打撲痕');
+  });
+
+  it('人物相関図でも共通吹き出し note を描画できる', async () => {
+    const dsl = `relation
+alice "アリス"
+note for alice "記憶喪失"
+`;
+    const svg = await render(dsl);
+    expect(svg).toContain('nd-note');
+    expect(svg).toContain('記憶喪失');
+  });
 });
 
 describe('relation spline helper', () => {

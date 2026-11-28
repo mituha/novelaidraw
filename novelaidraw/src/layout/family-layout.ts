@@ -8,6 +8,7 @@ import type {
   PositionedPersonNode,
   PositionedUnionNode
 } from '../types';
+import { layoutNotes, type BoxRect } from './note-layout';
 import { measurePersonCardSize } from './text-measure';
 
 /**
@@ -422,6 +423,23 @@ export function convertFamilyLayoutToPositioned(
     }
   }
 
+  const targetBoxes = new Map<string, BoxRect>();
+  const occupied: BoxRect[] = [];
+  for (const n of nodes) {
+    const r = { x: n.x, y: n.y, width: n.width, height: n.height };
+    targetBoxes.set(n.id, r);
+    occupied.push(r);
+  }
+  const { notes, maxWidth: noteMaxW, maxHeight: noteMaxH } = layoutNotes(
+    ir,
+    targetBoxes,
+    occupied,
+    [],
+    padding
+  );
+  maxX = Math.max(maxX, noteMaxW);
+  maxY = Math.max(maxY, noteMaxH);
+
   const titleOffset = ir.metadata.title ? 44 : 0;
 
   return {
@@ -440,6 +458,6 @@ export function convertFamilyLayoutToPositioned(
     windows: [],
     doors: [],
     items: [],
-    notes: []
+    notes
   };
 }

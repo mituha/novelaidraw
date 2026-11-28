@@ -1,0 +1,320 @@
+import type {
+  Point2D,
+  PositionedFloorDoor,
+  PositionedFloorItem,
+  PositionedFloorWindow,
+  PositionedNote,
+  PositionedPersonNode,
+  PositionedRoom
+} from '../types';
+import { escapeXml, type ThemePalette } from './themes';
+
+/**
+ * 右上に方位コンパス記号 (N ↑) を描画する
+ */
+export function renderCompass(canvasWidth: number, palette: ThemePalette): string {
+  const cx = canvasWidth - 34;
+  const cy = 34;
+  return `<g class="nd-floor-compass" transform="translate(${cx}, ${cy})">
+  <circle cx="0" cy="0" r="16" fill="${palette.cardBg}" stroke="${palette.floorWallStroke}" stroke-width="1.2" opacity="0.9" />
+  <path d="M 0 -10 L 4 2 L 0 -1 L -4 2 Z" fill="${palette.floorDoorColor}" />
+  <text x="0" y="12" text-anchor="middle" fill="${palette.textPrimary}" font-size="9" font-weight="700">N</text>
+</g>`;
+}
+
+/**
+ * 部屋（床面・建築壁・タイトルラベル）を SVG として描画する
+ */
+export function renderRoom(roomPos: PositionedRoom, palette: ThemePalette): string {
+  const { room, x, y, width, height } = roomPos;
+  const fill = room.color ?? palette.floorRoomBg;
+
+  return `<g class="nd-floor-room" data-id="${escapeXml(room.id)}">
+  <rect x="${x}" y="${y}" width="${width}" height="${height}" fill="${escapeXml(fill)}" stroke="${palette.floorWallStroke}" stroke-width="4" />
+  <rect x="${x + 3}" y="${y + 3}" width="${Math.max(0, width - 6)}" height="${Math.max(0, height - 6)}" fill="none" stroke="${palette.floorWallStroke}" stroke-width="0.8" opacity="0.5" />
+  <rect x="${x + 4}" y="${y + 4}" width="${Math.max(0, width - 8)}" height="26" fill="${palette.floorHeaderBg}" opacity="0.85" />
+  <text x="${x + 12}" y="${y + 21}" fill="${palette.textPrimary}" font-size="13" font-weight="700">${escapeXml(room.label)}</text>
+</g>`;
+}
+
+/**
+ * 部屋の壁上の窓を描画する
+ */
+export function renderWindow(winPos: PositionedFloorWindow, palette: ThemePalette): string {
+  const { window: win, x, y, length, wall } = winPos;
+  const isHorizontal = wall === 'N' || wall === 'S';
+  const color = palette.floorWindowColor;
+  const parts: string[] = [];
+
+  if (isHorizontal) {
+    parts.push(
+      `<rect x="${x}" y="${y - 4}" width="${length}" height="8" fill="${palette.floorRoomBg}" stroke="${color}" stroke-width="1.5" />`,
+      `<line x1="${x}" y1="${y}" x2="${x + length}" y2="${y}" stroke="${color}" stroke-width="1.2" />`
+    );
+  } else {
+    parts.push(
+      `<rect x="${x - 4}" y="${y}" width="8" height="${length}" fill="${palette.floorRoomBg}" stroke="${color}" stroke-width="1.5" />`,
+      `<line x1="${x}" y1="${y}" x2="${x}" y2="${y + length}" stroke="${color}" stroke-width="1.2" />`
+    );
+  }
+
+  if (win.label) {
+    const lx = isHorizontal ? x + length / 2 : (wall === 'W' ? x - 8 : x + 8);
+    const ly = isHorizontal ? (wall === 'N' ? y - 9 : y + 17) : y + length / 2 + 3;
+    const anchor = isHorizontal ? 'middle' : (wall === 'W' ? 'end' : 'start');
+    const text = win.status === 'locked' ? `${win.label}(鍵)` : win.label;
+    parts.push(
+      `<text x="${lx}" y="${ly}" text-anchor="${anchor}" fill="${palette.textSecondary}" font-size="10">${escapeXml(text)}</text>`
+    );
+  }
+
+  return `<g class="nd-floor-window" data-id="${escapeXml(win.id)}">
+  ${parts.join('\n  ')}
+</g>`;
+}
+
+/**
+ * ドア1枚分のパネル実線と90度四分円開閉アークの SVG パスを生成する
+ */
+function buildSwingDoorSvg(
+  hinge: Point2D,
+  tipClosed: Point2D,
+  tipOpen: Point2D,
+  radius: number,
+  color: string,
+  isSecret: boolean
+): string {
+  const vClosed = { x: tipClosed.x - hinge.x, y: tipClosed.y - hinge.y };
+  const vOpen = { x: tipOpen.x - hinge.x, y: tipOpen.y - hinge.y };
+  // 外積の符号で SVG 座標系における時計回り (1) / 反時計回り (0) を決定
+  const cross = vClosed.x * vOpen.y - vClosed.y * vOpen.x;
+  const sweepFlag = cross > 0 ? 1 : 0;
+
+  const arcD = `M ${tipClosed.x.toFixed(1)} ${tipClosed.y.toFixed(1)} A ${radius.toFixed(1)} ${radius.toFixed(1)} 0 0 ${sweepFlag} ${tipOpen.x.toFixed(1)} ${tipOpen.y.toFixed(1)}`;
+  const panelDash = isSecret ? ' stroke-dasharray="4 3"' : '';
+
+  return `<path class="nd-door-arc" d="${arcD}" fill="none" stroke="${escapeXml(color)}" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.9" />
+  <line class="nd-door-leaf" x1="${hinge.x.toFixed(1)}" y1="${hinge.y.toFixed(1)}" x2="${tipOpen.x.toFixed(1)}" y2="${tipOpen.y.toFixed(1)}" stroke="${escapeXml(color)}" stroke-width="2.4"${panelDash} />`;
+}
+
+/**
+ * 共有壁上のドア（開き戸・両開き・引き戸・隠し扉・開口・施錠）を描画する
+ */
+export function renderDoor(doorPos: PositionedFloorDoor, palette: ThemePalette): string {
+  const { connection: conn, x, y, width, orientation, swingDir, hingeSide } = doorPos;
+  const isSecret = conn.kind === 'secret';
+  const isLocked = conn.status === 'locked';
+  const color = isSecret ? palette.floorSecretColor : palette.floorDoorColor;
+  const half = width / 2;
+
+  const parts: string[] = [];
+
+  // 1. 壁の開口切り抜き（床色で壁線を覆う）
+  if (orientation === 'H') {
+    parts.push(
+      `<line x1="${x - half}" y1="${y}" x2="${x + half}" y2="${y}" stroke="${palette.floorRoomBg}" stroke-width="6.5" />`
+    );
+  } else {
+    parts.push(
+      `<line x1="${x}" y1="${y - half}" x2="${x}" y2="${y + half}" stroke="${palette.floorRoomBg}" stroke-width="6.5" />`
+    );
+  }
+
+  // 2. ドア種別ごとの記号
+  if (conn.kind === 'sliding') {
+    if (orientation === 'H') {
+      parts.push(
+        `<line x1="${x - half}" y1="${y - 2}" x2="${x + 4}" y2="${y - 2}" stroke="${escapeXml(color)}" stroke-width="2.4" />`,
+        `<line x1="${x - 4}" y1="${y + 2}" x2="${x + half}" y2="${y + 2}" stroke="${escapeXml(color)}" stroke-width="2.4" />`
+      );
+    } else {
+      parts.push(
+        `<line x1="${x - 2}" y1="${y - half}" x2="${x - 2}" y2="${y + 4}" stroke="${escapeXml(color)}" stroke-width="2.4" />`,
+        `<line x1="${x + 2}" y1="${y - 4}" x2="${x + 2}" y2="${y + half}" stroke="${escapeXml(color)}" stroke-width="2.4" />`
+      );
+    }
+  } else if (conn.kind === 'double') {
+    const r = half;
+    if (orientation === 'H') {
+      const dy = swingDir === 'N' ? -r : r;
+      parts.push(
+        buildSwingDoorSvg({ x: x - half, y }, { x, y }, { x: x - half, y: y + dy }, r, color, isSecret),
+        buildSwingDoorSvg({ x: x + half, y }, { x, y }, { x: x + half, y: y + dy }, r, color, isSecret)
+      );
+    } else {
+      const dx = swingDir === 'W' ? -r : r;
+      parts.push(
+        buildSwingDoorSvg({ x, y: y - half }, { x, y }, { x: x + dx, y: y - half }, r, color, isSecret),
+        buildSwingDoorSvg({ x, y: y + half }, { x, y }, { x: x + dx, y: y + half }, r, color, isSecret)
+      );
+    }
+  } else if (conn.kind !== 'opening') {
+    // 通常の開き戸 ('door') または隠し扉 ('secret')
+    const r = width;
+    if (orientation === 'H') {
+      const hinge: Point2D = hingeSide === 'start' ? { x: x - half, y } : { x: x + half, y };
+      const tipClosed: Point2D = hingeSide === 'start' ? { x: x + half, y } : { x: x - half, y };
+      const dy = swingDir === 'N' ? -r : r;
+      const tipOpen: Point2D = { x: hinge.x, y: y + dy };
+      parts.push(buildSwingDoorSvg(hinge, tipClosed, tipOpen, r, color, isSecret));
+    } else {
+      const hinge: Point2D = hingeSide === 'start' ? { x, y: y - half } : { x, y: y + half };
+      const tipClosed: Point2D = hingeSide === 'start' ? { x, y: y + half } : { x, y: y - half };
+      const dx = swingDir === 'W' ? -r : r;
+      const tipOpen: Point2D = { x: x + dx, y: hinge.y };
+      parts.push(buildSwingDoorSvg(hinge, tipClosed, tipOpen, r, color, isSecret));
+    }
+  }
+
+  // 3. 施錠インジケータとラベル
+  if (isLocked) {
+    parts.push(
+      `<circle cx="${x}" cy="${y}" r="8" fill="${palette.floorLockedColor}" />`,
+      `<rect x="${x - 3.5}" y="${y - 1}" width="7" height="5" rx="1" fill="#ffffff" />`,
+      `<path d="M ${x - 2.2} ${y - 1} V ${y - 3} A 2.2 2.2 0 0 1 ${x + 2.2} ${y - 3} V ${y - 1}" fill="none" stroke="#ffffff" stroke-width="1.3" />`
+    );
+  }
+
+  if (conn.label) {
+    // アークと逆側、または中央脇へコンパクトなバッジを表示
+    let lx = x;
+    let ly = y;
+    if (orientation === 'H') {
+      ly = swingDir === 'N' ? y + 15 : y - 15;
+    } else {
+      lx = swingDir === 'W' ? x + 46 : x - 46;
+      ly = y + 4;
+    }
+    const badgeColor = isLocked ? palette.floorLockedColor : color;
+    parts.push(
+      `<text x="${lx}" y="${ly}" text-anchor="middle" fill="${escapeXml(badgeColor)}" font-size="10" font-weight="700">${escapeXml(conn.label)}</text>`
+    );
+  }
+
+  return `<g class="nd-floor-door nd-door-${escapeXml(conn.kind)}" data-id="${escapeXml(conn.id)}">
+  ${parts.join('\n  ')}
+</g>`;
+}
+
+/**
+ * 室内の家具・任意図形を描画する
+ */
+export function renderFloorItem(itemPos: PositionedFloorItem, palette: ThemePalette): string {
+  const { item, x, y, width, height } = itemPos;
+  const fill = palette.floorItemBg;
+  const stroke = item.color ?? palette.floorItemBorder;
+  const cx = x + width / 2;
+  const cy = y + height / 2;
+
+  switch (item.shape) {
+    case 'circle': {
+      const r = Math.min(width, height) / 2 - 2;
+      return `<g class="nd-floor-item nd-shape-circle" data-id="${escapeXml(item.id)}">
+  <circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" stroke="${escapeXml(stroke)}" stroke-width="1.5" />
+  <text x="${cx}" y="${cy + 4}" text-anchor="middle" fill="${palette.textPrimary}" font-size="11">${escapeXml(item.label)}</text>
+</g>`;
+    }
+    case 'diamond': {
+      const pts = `${cx},${y + 2} ${x + width - 2},${cy} ${cx},${y + height - 2} ${x + 2},${cy}`;
+      return `<g class="nd-floor-item nd-shape-diamond" data-id="${escapeXml(item.id)}">
+  <polygon points="${pts}" fill="${fill}" stroke="${escapeXml(stroke)}" stroke-width="1.5" />
+  <text x="${cx}" y="${cy + 4}" text-anchor="middle" fill="${palette.textPrimary}" font-size="11">${escapeXml(item.label)}</text>
+</g>`;
+    }
+    case 'mark': {
+      const mc = item.color ?? palette.floorLockedColor;
+      const my = y + 12;
+      return `<g class="nd-floor-item nd-shape-mark" data-id="${escapeXml(item.id)}">
+  <circle cx="${cx}" cy="${my}" r="10" fill="${escapeXml(mc)}" opacity="0.2" />
+  <line x1="${cx - 6}" y1="${my - 6}" x2="${cx + 6}" y2="${my + 6}" stroke="${escapeXml(mc)}" stroke-width="2.4" stroke-linecap="round" />
+  <line x1="${cx + 6}" y1="${my - 6}" x2="${cx - 6}" y2="${my + 6}" stroke="${escapeXml(mc)}" stroke-width="2.4" stroke-linecap="round" />
+  <text x="${cx}" y="${y + height - 4}" text-anchor="middle" fill="${escapeXml(mc)}" font-size="11" font-weight="700">${escapeXml(item.label)}</text>
+</g>`;
+    }
+    case 'stairs': {
+      const stepLines: string[] = [];
+      for (let sx = x + 10; sx < x + width - 6; sx += 10) {
+        stepLines.push(
+          `<line x1="${sx}" y1="${y + 2}" x2="${sx}" y2="${y + height - 2}" stroke="${escapeXml(stroke)}" stroke-width="1" opacity="0.55" />`
+        );
+      }
+      return `<g class="nd-floor-item nd-shape-stairs" data-id="${escapeXml(item.id)}">
+  <rect x="${x}" y="${y}" width="${width}" height="${height}" rx="3" ry="3" fill="${fill}" stroke="${escapeXml(stroke)}" stroke-width="1.5" />
+  ${stepLines.join('\n  ')}
+  <rect x="${cx - 20}" y="${cy - 8}" width="40" height="16" rx="4" fill="${fill}" opacity="0.9" />
+  <text x="${cx}" y="${cy + 4}" text-anchor="middle" fill="${palette.textPrimary}" font-size="11" font-weight="600">${escapeXml(item.label)}</text>
+</g>`;
+    }
+    case 'rounded':
+    case 'rect':
+    default: {
+      const rx = item.shape === 'rounded' ? 10 : 2;
+      return `<g class="nd-floor-item nd-shape-${escapeXml(item.shape)}" data-id="${escapeXml(item.id)}">
+  <rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${rx}" ry="${rx}" fill="${fill}" stroke="${escapeXml(stroke)}" stroke-width="1.5" />
+  <text x="${cx}" y="${cy + 4}" text-anchor="middle" fill="${palette.textPrimary}" font-size="11">${escapeXml(item.label)}</text>
+</g>`;
+    }
+  }
+}
+
+/**
+ * 間取り図内の人物ピンを描画する
+ */
+export function renderFloorPerson(nodePos: PositionedPersonNode, palette: ThemePalette): string {
+  const { node, x, y, width, height } = nodePos;
+  const isDeceased = node.status === 'deceased';
+  const accent = node.color ?? (isDeceased ? palette.floorLockedColor : palette.cardAccent);
+  const border = isDeceased ? palette.floorLockedColor : accent;
+  const strokeDash = isDeceased ? ' stroke-dasharray="3 2"' : '';
+
+  const iconCx = x + 15;
+  const iconCy = y + height / 2;
+  const textX = x + 28;
+  const displayName = isDeceased ? `† ${node.name}` : node.name;
+
+  const iconSvg = isDeceased
+    ? `<circle cx="${iconCx}" cy="${iconCy}" r="9" fill="${escapeXml(accent)}" opacity="0.22" />
+  <text x="${iconCx}" y="${iconCy + 4}" text-anchor="middle" fill="${escapeXml(accent)}" font-size="12" font-weight="700">†</text>`
+    : `<circle cx="${iconCx}" cy="${iconCy}" r="9" fill="${escapeXml(accent)}" />
+  <circle cx="${iconCx}" cy="${iconCy - 2.2}" r="2.8" fill="#ffffff" />
+  <path d="M ${iconCx - 4.5} ${iconCy + 5.5} A 4.5 4.5 0 0 1 ${iconCx + 4.5} ${iconCy + 5.5}" fill="#ffffff" />`;
+
+  const roleSvg = node.role
+    ? `<text x="${textX}" y="${y + height - 7}" fill="${palette.textSecondary}" font-size="10">${escapeXml(node.role)}</text>`
+    : '';
+
+  const nameY = node.role ? y + 16 : y + height / 2 + 4;
+
+  return `<g class="nd-floor-person${isDeceased ? ' nd-deceased' : ''}" data-id="${escapeXml(node.id)}">
+  <rect x="${x}" y="${y}" width="${width}" height="${height}" rx="14" ry="14" fill="${palette.cardBg}" stroke="${escapeXml(border)}" stroke-width="1.6"${strokeDash} />
+  ${iconSvg}
+  <text x="${textX}" y="${nameY}" fill="${palette.textPrimary}" font-size="12" font-weight="700">${escapeXml(displayName)}</text>
+  ${roleSvg}
+</g>`;
+}
+
+/**
+ * 全ダイアグラム共通の吹き出し・注釈 (PositionedNote) を描画する
+ */
+export function renderNote(notePos: PositionedNote, palette: ThemePalette): string {
+  const { note, x, y, width, height, anchor } = notePos;
+  const bg = note.color ?? palette.noteBg;
+  const border = palette.noteBorder;
+  const cx = x + width / 2;
+  const cy = y + height / 2;
+
+  let leaderSvg = '';
+  if (anchor) {
+    // 吹き出しの最も近い辺の方向へ引き出し線を伸ばす
+    const sx = anchor.x < x ? x : (anchor.x > x + width ? x + width : cx);
+    const sy = anchor.y < y ? y : (anchor.y > y + height ? y + height : cy);
+    leaderSvg = `<line x1="${sx.toFixed(1)}" y1="${sy.toFixed(1)}" x2="${anchor.x.toFixed(1)}" y2="${anchor.y.toFixed(1)}" stroke="${escapeXml(border)}" stroke-width="1.3" stroke-dasharray="3 2" />
+  <circle cx="${anchor.x.toFixed(1)}" cy="${anchor.y.toFixed(1)}" r="2.5" fill="${escapeXml(border)}" />`;
+  }
+
+  return `<g class="nd-note" data-id="${escapeXml(note.id)}">
+  ${leaderSvg}
+  <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${width}" height="${height}" rx="6" ry="6" fill="${escapeXml(bg)}" stroke="${escapeXml(border)}" stroke-width="1.2" />
+  <text x="${cx.toFixed(1)}" y="${(cy + 4).toFixed(1)}" text-anchor="middle" fill="${palette.noteText}" font-size="11" font-weight="600">${escapeXml(note.text)}</text>
+</g>`;
+}

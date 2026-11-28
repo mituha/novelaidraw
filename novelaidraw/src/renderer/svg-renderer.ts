@@ -1,5 +1,14 @@
 import type { PositionedGraph } from '../types';
 import { renderEdges } from './edge-renderer';
+import {
+  renderCompass,
+  renderDoor,
+  renderFloorItem,
+  renderFloorPerson,
+  renderNote,
+  renderRoom,
+  renderWindow
+} from './floor-renderer';
 import { renderGroupNode, renderPersonNode, renderUnionNode } from './node-renderer';
 import { escapeXml, THEME_PALETTES } from './themes';
 
@@ -10,19 +19,30 @@ export function renderSvgFromLayout(graph: PositionedGraph): string {
   const palette = THEME_PALETTES[graph.theme] ?? THEME_PALETTES.dark;
   const { width, height, offsetY } = graph;
 
-  const groupSvg = graph.groups
-    .map((g) => renderGroupNode(g, palette))
-    .join('\n');
-
   const { defs, elements: edgeSvg } = renderEdges(graph.edges, palette);
+  const noteSvg = graph.notes.map((n) => renderNote(n, palette)).join('\n');
 
-  const unionSvg = graph.unionNodes
-    .map((u) => renderUnionNode(u, palette))
-    .join('\n');
+  let bodySvg = '';
+  if (graph.kind === 'floor') {
+    const roomSvg = graph.rooms.map((r) => renderRoom(r, palette)).join('\n');
+    const windowSvg = graph.windows.map((w) => renderWindow(w, palette)).join('\n');
+    const doorSvg = graph.doors.map((d) => renderDoor(d, palette)).join('\n');
+    const itemSvg = graph.items.map((it) => renderFloorItem(it, palette)).join('\n');
+    const personSvg = graph.nodes.map((n) => renderFloorPerson(n, palette)).join('\n');
+    const compassSvg = renderCompass(width, palette);
 
-  const nodeSvg = graph.nodes
-    .map((n) => renderPersonNode(n, palette))
-    .join('\n');
+    bodySvg = [roomSvg, windowSvg, doorSvg, itemSvg, edgeSvg, personSvg, noteSvg, compassSvg]
+      .filter((s) => s.length > 0)
+      .join('\n');
+  } else {
+    const groupSvg = graph.groups.map((g) => renderGroupNode(g, palette)).join('\n');
+    const unionSvg = graph.unionNodes.map((u) => renderUnionNode(u, palette)).join('\n');
+    const nodeSvg = graph.nodes.map((n) => renderPersonNode(n, palette)).join('\n');
+
+    bodySvg = [groupSvg, edgeSvg, unionSvg, nodeSvg, noteSvg]
+      .filter((s) => s.length > 0)
+      .join('\n');
+  }
 
   const titleSvg = graph.title
     ? `<text class="nd-title" x="${width / 2}" y="30" text-anchor="middle" fill="${palette.titleColor}" font-size="18" font-weight="700">${escapeXml(graph.title)}</text>`
@@ -37,10 +57,7 @@ ${defs}
 <rect x="0" y="0" width="${width}" height="${height}" rx="12" ry="12" fill="${palette.background}" />
 ${titleSvg}
 <g class="nd-canvas"${contentTransform}>
-${groupSvg}
-${edgeSvg}
-${unionSvg}
-${nodeSvg}
+${bodySvg}
 </g>
 </svg>`;
 }

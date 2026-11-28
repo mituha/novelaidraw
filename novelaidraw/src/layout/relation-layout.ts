@@ -10,6 +10,7 @@ import type {
   PositionedGroup,
   PositionedPersonNode
 } from '../types';
+import { layoutNotes, type BoxRect } from './note-layout';
 import { measureLabelSize, measurePersonCardSize } from './text-measure';
 
 /**
@@ -266,8 +267,29 @@ export function convertRelationLayoutToPositioned(
   collectEdges(laidOut);
 
   const titleOffset = ir.metadata.title ? 44 : 0;
-  const contentWidth = (laidOut.width ?? 400) + padding * 2;
-  const contentHeight = (laidOut.height ?? 300) + padding * 2 + titleOffset;
+  let contentWidth = (laidOut.width ?? 400) + padding * 2;
+  let contentHeight = (laidOut.height ?? 300) + padding * 2;
+
+  const targetBoxes = new Map<string, BoxRect>();
+  const occupied: BoxRect[] = [];
+  for (const n of nodes) {
+    const r = { x: n.x, y: n.y, width: n.width, height: n.height };
+    targetBoxes.set(n.id, r);
+    occupied.push(r);
+  }
+  for (const g of groups) {
+    targetBoxes.set(g.id, { x: g.x, y: g.y, width: g.width, height: g.height });
+  }
+
+  const { notes, maxWidth: noteMaxW, maxHeight: noteMaxH } = layoutNotes(
+    ir,
+    targetBoxes,
+    occupied,
+    [],
+    padding
+  );
+  contentWidth = Math.max(contentWidth, noteMaxW);
+  contentHeight = Math.max(contentHeight, noteMaxH) + titleOffset;
 
   return {
     kind: 'relation',
@@ -285,6 +307,6 @@ export function convertRelationLayoutToPositioned(
     windows: [],
     doors: [],
     items: [],
-    notes: []
+    notes
   };
 }

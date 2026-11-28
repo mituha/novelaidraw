@@ -1,6 +1,7 @@
 import ELK from 'elkjs/lib/elk.bundled.js';
 import type { DiagramDirection, GraphIR, PositionedGraph, RenderOptions } from '../types';
 import { buildFamilyElkGraph, convertFamilyLayoutToPositioned } from './family-layout';
+import { layoutFloorDiagram } from './floor-layout';
 import { buildRelationElkGraph, convertRelationLayoutToPositioned } from './relation-layout';
 
 const elkInstance = new ELK();
@@ -31,6 +32,10 @@ export async function layoutGraph(
     const { elkGraph, generations } = buildFamilyElkGraph(effectiveIR, direction);
     const laidOut = await elkInstance.layout(elkGraph);
     return convertFamilyLayoutToPositioned(effectiveIR, laidOut, generations, direction, padding);
+  }
+
+  if (effectiveIR.kind === 'floor') {
+    return layoutFloorDiagram(effectiveIR, direction, padding);
   }
 
   const { elkGraph } = buildRelationElkGraph(effectiveIR, direction);

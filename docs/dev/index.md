@@ -15,3 +15,5 @@ description: novelaidraw のアーキテクチャおよび設計仕様書一覧
   - プロジェクト目的、npm workspaces モノレポ構成、Langium × ELKjs 技術選定、公開 API 仕様
 * [02. GitHub Pages 公開仕様書（パターン A-2）](./02_GitHubPages公開仕様.md)
   - ルート（Web エディター）と `/docs/`（Jekyll ドキュメント）のハイブリッド統合ビルド構成
+* [03. npm パッケージ公開・運用仕様書](./03_npmパッケージ公開・運用仕様.md)
+  - `novelaidraw` / `novelaidraw-react` / `novelaidraw-cli` の npm 公開メタデータ規約と登録手順

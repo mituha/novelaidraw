@@ -106,6 +106,12 @@ export function App() {
             >
               SVG保存
             </button>
+            <a
+              href="./docs/"
+              className="btn btn-link"
+            >
+              📖 ドキュメント
+            </a>
           </div>
         </div>
       </header>

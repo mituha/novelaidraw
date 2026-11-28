@@ -1,0 +1,17 @@
+---
+title: novelaidraw 開発仕様書一覧
+description: novelaidraw のアーキテクチャおよび設計仕様書一覧
+---
+
+# novelaidraw 開発仕様書一覧
+
+[← ドキュメントトップに戻る](../) ｜ [🎨 Web エディターへ](../../)
+
+---
+
+## 目次
+
+* [01. novelaidraw 基本設計仕様書](./01_novelaidraw基本設計仕様.md)
+  - プロジェクト目的、npm workspaces モノレポ構成、Langium × ELKjs 技術選定、公開 API 仕様
+* [02. GitHub Pages 公開仕様書（パターン A-2）](./02_GitHubPages公開仕様.md)
+  - ルート（Web エディター）と `/docs/`（Jekyll ドキュメント）のハイブリッド統合ビルド構成

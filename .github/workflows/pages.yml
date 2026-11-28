@@ -61,6 +61,7 @@ jobs:
 
       - name: Overlay novelaidraw-editor at site root
         run: |
+          sudo chown -R "$(id -u):$(id -g)" _site
           cp -r novelaidraw-editor/dist/* _site/
           echo "Merged novelaidraw-editor/dist into _site/ root."
           ls -la _site/

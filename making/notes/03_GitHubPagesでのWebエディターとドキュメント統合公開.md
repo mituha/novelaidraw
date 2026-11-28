@@ -59,10 +59,11 @@ flowchart LR
 
 GitHub Actions 上で一時フォルダ `public_site/docs/notes/` に `making/notes/` をコピーし、`public_site/docs/` 配下に `docs/manual/`・`docs/dev/` を配置すると、Web 公開後の URL 上でも `../../docs/dev/...` が `/docs/dev/...` を指すため、ローカル閲覧と GitHub Pages の双方でリンク切れが起きません。
 
-### ポイント2：Vite SPA（`/`）と Jekyll（`/docs/`）の衝突しない統合
+### ポイント2：Vite SPA（`/`）と Jekyll（`/docs/`）の衝突しない統合と権限の注意点
 
 1. まず `actions/jekyll-build-pages@v1` で `public_site/` を `_site/` にビルドします（`_site/docs/` 配下に HTML と `_site/assets/css/style.css` が生成されます）。
-2. 続いて `novelaidraw-editor/dist/*` を `_site/` 直下にコピーします。
+2. 続いて `sudo chown -R "$(id -u):$(id -g)" _site` で所有権を実行ユーザーに戻してから、`novelaidraw-editor/dist/*` を `_site/` 直下にコピーします。
+   - **ハマりポイント（`Permission denied` 回避）**: `actions/jekyll-build-pages@v1` は Docker コンテナ内の `root` 権限で `_site/` を生成するため、所有権を戻さずに次のステップで `cp` を実行すると書き込み権限不足で失敗します。`chown` を挟むことで安全に統合できます。
    - エディターの `index.html` とハッシュ付き JS/CSS（`_site/assets/index-*.js`）はルートに配置され、Jekyll のドキュメント群（`_site/docs/`）やテーマ CSS（`_site/assets/css/style.css`）とパスが一切衝突しません。
    - Vite 側で `base: './'` を設定しているため、サブパス `/novelaidraw/` で公開されてもアセット読み込みが正常に動作します。
 

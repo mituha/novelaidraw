@@ -68,8 +68,9 @@ async function capture() {
   const manualImgDir = path.join(rootDir, 'docs', 'manual', 'images');
   const note02ImgDir = path.join(rootDir, 'making', 'notes', 'images', '02');
   const note03ImgDir = path.join(rootDir, 'making', 'notes', 'images', '03');
+  const note05ImgDir = path.join(rootDir, 'making', 'notes', 'images', '05');
 
-  for (const dir of [manualImgDir, note02ImgDir, note03ImgDir]) {
+  for (const dir of [manualImgDir, note02ImgDir, note03ImgDir, note05ImgDir]) {
     fs.mkdirSync(dir, { recursive: true });
   }
 
@@ -134,6 +135,24 @@ async function capture() {
     await page.screenshot({ path: editorFamilyOut });
     fs.copyFileSync(editorFamilyOut, path.join(note03ImgDir, '04_Webエディター_家系図.png'));
     console.log(`Saved: ${editorFamilyOut}`);
+
+    // 6. 間取り図（DSL既定 sepia テーマ）への切り替え・撮影
+    await page.selectOption('#theme-select', 'auto');
+    await page.locator('.editor-toolbar button.btn', { hasText: '間取り図（現場）' }).click();
+    const floorSvg = page.locator('.novelaidraw-svg.nd-theme-sepia');
+    await floorSvg.locator('.nd-floor-window').first().waitFor({ state: 'visible', timeout: 10000 });
+    await page.waitForTimeout(300);
+
+    const floorOut = path.join(manualImgDir, '06_間取り図_プレビュー.png');
+    await floorSvg.screenshot({ path: floorOut });
+    fs.copyFileSync(floorOut, path.join(note05ImgDir, '06_間取り図_プレビュー.png'));
+    console.log(`Saved: ${floorOut}`);
+
+    // 7. Webエディター全体画面（間取り図）
+    const editorFloorOut = path.join(manualImgDir, '07_Webエディター_間取り図.png');
+    await page.screenshot({ path: editorFloorOut });
+    fs.copyFileSync(editorFloorOut, path.join(note05ImgDir, '07_Webエディター_間取り図.png'));
+    console.log(`Saved: ${editorFloorOut}`);
 
     await context.close();
   } finally {

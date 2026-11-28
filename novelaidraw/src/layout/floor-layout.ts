@@ -17,8 +17,17 @@ import type {
 import { layoutNotes, type BoxRect } from './note-layout';
 import { estimateTextWidth } from './text-measure';
 
-const CELL_W = 160;
-const CELL_H = 126;
+const CELL_W = 180;
+const CELL_H = 142;
+
+function boxesOverlap(a: BoxRect, b: BoxRect, margin = 4): boolean {
+  return !(
+    a.x + a.width + margin <= b.x ||
+    b.x + b.width + margin <= a.x ||
+    a.y + a.height + margin <= b.y ||
+    b.y + b.height + margin <= a.y
+  );
+}
 
 interface GridRect {
   gx: number;
@@ -326,6 +335,14 @@ export function layoutFloorDiagram(
   const doors: PositionedFloorDoor[] = [];
   const doorPointByRoomPair = new Map<string, Point2D>();
   const extraEdges: PositionedEdge[] = [];
+  const roomDoorWalls = new Map<string, Set<CardinalDirection>>();
+  const doorArcBoxes: BoxRect[] = [];
+
+  const markDoorWall = (roomId: string, wall: CardinalDirection) => {
+    const set = roomDoorWalls.get(roomId) ?? new Set<CardinalDirection>();
+    set.add(wall);
+    roomDoorWalls.set(roomId, set);
+  };
 
   for (const conn of ir.connections) {
     const rFrom = roomPosMap.get(conn.from);
@@ -346,6 +363,8 @@ export function layoutFloorDiagram(
     if (overlapXEnd - overlapXStart >= 40) {
       if (Math.abs(rFrom.y - (rTo.y + rTo.height)) < eps) {
         // rTo が rFrom の北 (N)
+        markDoorWall(rFrom.id, 'N');
+        markDoorWall(rTo.id, 'S');
         door = {
           id: conn.id,
           connection: conn,
@@ -358,6 +377,8 @@ export function layoutFloorDiagram(
         };
       } else if (Math.abs((rFrom.y + rFrom.height) - rTo.y) < eps) {
         // rTo が rFrom の南 (S)
+        markDoorWall(rFrom.id, 'S');
+        markDoorWall(rTo.id, 'N');
         door = {
           id: conn.id,
           connection: conn,
@@ -380,6 +401,8 @@ export function layoutFloorDiagram(
         const clampedMidY = Math.min(overlapYEnd - 24, midY);
         if (Math.abs((rFrom.x + rFrom.width) - rTo.x) < eps) {
           // rTo が rFrom の東 (E)
+          markDoorWall(rFrom.id, 'E');
+          markDoorWall(rTo.id, 'W');
           door = {
             id: conn.id,
             connection: conn,
@@ -392,6 +415,8 @@ export function layoutFloorDiagram(
           };
         } else if (Math.abs(rFrom.x - (rTo.x + rTo.width)) < eps) {
           // rTo が rFrom の西 (W)
+          markDoorWall(rFrom.id, 'W');
+          markDoorWall(rTo.id, 'E');
           door = {
             id: conn.id,
             connection: conn,
@@ -410,6 +435,21 @@ export function layoutFloorDiagram(
       doors.push(door);
       doorPointByRoomPair.set(`${conn.from}::${conn.to}`, { x: door.x, y: door.y });
       doorPointByRoomPair.set(`${conn.to}::${conn.from}`, { x: door.x, y: door.y });
+      const arcBox: BoxRect =
+        door.orientation === 'H'
+          ? {
+              x: door.x - door.width / 2 - 4,
+              y: door.swingDir === 'N' ? door.y - door.width - 4 : door.y - 4,
+              width: door.width + 8,
+              height: door.width + 8
+            }
+          : {
+              x: door.swingDir === 'W' ? door.x - door.width - 4 : door.x - 4,
+              y: door.y - door.width / 2 - 4,
+              width: door.width + 8,
+              height: door.width + 8
+            };
+      doorArcBoxes.push(arcBox);
     } else {
       // 離れた部屋同士の接続は破線通路エッジにフォールバック
       extraEdges.push({
@@ -442,12 +482,14 @@ export function layoutFloorDiagram(
     });
 
     // タイトル領域とドア開閉クリアランスを除いた室内安全配置領域
-    const padX = 16;
-    const padTop = 44;
-    const padBottom = 18;
-    const innerX = rPos.x + padX;
+    const doorWalls = roomDoorWalls.get(rPos.id);
+    const padLeft = doorWalls?.has('W') ? 42 : 18;
+    const padRight = doorWalls?.has('E') ? 42 : 18;
+    const padTop = doorWalls?.has('N') ? 48 : 44;
+    const padBottom = doorWalls?.has('S') ? 44 : 18;
+    const innerX = rPos.x + padLeft;
     const innerY = rPos.y + padTop;
-    const innerW = Math.max(60, rPos.width - padX * 2);
+    const innerW = Math.max(60, rPos.width - padLeft - padRight);
     const innerH = Math.max(44, rPos.height - padTop - padBottom);
 
     interface RoomElementEntry {
@@ -571,6 +613,45 @@ export function layoutFloorDiagram(
     strayY += sz.height + 16;
   }
 
+  // ドアアーク領域を占有登録したうえで、衝突しない位置へドアラベルを配置
+  occupiedBoxes.push(...doorArcBoxes);
+  for (const d of doors) {
+    if (!d.connection.label) continue;
+    const lw = estimateTextWidth(d.connection.label, 10) + 12;
+    const lh = 18;
+    const cands: BoxRect[] =
+      d.orientation === 'H'
+        ? d.swingDir === 'N'
+          ? [
+              { x: d.x - lw / 2, y: d.y + 12, width: lw, height: lh },
+              { x: d.x - lw / 2, y: d.y - d.width - lh - 6, width: lw, height: lh },
+              { x: d.x + d.width / 2 + 8, y: d.y + 10, width: lw, height: lh },
+              { x: d.x - d.width / 2 - lw - 8, y: d.y + 10, width: lw, height: lh }
+            ]
+          : [
+              { x: d.x - lw / 2, y: d.y - lh - 12, width: lw, height: lh },
+              { x: d.x - lw / 2, y: d.y + d.width + 6, width: lw, height: lh },
+              { x: d.x + d.width / 2 + 8, y: d.y - lh - 10, width: lw, height: lh },
+              { x: d.x - d.width / 2 - lw - 8, y: d.y - lh - 10, width: lw, height: lh }
+            ]
+        : d.swingDir === 'E'
+          ? [
+              { x: d.x + 8, y: d.y - d.width / 2 - lh - 6, width: lw, height: lh },
+              { x: d.x + d.width + 8, y: d.y - lh / 2, width: lw, height: lh },
+              { x: d.x + 8, y: d.y + d.width / 2 + 6, width: lw, height: lh },
+              { x: d.x - lw - 10, y: d.y - lh / 2, width: lw, height: lh }
+            ]
+          : [
+              { x: d.x - lw - 8, y: d.y - d.width / 2 - lh - 6, width: lw, height: lh },
+              { x: d.x - d.width - lw - 8, y: d.y - lh / 2, width: lw, height: lh },
+              { x: d.x - lw - 8, y: d.y + d.width / 2 + 6, width: lw, height: lh },
+              { x: d.x + 10, y: d.y - lh / 2, width: lw, height: lh }
+            ];
+    const chosen = cands.find((c) => !occupiedBoxes.some((u) => boxesOverlap(c, u, 3))) ?? cands[0];
+    d.labelBox = chosen;
+    occupiedBoxes.push(chosen);
+  }
+
   // 動線・視線矢印エッジ生成
   const edges: PositionedEdge[] = [...extraEdges];
   for (const edge of ir.edges) {
@@ -614,16 +695,47 @@ export function layoutFloorDiagram(
     if (edge.label) {
       const lw = estimateTextWidth(edge.label, 12) + 16;
       const lh = 22;
-      const mid = viaDoor ?? {
-        x: (pFrom.x + adjustedTo.x) / 2,
-        y: (pFrom.y + adjustedTo.y) / 2
-      };
+      const labelCands: Point2D[] = viaDoor
+        ? [
+            { x: (viaDoor.x + adjustedTo.x) / 2, y: (viaDoor.y + adjustedTo.y) / 2 },
+            { x: (viaDoor.x + adjustedTo.x) / 2 - lw * 0.45, y: (viaDoor.y + adjustedTo.y) / 2 },
+            { x: (viaDoor.x + adjustedTo.x) / 2 + lw * 0.45, y: (viaDoor.y + adjustedTo.y) / 2 },
+            { x: (pFrom.x + viaDoor.x) / 2, y: (pFrom.y + viaDoor.y) / 2 },
+            { x: viaDoor.x - lw * 0.65 - 12, y: viaDoor.y - 24 },
+            { x: viaDoor.x + lw * 0.65 + 12, y: viaDoor.y - 24 },
+            { x: viaDoor.x, y: viaDoor.y - lh / 2 - 14 }
+          ]
+        : [
+            { x: (pFrom.x + adjustedTo.x) / 2, y: (pFrom.y + adjustedTo.y) / 2 - 14 },
+            { x: (pFrom.x + adjustedTo.x) / 2, y: (pFrom.y + adjustedTo.y) / 2 + 14 }
+          ];
+      let chosenBox: BoxRect | undefined;
+      for (const pt of labelCands) {
+        const cand: BoxRect = { x: pt.x - lw / 2, y: pt.y - lh / 2, width: lw, height: lh };
+        if (cand.x >= padding && cand.y >= padding && !occupiedBoxes.some((u) => boxesOverlap(cand, u, 3))) {
+          chosenBox = cand;
+          break;
+        }
+      }
+      if (!chosenBox) {
+        const fallbackMid = viaDoor ?? {
+          x: (pFrom.x + adjustedTo.x) / 2,
+          y: (pFrom.y + adjustedTo.y) / 2
+        };
+        chosenBox = {
+          x: Math.max(padding, fallbackMid.x - lw / 2),
+          y: Math.max(padding, fallbackMid.y - lh / 2 - 14),
+          width: lw,
+          height: lh
+        };
+      }
+      occupiedBoxes.push(chosenBox);
       labelPos = {
         text: edge.label,
-        x: mid.x - lw / 2,
-        y: mid.y - lh / 2 - 14,
-        width: lw,
-        height: lh
+        x: chosenBox.x,
+        y: chosenBox.y,
+        width: chosenBox.width,
+        height: chosenBox.height
       };
     }
 
@@ -640,15 +752,12 @@ export function layoutFloorDiagram(
     });
   }
 
-  // 全部屋領域も占有リストに加えて吹き出し (note) の位置を決定
-  const allOccupied = [
-    ...rooms.map((r) => ({ x: r.x, y: r.y, width: r.width, height: r.height })),
-    ...occupiedBoxes
-  ];
+  // 家具・人物・ドア・ラベルの占有リストをもとに吹き出し (note) の位置を決定
+  // (部屋外縁自体は layoutNotes 内の outerObstacles で扱うため occupiedBoxes へは混ぜない)
   const { notes, maxWidth: noteMaxW, maxHeight: noteMaxH } = layoutNotes(
     ir,
     targetBoxes,
-    allOccupied,
+    occupiedBoxes,
     rooms,
     padding
   );

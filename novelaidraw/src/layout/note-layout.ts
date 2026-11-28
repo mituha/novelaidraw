@@ -18,6 +18,26 @@ function rectsOverlap(a: BoxRect, b: BoxRect, margin = 6): boolean {
 }
 
 /**
+ * targetRect の外周境界線上で toward 中心方向に最も近いアンカー座標を求める
+ */
+function edgeAnchorToward(rect: BoxRect, toward: BoxRect): Point2D {
+  const cx = rect.x + rect.width / 2;
+  const cy = rect.y + rect.height / 2;
+  const tx = toward.x + toward.width / 2;
+  const ty = toward.y + toward.height / 2;
+  const dx = tx - cx;
+  const dy = ty - cy;
+  if (dx === 0 && dy === 0) return { x: cx, y: cy };
+
+  const hw = rect.width / 2;
+  const hh = rect.height / 2;
+  const scaleX = dx !== 0 ? hw / Math.abs(dx) : Infinity;
+  const scaleY = dy !== 0 ? hh / Math.abs(dy) : Infinity;
+  const t = Math.min(scaleX, scaleY);
+  return { x: cx + dx * t, y: cy + dy * t };
+}
+
+/**
  * 全ダイアグラム共通の吹き出し・注釈 (NoteIR) の配置を計算する
  */
 export function layoutNotes(
@@ -54,28 +74,26 @@ export function layoutNotes(
 
     const targetRect = noteIr.targetId ? targetBoxes.get(noteIr.targetId) : undefined;
     const containingRoom = noteIr.roomId ? roomMap.get(noteIr.roomId) : undefined;
+    const allRoomBoxes: BoxRect[] = rooms.map((r) => ({ x: r.x, y: r.y, width: r.width, height: r.height }));
 
     if (targetRect) {
-      anchor = {
-        x: targetRect.x + targetRect.width / 2,
-        y: targetRect.y + targetRect.height / 2
-      };
-
-      // ターゲット周辺の候補位置（右横、下、左上、右上、上、左横）を順に試行
+      // ターゲット周辺の候補位置（右横、左横、斜め下、下、上、斜め上）を順に試行
       const candidates: BoxRect[] = [
         { x: targetRect.x + targetRect.width + 14, y: targetRect.y + (targetRect.height - height) / 2, width, height },
+        { x: targetRect.x - width - 14, y: targetRect.y + (targetRect.height - height) / 2, width, height },
+        { x: targetRect.x - width - 10, y: targetRect.y + targetRect.height + 10, width, height },
+        { x: targetRect.x + targetRect.width + 10, y: targetRect.y + targetRect.height + 10, width, height },
         { x: targetRect.x + (targetRect.width - width) / 2, y: targetRect.y + targetRect.height + 14, width, height },
         { x: targetRect.x + (targetRect.width - width) / 2, y: targetRect.y - height - 14, width, height },
-        { x: targetRect.x - width - 14, y: targetRect.y + (targetRect.height - height) / 2, width, height },
-        { x: targetRect.x + targetRect.width + 14, y: targetRect.y + targetRect.height + 12, width, height },
-        { x: targetRect.x - width - 14, y: targetRect.y + targetRect.height + 12, width, height }
+        { x: targetRect.x - width - 10, y: targetRect.y - height - 10, width, height },
+        { x: targetRect.x + targetRect.width + 10, y: targetRect.y - height - 10, width, height }
       ];
 
-      // 部屋が分かっている場合、まず部屋内部の空白に収まる候補を優先探索
+      // 部屋が分かっている場合、まず部屋内部の空き領域（家具・人物・ドア・他注釈に非重複）を優先探索
       if (containingRoom) {
         const insideRoom = (c: BoxRect) =>
           c.x >= containingRoom.x + 8 &&
-          c.y >= containingRoom.y + 30 &&
+          c.y >= containingRoom.y + 32 &&
           c.x + c.width <= containingRoom.x + containingRoom.width - 8 &&
           c.y + c.height <= containingRoom.y + containingRoom.height - 8;
 
@@ -85,17 +103,34 @@ export function layoutNotes(
             break;
           }
         }
+
+        // 近傍候補が埋まっている場合は部屋内の隅（SW/SE/NW/NE）を探索
+        if (!placed) {
+          const cornerCandidates: BoxRect[] = [
+            { x: containingRoom.x + 12, y: containingRoom.y + containingRoom.height - height - 12, width, height },
+            { x: containingRoom.x + containingRoom.width - width - 12, y: containingRoom.y + containingRoom.height - height - 12, width, height },
+            { x: containingRoom.x + 12, y: containingRoom.y + 36, width, height },
+            { x: containingRoom.x + containingRoom.width - width - 12, y: containingRoom.y + 36, width, height }
+          ];
+          for (const c of cornerCandidates) {
+            if (insideRoom(c) && !usedBoxes.some((u) => rectsOverlap(c, u, 4))) {
+              placed = c;
+              break;
+            }
+          }
+        }
       }
 
-      // 部屋内に収まらなければ全体の中で重ならない位置を選択（負座標にならないようクランプ）
+      // 部屋内に収まらなければ部屋外側を含め全体の中で重ならない位置を選択
       if (!placed) {
+        const outerObstacles = [...usedBoxes, ...allRoomBoxes];
         for (const c of candidates) {
           const clamped: BoxRect = {
             ...c,
             x: Math.max(padding, c.x),
             y: Math.max(padding, c.y)
           };
-          if (!usedBoxes.some((u) => rectsOverlap(clamped, u, 4))) {
+          if (!outerObstacles.some((u) => rectsOverlap(clamped, u, 4))) {
             placed = clamped;
             break;
           }
@@ -111,6 +146,8 @@ export function layoutNotes(
           height
         };
       }
+
+      anchor = edgeAnchorToward(targetRect, placed);
     } else if (containingRoom) {
       // target なし・room 内配置（at 方位があれば利用）
       const at = noteIr.at ?? 'SE';

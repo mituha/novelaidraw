@@ -176,19 +176,26 @@ export function renderDoor(doorPos: PositionedFloorDoor, palette: ThemePalette):
   }
 
   if (conn.label) {
-    // アークと逆側、または中央脇へコンパクトなバッジを表示
-    let lx = x;
-    let ly = y;
-    if (orientation === 'H') {
-      ly = swingDir === 'N' ? y + 15 : y - 15;
-    } else {
-      lx = swingDir === 'W' ? x + 46 : x - 46;
-      ly = y + 4;
-    }
     const badgeColor = isLocked ? palette.floorLockedColor : color;
-    parts.push(
-      `<text x="${lx}" y="${ly}" text-anchor="middle" fill="${escapeXml(badgeColor)}" font-size="10" font-weight="700">${escapeXml(conn.label)}</text>`
-    );
+    if (doorPos.labelBox) {
+      const { x: bx, y: by, width: bw, height: bh } = doorPos.labelBox;
+      parts.push(
+        `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw}" height="${bh}" rx="4" ry="4" fill="${palette.floorRoomBg}" opacity="0.92" />`,
+        `<text x="${(bx + bw / 2).toFixed(1)}" y="${(by + bh / 2 + 3.5).toFixed(1)}" text-anchor="middle" fill="${escapeXml(badgeColor)}" font-size="10" font-weight="700">${escapeXml(conn.label)}</text>`
+      );
+    } else {
+      let lx = x;
+      let ly = y;
+      if (orientation === 'H') {
+        ly = swingDir === 'N' ? y + 18 : y - 14;
+      } else {
+        lx = swingDir === 'W' ? x + 48 : x - 48;
+        ly = y + 4;
+      }
+      parts.push(
+        `<text x="${lx}" y="${ly}" text-anchor="middle" fill="${escapeXml(badgeColor)}" font-size="10" font-weight="700">${escapeXml(conn.label)}</text>`
+      );
+    }
   }
 
   return `<g class="nd-floor-door nd-door-${escapeXml(conn.kind)}" data-id="${escapeXml(conn.id)}">

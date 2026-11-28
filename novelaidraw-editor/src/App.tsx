@@ -54,7 +54,7 @@ export function App() {
       <header className="editor-header">
         <div className="editor-brand">
           <h1>novelaidraw-editor</h1>
-          <span>人物相関図・家系図 ライブプレビュー</span>
+          <span>人物相関図・家系図・間取り図 ライブプレビュー</span>
         </div>
 
         <div className="editor-toolbar">

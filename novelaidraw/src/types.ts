@@ -299,6 +299,13 @@ export interface PositionedFloorDoor {
   swingDir: CardinalDirection;
   /** 蝶番の位置 ('start' | 'end') */
   hingeSide: 'start' | 'end';
+  /** ラベルの配置ボックス (衝突回避済み) */
+  labelBox?: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  };
 }
 
 /**

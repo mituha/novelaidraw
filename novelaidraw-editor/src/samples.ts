@@ -49,5 +49,41 @@ george "ジョージ" [role: "王太孫"]
 alfred === elizabeth -> edward, mary
 alfred =.= rosa -> richard
 edward === sophia -> george`
+  },
+  {
+    id: 'floor',
+    label: '間取り図（現場）',
+    code: `---
+title: 紅蓮館 2階犯行現場（見取り図）
+theme: sepia
+---
+floor
+
+room study "書斎（密室）" [size: 2x2] {
+  window "北窓" [at: N, status: locked]
+  item desk "執務机" [at: N, shape: rect]
+  item bookshelf "本棚" [at: W]
+  item table "丸テーブル" [at: E, shape: circle]
+  item weapon "燭台" [at: C, shape: mark, color: "#ef4444"]
+  person lord "館の主人" [at: C, status: deceased, role: "被害者"]
+  note for lord "後頭部に打撲痕"
+}
+
+room bedroom "隣室（客間）" [size: 2x2] {
+  window "北窓" [at: N]
+  item bed "ベッド" [at: NE, shape: rounded]
+  person butler "執事" [at: S, role: "第一発見者"]
+}
+
+room hall "2階廊下" [size: 4x1] {
+  person alice "アリス" [at: W, role: "探偵", color: "#38bdf8"]
+  note for alice "22:05 廊下に到着"
+}
+
+hall -- study : door [dir: N, open: in-left, status: locked, label: "内側から施錠"]
+hall -- bedroom : door [dir: N, open: in-right]
+study -- bedroom : secret [dir: E, label: "本棚裏の隠し通路"]
+
+alice -.-> study : "扉の隙間から確認" [type: rival]`
   }
 ];

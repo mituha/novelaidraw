@@ -31,7 +31,7 @@ export function renderSvgFromLayout(graph: PositionedGraph): string {
     const personSvg = graph.nodes.map((n) => renderFloorPerson(n, palette)).join('\n');
     const compassSvg = renderCompass(width, palette);
 
-    bodySvg = [roomSvg, windowSvg, doorSvg, itemSvg, edgeSvg, personSvg, noteSvg, compassSvg]
+    bodySvg = [roomSvg, windowSvg, itemSvg, doorSvg, edgeSvg, personSvg, noteSvg, compassSvg]
       .filter((s) => s.length > 0)
       .join('\n');
   } else {

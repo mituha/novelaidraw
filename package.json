@@ -15,7 +15,7 @@
   "scripts": {
     "langium:generate": "npm run langium:generate -w novelaidraw",
     "build": "npm run build -w novelaidraw && npm run build -w novelaidraw-react && npm run build -w novelaidraw-editor && npm run build -w novelaidraw-cli",
-    "test": "npm test -w novelaidraw && npm test -w novelaidraw-cli",
+    "test": "npm test -w novelaidraw && npm test -w novelaidraw-react && npm test -w novelaidraw-cli",
     "dev": "npm run dev -w novelaidraw-editor",
     "publish:dry-run": "npm publish --dry-run -w novelaidraw && npm publish --dry-run -w novelaidraw-react && npm publish --dry-run -w novelaidraw-cli",
     "capture:screenshots": "node scripts/capture-screenshots.js"

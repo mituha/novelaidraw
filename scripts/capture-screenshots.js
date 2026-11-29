@@ -369,6 +369,124 @@ note for ルーカス : "養子縁組により/n王家へ迎え入れ"`;
     fs.copyFileSync(familyShorthandOut, path.join(noteImgDir, '14_家系図_簡略記法_プレビュー.png'));
     console.log(`Saved: ${familyShorthandOut}`);
 
+    // 15. ズーム／パン操作 ＆ PNG ダウンロード E2E 検証
+    await page.selectOption('#theme-select', 'auto');
+    await page.locator('.editor-toolbar button.btn', { hasText: '人物相関図' }).click();
+    const zoomTargetSvg = page.locator('.novelaidraw-svg.nd-theme-dark');
+    await zoomTargetSvg.waitFor({ state: 'visible', timeout: 10000 });
+    await page.waitForTimeout(300);
+
+    const parseStageTransform = async () => {
+      return await page.locator('.novelaidraw-stage').evaluate((el) => {
+        const style = el.style.transform || '';
+        const tMatch = style.match(/translate3d\(\s*([-\d.e]+)px,\s*([-\d.e]+)px,\s*[-\d.e]+px\s*\)/);
+        const sMatch = style.match(/scale\(\s*([-\d.e]+)\s*\)/);
+        return {
+          x: tMatch ? Number(tMatch[1]) : 0,
+          y: tMatch ? Number(tMatch[2]) : 0,
+          scale: sMatch ? Number(sMatch[1]) : 1
+        };
+      });
+    };
+
+    const readout = page.locator('.zoom-readout');
+    const zoomInBtn = page.locator('button[aria-label="拡大"]');
+    const fitBtn = page.locator('.preview-zoom-controls button', { hasText: '全体表示' });
+    const initialTf = await parseStageTransform();
+    const initialPercent = parseInt((await readout.textContent()) || '0', 10);
+
+    await zoomInBtn.click();
+    await zoomInBtn.click();
+    await page.waitForTimeout(100);
+
+    const zoomedTf = await parseStageTransform();
+    const zoomedPercent = parseInt((await readout.textContent()) || '0', 10);
+    if (!(zoomedTf.scale > initialTf.scale) || !(zoomedPercent > initialPercent)) {
+      throw new Error(`Expected zoom in to increase scale: initial=${initialTf.scale} (${initialPercent}%), after=${zoomedTf.scale} (${zoomedPercent}%)`);
+    }
+
+    // ドラッグパン検証
+    const viewportBox = await page.locator('.novelaidraw-viewport').boundingBox();
+    if (!viewportBox) {
+      throw new Error('Could not find .novelaidraw-viewport bounding box.');
+    }
+    const cx = viewportBox.x + viewportBox.width / 2;
+    const cy = viewportBox.y + viewportBox.height / 2;
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await page.mouse.move(cx + 60, cy + 40, { steps: 5 });
+    await page.mouse.up();
+    await page.waitForTimeout(100);
+
+    const pannedTf = await parseStageTransform();
+    if (Math.abs(pannedTf.x - zoomedTf.x) < 20 || Math.abs(pannedTf.y - zoomedTf.y) < 15) {
+      throw new Error(`Expected drag pan to translate stage: before=(${zoomedTf.x},${zoomedTf.y}), after=(${pannedTf.x},${pannedTf.y})`);
+    }
+
+    // ホイールズーム検証
+    await page.mouse.move(cx, cy);
+    await page.mouse.wheel(0, -120);
+    await page.waitForTimeout(100);
+    const wheelTf = await parseStageTransform();
+    if (!(wheelTf.scale > pannedTf.scale)) {
+      throw new Error(`Expected mouse wheel up to zoom in: before=${pannedTf.scale}, after=${wheelTf.scale}`);
+    }
+
+    // 100% リセット ＆ 全体表示復帰検証
+    await readout.click();
+    await page.waitForTimeout(100);
+    const resetText = (await readout.textContent())?.trim();
+    const resetTf = await parseStageTransform();
+    if (resetText !== '100%' || Math.abs(resetTf.scale - 1) > 0.01) {
+      throw new Error(`Expected 100% reset, got ${resetText} (scale=${resetTf.scale})`);
+    }
+
+    await fitBtn.click();
+    await page.waitForTimeout(100);
+    const fittedTf = await parseStageTransform();
+    if (Math.abs(fittedTf.scale - initialTf.scale) > 0.02) {
+      throw new Error(`Expected fitToView to match initial fit scale ${initialTf.scale}, got ${fittedTf.scale}`);
+    }
+    console.log('Verified: Zoom buttons, drag pan, wheel zoom, 100% reset, and fitToView.');
+
+    // PNG ダウンロード検証（マジックバイト・2x 解像度 IHDR）
+    const svgViewBox = await zoomTargetSvg.getAttribute('viewBox');
+    const vbParts = (svgViewBox || '').split(/[\s,]+/).map(Number);
+    const expectedPngW = Math.round(vbParts[2] * 2);
+    const expectedPngH = Math.round(vbParts[3] * 2);
+
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('.editor-toolbar button.btn', { hasText: 'PNG保存' }).click()
+    ]);
+    const downloadedPath = await download.path();
+    if (!downloadedPath) {
+      throw new Error('PNG download path was empty.');
+    }
+    const pngBuffer = fs.readFileSync(downloadedPath);
+    const pngSignature = '89504e470d0a1a0a';
+    if (pngBuffer.subarray(0, 8).toString('hex') !== pngSignature) {
+      throw new Error('Downloaded file does not have a valid PNG signature.');
+    }
+    if (pngBuffer.length <= 5000) {
+      throw new Error(`Downloaded PNG size looks too small: ${pngBuffer.length} bytes`);
+    }
+    const pngW = pngBuffer.readUInt32BE(16);
+    const pngH = pngBuffer.readUInt32BE(20);
+    if (Math.abs(pngW - expectedPngW) > 2 || Math.abs(pngH - expectedPngH) > 2) {
+      throw new Error(`Unexpected PNG dimensions: got ${pngW}x${pngH}, expected ~${expectedPngW}x${expectedPngH}`);
+    }
+    console.log(`Verified: PNG download (${download.suggestedFilename()}, ${pngW}x${pngH}, ${pngBuffer.length} bytes).`);
+
+    // 文法エラー時は PNG保存 ボタンが disabled になることを検証
+    await page.fill('.code-textarea', errorDsl);
+    await page.locator('.novelaidraw-svg.nd-error-svg').waitFor({ state: 'visible', timeout: 10000 });
+    const pngBtnDisabled = await page.locator('.editor-toolbar button.btn', { hasText: 'PNG保存' }).isDisabled();
+    if (!pngBtnDisabled) {
+      throw new Error('Expected PNG保存 button to be disabled while syntax error is shown.');
+    }
+    console.log('Verified: PNG保存 button is disabled during syntax error.');
+
     await context.close();
   } finally {
     await browser.close();

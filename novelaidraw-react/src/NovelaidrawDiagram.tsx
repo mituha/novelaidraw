@@ -1,5 +1,14 @@
-import { useEffect, useState, type CSSProperties } from 'react';
 import {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties
+} from 'react';
+import {
+  isErrorSvg,
   NovelaidrawError,
   renderResult,
   type DiagramDirection,
@@ -7,6 +16,29 @@ import {
   type NovelaidrawDiagnostic,
   type RelationLayoutMode
 } from 'novelaidraw';
+import { downloadPng, svgToPngBlob, type PngExportOptions } from './export-png';
+import { parseSvgDimensions } from './svg-utils';
+import { useZoomPan, type WheelZoomMode } from './useZoomPan';
+import type { ViewportTransform } from './viewport-math';
+
+export interface NovelaidrawDiagramHandle {
+  /** プレビューを拡大する */
+  zoomIn: () => void;
+  /** プレビューを縮小する */
+  zoomOut: () => void;
+  /** 指定した拡大率に設定する */
+  setZoom: (scale: number) => void;
+  /** 100% 表示にリセットして中央配置する */
+  resetZoom: () => void;
+  /** ビューポート内に全体が収まるようフィット表示する */
+  fitToView: () => void;
+  /** 正常に描画された最新の SVG 文字列を返す（エラー時は空文字列） */
+  getSvg: () => string;
+  /** 現在の SVG を高解像度 PNG Blob へ変換して返す */
+  toPngBlob: (options?: PngExportOptions) => Promise<Blob>;
+  /** 現在の SVG を PNG 画像としてダウンロード保存する */
+  downloadPng: (filename?: string, options?: PngExportOptions) => Promise<void>;
+}
 
 export interface NovelaidrawDiagramProps {
   /** novelaidraw DSL 文字列 */
@@ -29,6 +61,24 @@ export interface NovelaidrawDiagramProps {
   style?: CSSProperties;
   /** エラー時の表示方法 ('svg': エラー表示用SVG [既定], 'text': テキストエラーボックス) */
   errorDisplay?: 'svg' | 'text';
+  /** ズーム／パン操作を有効にする（既定: false） */
+  interactive?: boolean;
+  /** ホイールによるズーム条件（既定: 'ctrl'） */
+  wheelZoom?: WheelZoomMode;
+  /** interactive 時に組み込みズームコントロールを重ねて表示するか（既定: true） */
+  showControls?: boolean;
+  /** 最小ズーム倍率（既定: 0.2） */
+  minScale?: number;
+  /** 最大ズーム倍率（既定: 4） */
+  maxScale?: number;
+  /** 初期表示時に全体フィットするか（既定: true） */
+  initialFit?: boolean;
+  /** フィット表示時の余白 px（既定: 24） */
+  fitPadding?: number;
+  /** この値が変化すると次回描画時に自動フィットを再実行する（例: サンプル切替ID） */
+  fitResetKey?: string | number;
+  /** ズーム／パン状態変更時コールバック */
+  onTransformChange?: (transform: ViewportTransform) => void;
   /** エラー発生時コールバック */
   onError?: (error: Error) => void;
   /** 構文診断情報の更新コールバック */
@@ -37,35 +87,96 @@ export interface NovelaidrawDiagramProps {
   onRender?: (svg: string) => void;
 }
 
+const OVERLAY_CONTAINER_STYLE: CSSProperties = {
+  position: 'absolute',
+  right: '12px',
+  bottom: '12px',
+  zIndex: 10,
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: '4px',
+  padding: '4px 6px',
+  borderRadius: '8px',
+  background: 'rgba(15, 23, 42, 0.88)',
+  border: '1px solid rgba(51, 65, 85, 0.9)',
+  boxShadow: '0 4px 12px rgba(0, 0, 0, 0.35)',
+  color: '#e2e8f0',
+  fontSize: '12px'
+};
+
+const OVERLAY_BTN_STYLE: CSSProperties = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  minWidth: '26px',
+  height: '24px',
+  padding: '0 6px',
+  borderRadius: '5px',
+  border: '1px solid #334155',
+  background: '#1e293b',
+  color: '#e2e8f0',
+  fontSize: '12px',
+  lineHeight: 1,
+  cursor: 'pointer'
+};
+
 /**
  * novelaidraw DSL を非同期で SVG へ変換して表示する React コンポーネント
  */
-export const NovelaidrawDiagram = ({
-  code,
-  theme,
-  direction,
-  layout,
-  title,
-  width,
-  height,
-  className,
-  style,
-  errorDisplay = 'svg',
-  onError,
-  onDiagnostics,
-  onRender
-}: NovelaidrawDiagramProps) => {
+export const NovelaidrawDiagram = forwardRef<
+  NovelaidrawDiagramHandle,
+  NovelaidrawDiagramProps
+>(function NovelaidrawDiagram(
+  {
+    code,
+    theme,
+    direction,
+    layout,
+    title,
+    width,
+    height,
+    className,
+    style,
+    errorDisplay = 'svg',
+    interactive = false,
+    wheelZoom = 'ctrl',
+    showControls = true,
+    minScale = 0.2,
+    maxScale = 4,
+    initialFit = true,
+    fitPadding = 24,
+    fitResetKey,
+    onTransformChange,
+    onError,
+    onDiagnostics,
+    onRender
+  },
+  ref
+) {
   const [svg, setSvg] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
+
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const svgRef = useRef<string>('');
+  const latestValidSvgRef = useRef<string>('');
+  const onErrorRef = useRef(onError);
+  const onDiagnosticsRef = useRef(onDiagnostics);
+  const onRenderRef = useRef(onRender);
+
+  svgRef.current = svg;
+  onErrorRef.current = onError;
+  onDiagnosticsRef.current = onDiagnostics;
+  onRenderRef.current = onRender;
 
   useEffect(() => {
     let active = true;
 
     const execute = async () => {
       if (!code.trim()) {
+        latestValidSvgRef.current = '';
         setSvg('');
         setError(null);
-        onDiagnostics?.([]);
+        onDiagnosticsRef.current?.([]);
         return;
       }
 
@@ -73,28 +184,33 @@ export const NovelaidrawDiagram = ({
         const result = await renderResult(code, { theme, direction, layout, title });
         if (!active) return;
 
-        onDiagnostics?.(result.diagnostics);
+        onDiagnosticsRef.current?.(result.diagnostics);
 
         if (result.hasError) {
+          latestValidSvgRef.current = '';
           const errorObj = new NovelaidrawError(result.diagnostics);
           if (errorDisplay === 'text') {
+            setSvg('');
             setError(errorObj.message);
           } else {
             setSvg(result.svg);
             setError(null);
           }
-          onError?.(errorObj);
+          onErrorRef.current?.(errorObj);
           return;
         }
 
+        latestValidSvgRef.current = result.svg;
         setSvg(result.svg);
         setError(null);
-        onRender?.(result.svg);
+        onRenderRef.current?.(result.svg);
       } catch (err) {
         if (!active) return;
+        latestValidSvgRef.current = '';
         const errorObj = err instanceof Error ? err : new Error(String(err));
+        setSvg('');
         setError(errorObj.message);
-        onError?.(errorObj);
+        onErrorRef.current?.(errorObj);
       }
     };
 
@@ -103,14 +219,55 @@ export const NovelaidrawDiagram = ({
     return () => {
       active = false;
     };
-  }, [code, theme, direction, layout, title, errorDisplay, onError, onDiagnostics, onRender]);
+  }, [code, theme, direction, layout, title, errorDisplay]);
+
+  const svgDimensions = useMemo(() => parseSvgDimensions(svg), [svg]);
+  const svgIsError = useMemo(() => isErrorSvg(svg), [svg]);
+
+  const {
+    transform,
+    isDragging,
+    zoomIn,
+    zoomOut,
+    setZoom,
+    resetZoom,
+    fitToView,
+    pointerHandlers
+  } = useZoomPan({
+    viewportRef,
+    enabled: interactive && !error,
+    contentSize: svgDimensions,
+    wheelZoom,
+    minScale,
+    maxScale,
+    initialFit,
+    fitPadding,
+    fitResetKey,
+    isError: svgIsError,
+    onTransformChange
+  });
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      zoomIn,
+      zoomOut,
+      setZoom,
+      resetZoom,
+      fitToView,
+      getSvg: () => latestValidSvgRef.current,
+      toPngBlob: (options) => svgToPngBlob(svgRef.current, options),
+      downloadPng: (filename, options) => downloadPng(svgRef.current, filename, options)
+    }),
+    [fitToView, resetZoom, setZoom, zoomIn, zoomOut]
+  );
 
   return (
     <div
       className={className ? `novelaidraw-container ${className}` : 'novelaidraw-container'}
       style={{
         width: width ?? '100%',
-        height: height ?? 'auto',
+        height: height ?? (interactive ? '100%' : 'auto'),
         ...style
       }}
     >
@@ -130,6 +287,87 @@ export const NovelaidrawDiagram = ({
         >
           {error}
         </pre>
+      ) : interactive ? (
+        <div
+          ref={viewportRef}
+          className="novelaidraw-viewport"
+          style={{
+            position: 'relative',
+            width: '100%',
+            height: '100%',
+            overflow: 'hidden',
+            touchAction: 'none',
+            userSelect: 'none',
+            cursor: isDragging ? 'grabbing' : 'grab'
+          }}
+          onDoubleClick={() => fitToView()}
+          {...pointerHandlers}
+        >
+          <div
+            className="novelaidraw-stage"
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              width: svgDimensions ? `${svgDimensions.width}px` : 'max-content',
+              height: svgDimensions ? `${svgDimensions.height}px` : 'auto',
+              transformOrigin: '0 0',
+              transform: `translate3d(${transform.x}px, ${transform.y}px, 0) scale(${transform.scale})`,
+              willChange: 'transform'
+            }}
+          >
+            <div
+              className="novelaidraw-svg-wrapper"
+              dangerouslySetInnerHTML={{ __html: svg }}
+            />
+          </div>
+
+          {showControls && (
+            <div
+              className="novelaidraw-zoom-controls"
+              role="group"
+              aria-label="ズーム操作"
+              style={OVERLAY_CONTAINER_STYLE}
+              onPointerDown={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                aria-label="縮小"
+                title="縮小"
+                style={OVERLAY_BTN_STYLE}
+                onClick={zoomOut}
+              >
+                −
+              </button>
+              <button
+                type="button"
+                title="100% にリセット"
+                style={{ ...OVERLAY_BTN_STYLE, minWidth: '48px' }}
+                onClick={resetZoom}
+              >
+                {Math.round(transform.scale * 100)}%
+              </button>
+              <button
+                type="button"
+                aria-label="拡大"
+                title="拡大"
+                style={OVERLAY_BTN_STYLE}
+                onClick={zoomIn}
+              >
+                +
+              </button>
+              <button
+                type="button"
+                title="全体を表示"
+                style={OVERLAY_BTN_STYLE}
+                onClick={fitToView}
+              >
+                全体
+              </button>
+            </div>
+          )}
+        </div>
       ) : (
         <div
           className="novelaidraw-svg-wrapper"
@@ -138,4 +376,6 @@ export const NovelaidrawDiagram = ({
       )}
     </div>
   );
-};
+});
+
+NovelaidrawDiagram.displayName = 'NovelaidrawDiagram';

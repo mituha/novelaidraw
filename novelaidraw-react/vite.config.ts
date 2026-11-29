@@ -9,6 +9,7 @@ export default defineConfig({
     dts({
       tsconfigPath: './tsconfig.json',
       include: ['src'],
+      exclude: ['src/__tests__'],
       insertTypesEntry: true,
       bundleTypes: true
     })

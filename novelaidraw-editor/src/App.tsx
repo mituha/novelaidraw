@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { detectDiagramKind, type DiagramTheme } from 'novelaidraw';
-import { NovelaidrawDiagram } from 'novelaidraw-react';
+import { NovelaidrawDiagram, type NovelaidrawDiagramHandle } from 'novelaidraw-react';
 import { Cheatsheet } from './Cheatsheet';
 import { SAMPLE_PRESETS } from './samples';
 import { insertSnippetAtCursor, useIndentKeys } from './useIndentKeys';
@@ -12,8 +12,12 @@ export function App() {
   const [debouncedCode, setDebouncedCode] = useState<string>(SAMPLE_PRESETS[0].code);
   const [themeOverride, setThemeOverride] = useState<'auto' | DiagramTheme>('auto');
   const [latestSvg, setLatestSvg] = useState<string>('');
+  const [hasError, setHasError] = useState<boolean>(false);
+  const [zoomScale, setZoomScale] = useState<number>(1);
+  const [pngExporting, setPngExporting] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const diagramRef = useRef<NovelaidrawDiagramHandle | null>(null);
 
   const detectedKind = useMemo(() => detectDiagramKind(code) ?? 'relation', [code]);
   const { handleKeyDown, handleBlur } = useIndentKeys(setCode);
@@ -39,8 +43,10 @@ export function App() {
     setDebouncedCode(found.code);
   };
 
+  const canExport = Boolean(code.trim() && latestSvg && !hasError);
+
   const handleCopySvg = useCallback(async () => {
-    if (!latestSvg) return;
+    if (!canExport) return;
     try {
       await navigator.clipboard.writeText(latestSvg);
       setCopied(true);
@@ -48,10 +54,10 @@ export function App() {
     } catch {
       // クリップボードAPI非対応環境向けのフォールバックは無視
     }
-  }, [latestSvg]);
+  }, [canExport, latestSvg]);
 
   const handleDownloadSvg = useCallback(() => {
-    if (!latestSvg) return;
+    if (!canExport) return;
     const blob = new Blob([latestSvg], { type: 'image/svg+xml;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -59,7 +65,19 @@ export function App() {
     a.download = `novelaidraw-${activePresetId}.svg`;
     a.click();
     URL.revokeObjectURL(url);
-  }, [latestSvg, activePresetId]);
+  }, [canExport, latestSvg, activePresetId]);
+
+  const handleDownloadPng = useCallback(async () => {
+    if (!canExport || !diagramRef.current || pngExporting) return;
+    setPngExporting(true);
+    try {
+      await diagramRef.current.downloadPng(`novelaidraw-${activePresetId}.png`, {
+        scale: 2
+      });
+    } finally {
+      setPngExporting(false);
+    }
+  }, [activePresetId, canExport, pngExporting]);
 
   return (
     <div className="editor-shell">
@@ -106,17 +124,26 @@ export function App() {
               type="button"
               className="btn"
               onClick={handleCopySvg}
-              disabled={!latestSvg}
+              disabled={!canExport}
             >
               {copied ? 'コピーしました' : 'SVGコピー'}
             </button>
             <button
               type="button"
-              className="btn btn-primary"
+              className="btn"
               onClick={handleDownloadSvg}
-              disabled={!latestSvg}
+              disabled={!canExport}
             >
               SVG保存
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={handleDownloadPng}
+              disabled={!canExport || pngExporting}
+              title="高解像度 PNG (2x) で保存"
+            >
+              {pngExporting ? 'PNG生成中...' : 'PNG保存'}
             </button>
             <a
               href="./docs/"
@@ -151,12 +178,62 @@ export function App() {
         </section>
 
         <section className="preview-pane">
-          <div className="pane-header">SVG プレビュー</div>
+          <div className="pane-header">
+            <span>SVG プレビュー</span>
+            <div className="preview-header-controls">
+              <span className="pane-header-hint">ホイールで拡大縮小 / ドラッグで移動</span>
+              <div className="preview-zoom-controls" role="group" aria-label="プレビューのズーム操作">
+                <button
+                  type="button"
+                  className="zoom-btn"
+                  aria-label="縮小"
+                  title="縮小"
+                  onClick={() => diagramRef.current?.zoomOut()}
+                >
+                  −
+                </button>
+                <button
+                  type="button"
+                  className="zoom-btn zoom-readout"
+                  title="100% にリセット"
+                  onClick={() => diagramRef.current?.resetZoom()}
+                >
+                  {Math.round(zoomScale * 100)}%
+                </button>
+                <button
+                  type="button"
+                  className="zoom-btn"
+                  aria-label="拡大"
+                  title="拡大"
+                  onClick={() => diagramRef.current?.zoomIn()}
+                >
+                  +
+                </button>
+                <button
+                  type="button"
+                  className="zoom-btn"
+                  title="画面に収まるよう全体表示（ダブルクリックでも可）"
+                  onClick={() => diagramRef.current?.fitToView()}
+                >
+                  全体表示
+                </button>
+              </div>
+            </div>
+          </div>
           <div className="preview-canvas">
             <NovelaidrawDiagram
+              ref={diagramRef}
               code={debouncedCode}
               theme={themeOverride === 'auto' ? undefined : themeOverride}
+              width="100%"
+              height="100%"
+              interactive
+              wheelZoom="always"
+              showControls={false}
+              fitResetKey={`${activePresetId}:${detectedKind}`}
+              onDiagnostics={(diags) => setHasError(diags.length > 0)}
               onRender={setLatestSvg}
+              onTransformChange={(t) => setZoomScale(t.scale)}
             />
           </div>
         </section>

@@ -142,6 +142,7 @@ novelaidraw/                   # ルートワークスペース ("novelaidraw-wo
 
 ---
 * **関連資料**:
+  * [📚 メイキング＆活用ガイド連載 目次へ戻る](./index.md)
   * [DSL 記法マニュアル（公式リファレンス）](../../docs/manual/01_DSL記法マニュアル.md)
   * [開発仕様書：novelaidraw 基本設計仕様](../../docs/dev/01_novelaidraw基本設計仕様.md)
   * [作業ログ（2026-11-28）](../logs/2026-11-28.md)

@@ -1,8 +1,10 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import {
-  render,
+  NovelaidrawError,
+  renderResult,
   type DiagramDirection,
-  type DiagramTheme
+  type DiagramTheme,
+  type NovelaidrawDiagnostic
 } from 'novelaidraw';
 
 export interface NovelaidrawDiagramProps {
@@ -22,9 +24,13 @@ export interface NovelaidrawDiagramProps {
   className?: string;
   /** 追加のインラインスタイル */
   style?: CSSProperties;
+  /** エラー時の表示方法 ('svg': エラー表示用SVG [既定], 'text': テキストエラーボックス) */
+  errorDisplay?: 'svg' | 'text';
   /** エラー発生時コールバック */
   onError?: (error: Error) => void;
-  /** SVG描画成功時コールバック */
+  /** 構文診断情報の更新コールバック */
+  onDiagnostics?: (diagnostics: NovelaidrawDiagnostic[]) => void;
+  /** 正常SVG描画成功時コールバック */
   onRender?: (svg: string) => void;
 }
 
@@ -40,7 +46,9 @@ export const NovelaidrawDiagram = ({
   height,
   className,
   style,
+  errorDisplay = 'svg',
   onError,
+  onDiagnostics,
   onRender
 }: NovelaidrawDiagramProps) => {
   const [svg, setSvg] = useState<string>('');
@@ -53,15 +61,31 @@ export const NovelaidrawDiagram = ({
       if (!code.trim()) {
         setSvg('');
         setError(null);
+        onDiagnostics?.([]);
         return;
       }
 
       try {
-        const rendered = await render(code, { theme, direction, title });
+        const result = await renderResult(code, { theme, direction, title });
         if (!active) return;
-        setSvg(rendered);
+
+        onDiagnostics?.(result.diagnostics);
+
+        if (result.hasError) {
+          const errorObj = new NovelaidrawError(result.diagnostics);
+          if (errorDisplay === 'text') {
+            setError(errorObj.message);
+          } else {
+            setSvg(result.svg);
+            setError(null);
+          }
+          onError?.(errorObj);
+          return;
+        }
+
+        setSvg(result.svg);
         setError(null);
-        onRender?.(rendered);
+        onRender?.(result.svg);
       } catch (err) {
         if (!active) return;
         const errorObj = err instanceof Error ? err : new Error(String(err));
@@ -75,7 +99,7 @@ export const NovelaidrawDiagram = ({
     return () => {
       active = false;
     };
-  }, [code, theme, direction, title, onError, onRender]);
+  }, [code, theme, direction, title, errorDisplay, onError, onDiagnostics, onRender]);
 
   return (
     <div

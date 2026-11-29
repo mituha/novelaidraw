@@ -16,6 +16,7 @@ export type {
   GroupNodeIR,
   MarriageKind,
   NoteIR,
+  NovelaidrawDiagnostic,
   ParentChildKind,
   PersonNodeIR,
   Point2D,
@@ -33,13 +34,25 @@ export type {
   PositionedUnionNode,
   RelationArrowKind,
   RelationEdgeIR,
-  RenderOptions
+  RenderOptions,
+  RenderResult
 } from './types';
 
 import { layoutGraph } from './layout/index';
-import { parseNovelaidraw } from './parser/ast-to-ir';
+import { parseNovelaidraw, validateNovelaidraw } from './parser/ast-to-ir';
+import { createDiagnostic, NovelaidrawError } from './parser/error-formatter';
+import { isErrorSvg, renderErrorSvg } from './renderer/error-renderer';
 import { renderSvgFromLayout } from './renderer/svg-renderer';
-import type { GraphIR, PositionedGraph, RenderOptions } from './types';
+import type { GraphIR, NovelaidrawDiagnostic, PositionedGraph, RenderOptions, RenderResult } from './types';
+
+export { NovelaidrawError, isErrorSvg, renderErrorSvg };
+
+/**
+ * novelaidraw DSL 文字列を構文検証し、構造化診断情報配列を返す
+ */
+export function validate(code: string): NovelaidrawDiagnostic[] {
+  return validateNovelaidraw(code);
+}
 
 /**
  * novelaidraw DSL 文字列を構文解析し、Graph IR (中間表現) を返す
@@ -64,12 +77,52 @@ export async function layout(
 export { renderSvgFromLayout };
 
 /**
+ * 例外を投げずに描画結果（正常 SVG またはエラー表示 SVG）と診断情報を返す
+ */
+export async function renderResult(
+  code: string,
+  options?: RenderOptions
+): Promise<RenderResult> {
+  try {
+    const ir = parse(code);
+    const positioned = await layout(ir, options);
+    return {
+      svg: renderSvgFromLayout(positioned),
+      hasError: false,
+      diagnostics: []
+    };
+  } catch (err) {
+    const diagnostics: NovelaidrawDiagnostic[] =
+      err instanceof NovelaidrawError
+        ? err.diagnostics
+        : [
+            createDiagnostic(
+              code,
+              'semantic',
+              1,
+              1,
+              err instanceof Error ? err.message : String(err)
+            )
+          ];
+    return {
+      svg: renderErrorSvg(code, diagnostics, options),
+      hasError: true,
+      diagnostics
+    };
+  }
+}
+
+/**
  * novelaidraw DSL 文字列をパース・レイアウトし、SVG 文字列として出力する
  */
 export async function render(
   code: string,
   options?: RenderOptions
 ): Promise<string> {
+  if (options?.errorMode === 'svg') {
+    const result = await renderResult(code, options);
+    return result.svg;
+  }
   const ir = parse(code);
   const positioned = await layout(ir, options);
   return renderSvgFromLayout(positioned);

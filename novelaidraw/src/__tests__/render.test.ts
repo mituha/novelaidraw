@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { layout, parse, render } from '../index';
+import { isErrorSvg, layout, NovelaidrawError, parse, render, renderResult } from '../index';
 import { buildRelationSpline, simplifyWaypoints } from '../renderer/spline';
 
 describe('novelaidraw render integration', () => {
@@ -188,6 +188,41 @@ note for alice "記憶喪失"
     const svg = await render(dsl);
     expect(svg).toContain('nd-note');
     expect(svg).toContain('記憶喪失');
+  });
+
+  it('文法エラー時に errorMode と renderResult で例外送出とエラー表示SVGを切り替えられる', async () => {
+    const invalid = `---
+theme: sepia
+---
+relation
+alice "アリス"
+alice === <bob>`;
+
+    // 既定の errorMode: 'throw' は diagnostics を持つ NovelaidrawError をスロー
+    await expect(render(invalid)).rejects.toBeInstanceOf(NovelaidrawError);
+
+    // errorMode: 'svg' では例外を投げずにエラー表示用 SVG を返す
+    const errSvg = await render(invalid, { errorMode: 'svg' });
+    expect(isErrorSvg(errSvg)).toBe(true);
+    expect(errSvg).toContain('nd-theme-sepia');
+    expect(errSvg).toContain('nd-error-svg');
+    expect(errSvg).toContain('6行目');
+    expect(errSvg).toContain('💡 ヒント:');
+    expect(errSvg).toContain('&lt;bob&gt;');
+
+    // renderResult() で例外なしに hasError / diagnostics / svg を同時に判別可能
+    const res = await renderResult(invalid);
+    expect(res.hasError).toBe(true);
+    expect(res.diagnostics.length).toBeGreaterThanOrEqual(1);
+    expect(res.diagnostics[0].line).toBe(6);
+    expect(isErrorSvg(res.svg)).toBe(true);
+
+    // 正常コードに対する renderResult() は hasError: false かつ通常の図 SVG を返す
+    const ok = await renderResult('relation\nalice "アリス"');
+    expect(ok.hasError).toBe(false);
+    expect(ok.diagnostics).toEqual([]);
+    expect(isErrorSvg(ok.svg)).toBe(false);
+    expect(ok.svg).toContain('アリス');
   });
 });
 

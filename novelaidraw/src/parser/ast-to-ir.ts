@@ -14,11 +14,19 @@ import type {
   GroupNodeIR,
   MarriageKind,
   NoteIR,
+  NovelaidrawDiagnostic,
   ParentChildKind,
   PersonNodeIR,
   RelationArrowKind,
   RelationEdgeIR
 } from '../types';
+import {
+  createDiagnostic,
+  getLineText,
+  NovelaidrawError,
+  translateLexerError,
+  translateParserError
+} from './error-formatter';
 import { extractFrontmatter } from './frontmatter';
 import {
   isFamilyDiagram,
@@ -207,35 +215,154 @@ class NodeRegistry {
   }
 }
 
+const DIAGRAM_KIND_RE = /^(?:relation|family|floor)(?![a-zA-Z0-9_])/;
+
+/**
+ * コメントや空行を除いた DSL 本体の先頭ステートメントが図種宣言か判定する
+ */
+function findFirstNonCommentLine(body: string): { text: string; offsetLines: number } | undefined {
+  const lines = body.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const stripped = lines[i].replace(/#[^\n\r]*/g, '').replace(/\/\/[^\n\r]*/g, '').trim();
+    if (stripped.length > 0) {
+      return { text: stripped, offsetLines: i };
+    }
+  }
+  return undefined;
+}
+
+/**
+ * フロントマター抽出＋Langium解析を実行し、ASTと構造化診断情報を返す
+ */
+function analyzeNovelaidraw(input: string): {
+  metadata?: DiagramMetadata;
+  ast?: Diagram;
+  diagnostics: NovelaidrawDiagnostic[];
+} {
+  let frontmatter;
+  try {
+    frontmatter = extractFrontmatter(input);
+  } catch (error) {
+    if (error instanceof NovelaidrawError) {
+      return { diagnostics: error.diagnostics };
+    }
+    const msg = error instanceof Error ? error.message : String(error);
+    return {
+      diagnostics: [
+        createDiagnostic(input, 'frontmatter', 1, 1, msg)
+      ]
+    };
+  }
+
+  const { metadata, body, bodyStartLine } = frontmatter;
+  if (!body.trim()) {
+    return {
+      metadata,
+      diagnostics: [
+        createDiagnostic(
+          input,
+          'parser',
+          bodyStartLine,
+          1,
+          'ダイアグラム本体が空です。"relation"、"family"、または "floor" で開始してください。',
+          '人物相関図なら "relation"、家系図なら "family"、間取り図なら "floor" を記述してください。'
+        )
+      ]
+    };
+  }
+
+  const firstStmt = findFirstNonCommentLine(body);
+  const missingDiagramKind = firstStmt !== undefined && !DIAGRAM_KIND_RE.test(firstStmt.text);
+
+  const services = getParserServices();
+  const parseResult = services.parser.LangiumParser.parse<Diagram>(body);
+  const diagnostics: NovelaidrawDiagnostic[] = [];
+  const seenPos = new Set<string>();
+
+  for (const err of parseResult.lexerErrors) {
+    const line = (err.line ?? 1) + bodyStartLine - 1;
+    const column = err.column ?? 1;
+    const key = `lexer:${line}:${column}`;
+    if (seenPos.has(key)) continue;
+    seenPos.add(key);
+
+    const lineText = getLineText(input, line);
+    const { message, hint } = translateLexerError(err.message, lineText);
+    const endColumn = err.length ? column + Math.max(1, err.length) : undefined;
+    diagnostics.push(
+      createDiagnostic(input, 'lexer', line, column, message, hint, endColumn, err.message)
+    );
+  }
+
+  for (const err of parseResult.parserErrors) {
+    const token = err.token;
+    const prevToken = (err as { previousToken?: { endLine?: number; endColumn?: number } }).previousToken;
+    const isEof = token?.tokenType?.name === 'EOF' || !Number.isFinite(token?.startLine);
+    const rawLine = !isEof
+      ? token.startLine!
+      : (prevToken?.endLine ?? (firstStmt && missingDiagramKind ? firstStmt.offsetLines + 1 : 1));
+    const line = rawLine + bodyStartLine - 1;
+    const column = !isEof
+      ? (token.startColumn ?? 1)
+      : Math.max(1, (prevToken?.endColumn ?? 0) + 1);
+
+    const key = `${line}:${column}`;
+    if (seenPos.has(`parser:${key}`) || seenPos.has(`lexer:${key}`)) continue;
+    seenPos.add(`parser:${key}`);
+
+    const lineText = getLineText(input, line);
+    const isStartLineError =
+      missingDiagramKind &&
+      firstStmt !== undefined &&
+      line === bodyStartLine + firstStmt.offsetLines;
+    const { message, hint } = translateParserError(err.message, lineText, {
+      isMissingDiagramKind: isStartLineError,
+      tokenImage: token?.image
+    });
+    const endColumn =
+      !isEof && Number.isFinite(token?.endColumn)
+        ? token.endColumn! + 1
+        : undefined;
+
+    diagnostics.push(
+      createDiagnostic(input, 'parser', line, column, message, hint, endColumn, err.message)
+    );
+  }
+
+  if (diagnostics.length > 0) {
+    return { metadata, ast: parseResult.value, diagnostics };
+  }
+
+  return { metadata, ast: parseResult.value, diagnostics: [] };
+}
+
+/**
+ * novelaidraw DSL テキストの構文検証のみを実行し、構造化診断情報配列を返す
+ */
+export function validateNovelaidraw(input: string): NovelaidrawDiagnostic[] {
+  return analyzeNovelaidraw(input).diagnostics;
+}
+
 /**
  * novelaidraw DSL テキストを構文解析し、Graph IR (中間表現) を構築する
  */
 export function parseNovelaidraw(input: string): GraphIR {
-  const { metadata, body, bodyStartLine } = extractFrontmatter(input);
-  const trimmedBody = body.trim();
-  if (!trimmedBody) {
-    throw new Error('ダイアグラム本体が空です。"relation"、"family"、または "floor" で開始してください。');
+  const { metadata, ast, diagnostics } = analyzeNovelaidraw(input);
+  if (diagnostics.length > 0) {
+    throw new NovelaidrawError(diagnostics);
+  }
+  if (!metadata || !ast) {
+    throw new NovelaidrawError([
+      createDiagnostic(
+        input,
+        'parser',
+        1,
+        1,
+        '未対応のダイアグラム種別です。"relation"、"family"、または "floor" を指定してください。'
+      )
+    ]);
   }
 
-  const services = getParserServices();
-  const parseResult = services.parser.LangiumParser.parse<Diagram>(body);
-
-  if (parseResult.lexerErrors.length > 0) {
-    const err = parseResult.lexerErrors[0];
-    const line = (err.line ?? 1) + bodyStartLine - 1;
-    const col = err.column ?? 1;
-    throw new Error(`字句解析エラー (${line}行目, ${col}列目): ${err.message}`);
-  }
-
-  if (parseResult.parserErrors.length > 0) {
-    const err = parseResult.parserErrors[0];
-    const token = err.token;
-    const line = (token?.startLine ?? 1) + bodyStartLine - 1;
-    const col = token?.startColumn ?? 1;
-    throw new Error(`構文解析エラー (${line}行目, ${col}列目): ${err.message}`);
-  }
-
-  const ast = parseResult.value;
   if (isRelationDiagram(ast)) {
     return buildRelationIR(ast.statements, metadata);
   }
@@ -246,7 +373,15 @@ export function parseNovelaidraw(input: string): GraphIR {
     return buildFloorIR(ast.statements, metadata);
   }
 
-  throw new Error('未対応のダイアグラム種別です。"relation"、"family"、または "floor" を指定してください。');
+  throw new NovelaidrawError([
+    createDiagnostic(
+      input,
+      'parser',
+      1,
+      1,
+      '未対応のダイアグラム種別です。"relation"、"family"、または "floor" を指定してください。'
+    )
+  ]);
 }
 
 function buildRelationIR(statements: RelationStatement[], metadata: DiagramMetadata): GraphIR {

@@ -201,6 +201,42 @@ export interface RenderOptions {
   direction?: DiagramDirection;
   title?: string;
   padding?: number;
+  /** 文法エラー発生時の挙動 ('throw': 例外送出 [既定], 'svg': エラー表示用SVGを返却) */
+  errorMode?: 'throw' | 'svg';
+}
+
+/**
+ * 構文エラー・フロントマターエラー等の構造化診断情報
+ */
+export interface NovelaidrawDiagnostic {
+  /** エラー種別 */
+  kind: 'frontmatter' | 'lexer' | 'parser' | 'semantic';
+  /** 1始まりの行番号（フロントマターを含む入力全体での行番号） */
+  line: number;
+  /** 1始まりの列番号 */
+  column: number;
+  /** 終了列番号 */
+  endColumn?: number;
+  /** エラーが発生した行の原文テキスト */
+  lineText: string;
+  /** 小説執筆者向けの分かりやすい日本語エラーメッセージ */
+  message: string;
+  /** 修正方法のヒント */
+  hint?: string;
+  /** パーサー内部の元メッセージ（デバッグ用） */
+  rawMessage?: string;
+}
+
+/**
+ * renderResult() の戻り値（例外を投げずに SVG と診断情報を両方返す）
+ */
+export interface RenderResult {
+  /** 正常なダイアグラム SVG、またはエラー表示用 SVG */
+  svg: string;
+  /** エラーが発生したかどうか */
+  hasError: boolean;
+  /** 構造化診断情報の配列（正常時は空配列） */
+  diagnostics: NovelaidrawDiagnostic[];
 }
 
 /**

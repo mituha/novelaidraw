@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { NovelaidrawError, validate } from '../index';
 import { parseNovelaidraw } from '../parser/ast-to-ir';
 import { extractFrontmatter } from '../parser/frontmatter';
 
@@ -290,5 +291,66 @@ note for alice "記憶喪失の主人公"
       targetId: 'alice',
       text: '記憶喪失の主人公'
     });
+  });
+});
+
+describe('validate & NovelaidrawError (diagnostics)', () => {
+  it('正常なDSLに対しては空の診断配列を返す', () => {
+    const valid = `relation
+alice "アリス"
+bob "ボブ"
+alice --> bob : "信頼"
+`;
+    expect(validate(valid)).toEqual([]);
+  });
+
+  it('図種（relation/family/floor）の書き忘れを検出して日本語メッセージとヒントを返す', () => {
+    const missingKind = `alice "アリス"
+alice --> bob`;
+    const diags = validate(missingKind);
+    expect(diags.length).toBeGreaterThanOrEqual(1);
+    expect(diags[0].line).toBe(1);
+    expect(diags[0].message).toContain('relation / family / floor');
+    expect(diags[0].hint).toContain('relation');
+  });
+
+  it('引用符の閉じ忘れや全角記号混入・属性ミスを分かりやすく通知する', () => {
+    const unclosedQuote = `relation
+alice "アリス`;
+    const quoteDiags = validate(unclosedQuote);
+    expect(quoteDiags.length).toBeGreaterThanOrEqual(1);
+    expect(quoteDiags[0].line).toBe(2);
+    expect(quoteDiags[0].message).toContain('引用符');
+
+    const fullWidth = `relation
+alice "アリス" [role： "探偵"]`;
+    const fullDiags = validate(fullWidth);
+    expect(fullDiags.length).toBeGreaterThanOrEqual(1);
+    expect(fullDiags[0].line).toBe(2);
+    expect(fullDiags[0].message).toContain('全角');
+
+    const unclosedAttr = `relation
+alice "アリス" [role: "探偵"`;
+    const attrDiags = validate(unclosedAttr);
+    expect(attrDiags.length).toBeGreaterThanOrEqual(1);
+    expect(attrDiags[0].line).toBe(2);
+    expect(attrDiags[0].message).toContain('属性');
+  });
+
+  it('フロントマターのテーマ不正時に正確な行番号で frontmatter 診断を返す', () => {
+    const badFrontmatter = `---
+title: テスト
+theme: ocean
+---
+relation
+alice "アリス"`;
+    const diags = validate(badFrontmatter);
+    expect(diags).toHaveLength(1);
+    expect(diags[0]).toMatchObject({
+      kind: 'frontmatter',
+      line: 3
+    });
+    expect(diags[0].message).toContain('未対応のテーマ指定');
+    expect(() => parseNovelaidraw(badFrontmatter)).toThrow(NovelaidrawError);
   });
 });

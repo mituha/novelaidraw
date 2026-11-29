@@ -1,5 +1,6 @@
 import { parse as parseYaml } from 'yaml';
 import type { DiagramDirection, DiagramMetadata, DiagramTheme } from '../types';
+import { createDiagnostic, NovelaidrawError } from './error-formatter';
 
 export interface FrontmatterResult {
   metadata: DiagramMetadata;
@@ -11,12 +12,26 @@ const VALID_THEMES = new Set<string>(['light', 'dark', 'sepia']);
 const VALID_DIRECTIONS = new Set<string>(['DOWN', 'RIGHT', 'UP', 'LEFT']);
 
 /**
+ * YAMLテキスト内から特定キーを含む行の1始まりオフセットを検索する
+ */
+function findYamlKeyLine(yamlText: string, keys: string[], yamlStartLine: number): number {
+  const lines = yamlText.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trimStart();
+    if (keys.some((k) => trimmed.startsWith(`${k}:`) || trimmed.startsWith(`${k} :`))) {
+      return yamlStartLine + i;
+    }
+  }
+  return yamlStartLine;
+}
+
+/**
  * 入力文字列の先頭から YAML フロントマター (--- ... ---) を抽出し、
  * メタデータと DSL 本体に分離する。
  */
 export function extractFrontmatter(input: string): FrontmatterResult {
   const normalized = input.replace(/\r\n/g, '\n');
-  const match = normalized.match(/^\s*---\n([\s\S]*?)\n---(?:\n|$)/);
+  const match = normalized.match(/^(\s*)---\n([\s\S]*?)\n---(?:\n|$)/);
 
   if (!match) {
     return {
@@ -26,7 +41,10 @@ export function extractFrontmatter(input: string): FrontmatterResult {
     };
   }
 
-  const yamlText = match[1];
+  const leadingLines = match[1].split('\n').length - 1;
+  const frontmatterOpenLine = 1 + leadingLines;
+  const yamlStartLine = frontmatterOpenLine + 1;
+  const yamlText = match[2];
   const fullMatch = match[0];
   const body = normalized.slice(fullMatch.length);
   const bodyStartLine = fullMatch.split('\n').length;
@@ -37,12 +55,35 @@ export function extractFrontmatter(input: string): FrontmatterResult {
       parsed = parseYaml(yamlText) ?? {};
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
-      throw new Error(`YAMLフロントマターの解析に失敗しました: ${msg}`);
+      const linePos = (error as { linePos?: Array<{ line: number; col: number }> })?.linePos?.[0];
+      const errLine = yamlStartLine + (linePos ? linePos.line - 1 : 0);
+      const errCol = linePos?.col ?? 1;
+      throw new NovelaidrawError([
+        createDiagnostic(
+          input,
+          'frontmatter',
+          errLine,
+          errCol,
+          `YAMLフロントマターの解析に失敗しました: ${msg}`,
+          '先頭の --- と --- の間に「title: タイトル」「theme: dark」「direction: RIGHT」の形式で記述してください。',
+          undefined,
+          msg
+        )
+      ]);
     }
   }
 
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    throw new Error('YAMLフロントマターはキーと値のマップ形式である必要があります。');
+    throw new NovelaidrawError([
+      createDiagnostic(
+        input,
+        'frontmatter',
+        yamlStartLine,
+        1,
+        'YAMLフロントマターはキーと値のマップ形式である必要があります。',
+        '例: title: 物語の相関図 / theme: sepia のように「キー: 値」で記述してください。'
+      )
+    ]);
   }
 
   const record = parsed as Record<string, unknown>;
@@ -59,7 +100,17 @@ export function extractFrontmatter(input: string): FrontmatterResult {
     if (VALID_THEMES.has(themeStr)) {
       metadata.theme = themeStr as DiagramTheme;
     } else {
-      throw new Error(`未対応のテーマ指定です: "${String(rawTheme)}" (light / dark / sepia のいずれかを指定してください)`);
+      const themeLine = findYamlKeyLine(yamlText, ['theme', 'テーマ'], yamlStartLine);
+      throw new NovelaidrawError([
+        createDiagnostic(
+          input,
+          'frontmatter',
+          themeLine,
+          1,
+          `未対応のテーマ指定です: "${String(rawTheme)}"`,
+          'theme には light / dark / sepia のいずれかを指定してください。'
+        )
+      ]);
     }
   }
 
@@ -69,7 +120,17 @@ export function extractFrontmatter(input: string): FrontmatterResult {
     if (VALID_DIRECTIONS.has(dirStr)) {
       metadata.direction = dirStr as DiagramDirection;
     } else {
-      throw new Error(`未対応の向き指定です: "${String(rawDirection)}" (DOWN / RIGHT / UP / LEFT のいずれかを指定してください)`);
+      const dirLine = findYamlKeyLine(yamlText, ['direction', '向き'], yamlStartLine);
+      throw new NovelaidrawError([
+        createDiagnostic(
+          input,
+          'frontmatter',
+          dirLine,
+          1,
+          `未対応の向き指定です: "${String(rawDirection)}"`,
+          'direction には DOWN / RIGHT / UP / LEFT のいずれかを指定してください。'
+        )
+      ]);
     }
   }
 
@@ -78,4 +139,17 @@ export function extractFrontmatter(input: string): FrontmatterResult {
     body,
     bodyStartLine
   };
+}
+
+/**
+ * フロントマターからテーマ名だけを軽量・安全に推測する（エラー表示SVGの配色用）
+ */
+export function detectThemeHint(input: string): DiagramTheme | undefined {
+  const normalized = input.replace(/\r\n/g, '\n');
+  const match = normalized.match(/^\s*---\n([\s\S]*?)\n---(?:\n|$)/);
+  if (!match) return undefined;
+  const themeLineMatch = match[1].match(/^(?:theme|テーマ)\s*:\s*["']?([a-zA-Z]+)["']?/m);
+  if (!themeLineMatch) return undefined;
+  const candidate = themeLineMatch[1].trim().toLowerCase();
+  return VALID_THEMES.has(candidate) ? (candidate as DiagramTheme) : undefined;
 }

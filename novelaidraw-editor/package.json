@@ -1,7 +1,7 @@
 {
   "name": "novelaidraw-editor",
   "private": true,
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "GitHub Pages 対応の novelaidraw Web ライブプレビューエディター",
   "type": "module",
   "scripts": {
@@ -10,8 +10,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "novelaidraw": "^0.7.0",
-    "novelaidraw-react": "^0.7.0",
+    "novelaidraw": "^0.8.0",
+    "novelaidraw-react": "^0.8.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },

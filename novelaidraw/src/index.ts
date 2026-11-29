@@ -54,6 +54,34 @@ export {
   type CheatsheetKind,
   type CheatsheetSection
 } from './cheatsheet';
+export {
+  diagnosticsToMonacoMarkers,
+  extractSymbols,
+  findNovelaidrawBlockAtLine,
+  findNovelaidrawBlocksInMarkdown,
+  getCompletions,
+  getHoverInfo,
+  getMarkdownCompletions,
+  getMarkdownHoverInfo,
+  validateMarkdown,
+  type CompletionKind,
+  type MarkdownCodeBlock,
+  type MarkdownNovelaidrawDiagnostic,
+  type MonacoMarkerData,
+  type NovelaidrawCompletionItem,
+  type NovelaidrawHoverInfo,
+  type NovelaidrawSymbol,
+  type NovelaidrawSymbolKind
+} from './intellisense';
+export {
+  NOVELAIDRAW_FILE_EXTENSIONS,
+  NOVELAIDRAW_LANGUAGE_CONFIGURATION,
+  NOVELAIDRAW_LANGUAGE_ID,
+  NOVELAIDRAW_MONARCH_LANGUAGE,
+  type MonacoAutoClosingPair,
+  type MonacoLanguageConfiguration,
+  type MonarchLanguageDefinition
+} from './monarch';
 export { preprocessDsl } from './parser/preprocess';
 export {
   hasLineBreak,

@@ -157,7 +157,6 @@ async function capture() {
     const rubyDsl = `---
 title: "|小説記述《ノベルスタイル》相関図"
 theme: dark
-direction: RIGHT
 ---
 relation
 
@@ -244,7 +243,6 @@ room 2階廊下 [4x1] {
     const aliasDsl = `---
 title: エイリアス定義と複数行メモの相関図
 theme: dark
-direction: RIGHT
 ---
 relation
 

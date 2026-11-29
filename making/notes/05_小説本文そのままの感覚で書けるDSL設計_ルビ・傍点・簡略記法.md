@@ -82,7 +82,6 @@ room 2階廊下 [4x1] {
 ---
 title: "|小説記述《ノベルスタイル》相関図"
 theme: dark
-direction: RIGHT
 ---
 relation
 

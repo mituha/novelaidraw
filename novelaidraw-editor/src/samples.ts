@@ -16,7 +16,7 @@ direction: RIGHT
 relation
 
 group hero_party "勇者一行" {
-  alice "アリス" [ruby: "ありす", role: "勇者", color: "#38bdf8"]
+  alice "有栖川《ありすがわ》アリス" [role: "|勇者《ブレイブ》", color: "#38bdf8"]
   bob "ボブ" [role: "魔法使い"]
 }
 
@@ -24,7 +24,7 @@ carol "キャロル" [role: "魔王", color: "#ef4444"]
 
 alice --> bob : "信頼" [type: ally]
 bob ==> alice : "片想い" [type: love]
-alice <--> carol : "宿敵" [type: rival]
+alice <--> carol : "《《宿敵》》" [type: rival]
 bob -.-> carol : "かつての師弟"`
   },
   {

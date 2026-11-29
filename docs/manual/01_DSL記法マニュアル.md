@@ -20,7 +20,8 @@
 ---
 title: 物語の人物相関図
 theme: dark        # light | dark | sepia (省略時は dark)
-direction: RIGHT   # DOWN | RIGHT | UP | LEFT (相関図省略時: RIGHT, 家系図省略時: DOWN)
+layout: organic    # 相関図: organic(全方位/省略時) | layered(階層固定)
+direction: RIGHT   # DOWN | RIGHT | UP | LEFT (階層レイアウト・家系図用)
 ---
 ```
 
@@ -28,7 +29,8 @@ direction: RIGHT   # DOWN | RIGHT | UP | LEFT (相関図省略時: RIGHT, 家系
 | :--- | :--- | :--- | :--- |
 | `title` | `タイトル` | 文字列 | 図の上部に表示するタイトル |
 | `theme` | `テーマ` | `light` / `dark` / `sepia` | カラーテーマ |
-| `direction` | `向き` | `DOWN` / `RIGHT` / `UP` / `LEFT` | グラフ全体の展開方向 |
+| `layout` | `レイアウト` | `organic` / `layered` | 人物相関図の配置方式（省略時は全方位 `organic`、日本語で `全方位` / `階層` も指定可） |
+| `direction` | `向き` | `DOWN` / `RIGHT` / `UP` / `LEFT` | 階層レイアウト（`layered`）および家系図での展開方向 |
 
 #### テーマ比較イメージ（`light` テーマの例）
 
@@ -121,11 +123,12 @@ group hero_party "勇者一行" {
 
 ### 3.4 人物相関図の記述例
 
+人物相関図は既定で 360° 全方位へ自然に繋がるレイアウト（`organic`）になります。一方向の階層フローにしたい場合はフロントマターへ `layout: layered`（＋ `direction: RIGHT` など）を指定してください。
+
 ```text
 ---
 title: 勇者一行と魔王軍の相関図
 theme: dark
-direction: RIGHT
 ---
 relation
 

@@ -72,8 +72,9 @@ async function capture() {
   const note06ImgDir = path.join(rootDir, 'making', 'notes', 'images', '06');
   const note07ImgDir = path.join(rootDir, 'making', 'notes', 'images', '07');
   const note08ImgDir = path.join(rootDir, 'making', 'notes', 'images', '08');
+  const note09ImgDir = path.join(rootDir, 'making', 'notes', 'images', '09');
 
-  for (const dir of [manualImgDir, note02ImgDir, note03ImgDir, note05ImgDir, note06ImgDir, note07ImgDir, note08ImgDir]) {
+  for (const dir of [manualImgDir, note02ImgDir, note03ImgDir, note05ImgDir, note06ImgDir, note07ImgDir, note08ImgDir, note09ImgDir]) {
     fs.mkdirSync(dir, { recursive: true });
   }
 
@@ -243,6 +244,36 @@ room 2階廊下 [4x1] {
     await shorthandSvg.screenshot({ path: shorthandOut });
     fs.copyFileSync(shorthandOut, path.join(note08ImgDir, '11_簡略記法_プレビュー.png'));
     console.log(`Saved: ${shorthandOut}`);
+
+    // 12. Phase 4 エイリアス（別呼称）と /n 複数行テキストプレビュー
+    const aliasDsl = `---
+title: エイリアス定義と複数行メモの相関図
+theme: dark
+direction: RIGHT
+---
+relation
+
+group hero "勇者・探偵陣営" ["#38bdf8"] {
+  alice "有栖川《ありすがわ》アリス" アリス [role: "|名探偵《めいたんてい》", color: "#38bdf8"]
+  wanta "猫乃《ねこの》わん太","わん太" [role: "|相棒《バディ》", color: "#22c55e"]
+}
+
+"神崎《かんざき》レイ" レイ [捜査一課]
+
+アリス --> わん太 : "《《強い》》/n信頼の絆" [ally]
+レイ -.-> アリス : 協力要請
+note for わん太 : "魚に目がない/n《《特にマグロ》》が大好物"`;
+
+    await page.selectOption('#theme-select', 'auto');
+    await page.fill('.code-textarea', aliasDsl);
+    const aliasSvg = page.locator('.novelaidraw-svg.nd-theme-dark');
+    await aliasSvg.locator('.nd-multiline').first().waitFor({ state: 'visible', timeout: 10000 });
+    await page.waitForTimeout(300);
+
+    const aliasOut = path.join(manualImgDir, '12_エイリアスと改行_プレビュー.png');
+    await aliasSvg.screenshot({ path: aliasOut });
+    fs.copyFileSync(aliasOut, path.join(note09ImgDir, '12_エイリアスと改行_プレビュー.png'));
+    console.log(`Saved: ${aliasOut}`);
 
     await context.close();
   } finally {

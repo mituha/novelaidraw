@@ -134,22 +134,22 @@ flowchart TD
 2. **ラベル位置・吹き出しでの引用符省略（`LabelValue`）**:
    - 関係ラベル（`有栖川アリス --> 猫乃わん太 : 信頼`）、間取り図動線（`アリス -.-> 書斎 : 扉の隙間から確認`）、間取り図接続（`2階廊下 -- 書斎 : 隠し通路`）、吹き出し（`note for 猫乃わん太 : 主人公の相棒`）において、`:` の後ろの文字列で引用符 `"` を省略できます。
 
-### 5.2 属性ブロック `[...]` のキー省略・日本語値正規化（`ast-to-ir.ts`）
+### 5.2 属性ブロック `[...]` のキー省略・値推論と標準定数（`ast-to-ir.ts`）
 
-`AttributeEntry` の `key:` を省略可能とし、値のパターンと要素コンテキスト（`person` / `edge` / `room` / `window` / `item` / `connection` / `note`）に応じて以下を自動推論・正規化します。
+`AttributeEntry` の `key:` を省略可能とし、値のパターンと要素コンテキスト（`person` / `edge` / `room` / `window` / `item` / `connection` / `note`）に応じて以下を自動推論します。**定数的なキーワード（状態・方位・図形・ドア種別・開き方など）は英字表記（`circle`, `deceased`, `locked`, `in-left`, `door`, `N` 等）を標準とし**、日本語表記はパーサー内部での互換エイリアスとしてのみ受理します（UI チートシートや補完候補には表出しません）。
 
-| 値のパターン・日本語キーワード | 推論されるキー（省略時） | 正規化後・用途 |
+| 標準定数・値のパターン（互換日本語エイリアス） | 推論されるキー（省略時） | 意味・用途 |
 | :--- | :--- | :--- |
 | `WxH`（`2x2`, `4x1` 等） | `size` | 部屋グリッドサイズ |
-| `N`〜`C` / `北`・`南`・`東`・`西`・`北東`・`中央` 等 | 接続は `dir`、他は `at` | `N`〜`C` へ正規化 |
-| `in` / `out` / `in-left` 等 / `内開き`・`内左開き` 等 | `open` | ドア開閉向きへ正規化 |
-| `deceased`・`故人`・`死亡` / `locked`・`施錠`・`鍵` / `開放` / `破損` | `status` | `deceased` / `locked` / `open` / `broken` |
-| `rect`・`circle` 等 / `長方形`・`円`・`丸`・`ひし形`・`印`・`階段` | `item` 内は `shape` | SVG 図形種別へ正規化 |
+| `N` / `NE` / `E` / `SE` / `S` / `SW` / `W` / `NW` / `C`（互換: `北` 等） | 接続は `dir`、他は `at` | 方位・配置ゾーン |
+| `in` / `out` / `in-left` / `in-right` / `out-left` / `out-right`（互換: `内開き` 等） | `open` | ドア開閉向き |
+| `deceased` / `locked` / `open` / `broken`（互換: `故人`, `施錠` 等） | `status` | 生死・鍵・窓状態 |
+| `rect` / `rounded` / `circle` / `diamond` / `mark` / `stairs`（互換: `長方形`, `円` 等） | `item` 内は `shape` | SVG 図形種別 |
 | `love` / `rival` / `ally` / `family` / `hostile` / `trust` | `edge` 内は `type` | 相関エッジ配色プリセット |
 | `#xxxxxx` | `color` | アクセントカラー |
-| 上記以外の文字列・語句 | `person` は `role`、`connection` は種別または `label`、他は `label` | 肩書バッジ・各種ラベル |
+| 上記以外の日本語文字列・語句 | `person` は `role`、`connection` は種別または `label`、他は `label` | 肩書バッジ・各種ラベル |
 
-* キーを明示した場合（例: `[status: 故人, at: 北]`）も、日本語値は同様に英語正規値へ変換されます。
+* キーを明示した場合（例: `[status: deceased, at: N]`）も同様に動作し、互換用に残された日本語エイリアスが書かれた場合は英語正規値へ変換されます。
 * 部屋（`room`）やグループ（`group`）の ID にカクヨムルビを含む場合も、`stripNovelSyntax()` で正規化 ID を解決しつつ表示にはルビを保持します。
 
 ![簡略記法による現場見取り図の描画例](../manual/images/11_簡略記法_プレビュー.png)
@@ -226,13 +226,14 @@ wanta 猫乃《ねこの》わん太 わん太 ねこわん [|相棒《バディ
 
 ### 7.2 コア提供データと図種自動判定（`novelaidraw/src/cheatsheet.ts`）
 
-* `SYNTAX_CHEATSHEET`: `'common' | 'relation' | 'family' | 'floor'` の 4 セクションを持ち、各項目に挿入用スニペット・説明・キーワードチップ群（方位・図形・状態・ドア種別・開き方など、`ast-to-ir.ts` の正規化表と一致）を定義します。
+* `SYNTAX_CHEATSHEET`: `'common' | 'relation' | 'family' | 'floor'` の 4 セクションを持ち、各項目に挿入用スニペット・説明・キーワードチップ群を定義します。定数的なキーワード（方位・図形・状態・ドア種別・開き方・テーマ・配置など）は **すべて英字表記（`circle`, `deceased`, `locked`, `in-left`, `door`, `N` 等）** に統一し、各チップに `CheatsheetKeywordEntry { value, description }` として日本語の説明文を持たせます。
 * `detectDiagramKind(code)`: 先頭 YAML フロントマター・空行・コメント行（`#` / `//`）を飛ばし、最初の宣言トークンから `'relation' | 'family' | 'floor'` を判定します（未指定時は `undefined`）。
 
 ### 7.3 常時表示チートシート UI（`novelaidraw-editor`）
 
 * 左ペインを上下 2 段（上段：DSL 入力 `<textarea>` 約 56%、下段：常時表示チートシート 約 44%）へ分割し、右ペインの SVG プレビュー幅を確保したままページ遷移・タブ切替なしで記法を参照できます。
 * 表示内容は `common`（共通記法）と `detectDiagramKind(code)` で判定された**現在の図種セクションのみ**に絞り、見えている範囲で迷わず完結します。
+* キーワードボタンの表示およびクリック挿入は英字表記で統一し、日本語の意味はブラウザ標準の **`title` 属性によるツールチップ** で表示します。
 * 各サンプル行またはキーワードチップをクリックすると、カーソル行のインデント量を保持したまま `<textarea>` のカーソル位置へスニペットを挿入します（`Ctrl+Z` 取り消し対応）。
 
 ### 7.4 `<textarea>` の Tab インデントおよび編集支援仕様（`useIndentKeys.ts`）

@@ -66,12 +66,12 @@ flowchart LR
 
 | カーソル位置の文脈 | 提案される主な補完候補 |
 | :--- | :--- |
-| 先頭 YAML フロントマター内 | キー（`title:`, `タイトル:`, `theme:`, `direction:` 等）、`theme:` 後は `dark / light / sepia`、`direction:` 後は `RIGHT / DOWN / LEFT / UP` |
+| 先頭 YAML フロントマター内 | 英字キー（`title:`, `theme:`, `layout:`, `direction:` / `filterText` に日本語別名保持）、`theme:` 後は `dark / light / sepia`、`layout:` 後は `organic / layered`、`direction:` 後は `RIGHT / DOWN / LEFT / UP` |
 | 図種未宣言（先頭付近） | `relation`（人物相関図）, `family`（家系図）, `floor`（間取り図） |
-| 属性ブロック `[` 内部（`key:` の直後） | `at:`/`dir:`/`wall:` → 方位、`status:` → 状態、`open:` → 開き方、`shape:` → 図形、`kind:` → ドア種別、`type:` → 関係タイプ、`in:` → 定義済み部屋名、`color:` → カラーコード例 |
-| 属性ブロック `[` 内部（キー省略位置） | 行の要素（人物 / 部屋 / 窓 / 家具 / `--` / 矢印）に応じた日本語＆英語省略キーワードと属性キー候補 |
+| 属性ブロック `[` 内部（`key:` の直後） | `at:`/`dir:`/`wall:` → 方位（`N`〜`C`）、`status:` → 状態（`deceased`, `locked`, `open`, `broken`）、`open:` → 開き方（`in`, `out`, `in-left` 等）、`shape:` → 図形（`rect`, `rounded`, `circle`, `diamond`, `mark`, `stairs`）、`kind:` → ドア種別（`door`, `sliding`, `double`, `secret`, `opening`, `wall`）、`type:` → 関係タイプ、`in:` → 定義済み部屋名、`color:` → カラーコード例 |
+| 属性ブロック `[` 内部（キー省略位置） | 行の要素に応じた**英字定数候補＋`detail` に日本語説明**（`filterText` に日本語検索語を含め、挿入文字は常に英字定数に統一）と属性キー候補 |
 | `note for ` の直後 | 定義済みの全人物・部屋・家具シンボル（`filterText` に ID・表示名・基底名・エイリアスをすべて含む） |
-| `-- ` または `-- 部屋 : ` の直後（`floor`） | 接続先 `room` シンボル、またはドア種別（`開き戸`, `引き戸`, `隠し扉`, `door`, `secret` 等） |
+| `-- ` または `-- 部屋 : ` の直後（`floor`） | 接続先 `room` シンボル、またはドア種別（`door`, `sliding`, `double`, `secret`, `opening`, `wall` ＋ 日本語 `detail` / `filterText`） |
 | 矢印・関係記号（`-->`, `===`, `->` 等）の直後 | 定義済み人物シンボル（`floor` では `room` / `item` も含む） |
 | 行頭・人物名の後ろの空白位置 | 記述可能な演算子（`-->`, `===`, `--` 等）＋ `[属性]`、および図種別スニペット（`group`, `room`, `window`, `item`, `person`, `note for`） |
 

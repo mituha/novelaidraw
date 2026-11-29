@@ -19,3 +19,5 @@ description: novelaidraw のアーキテクチャおよび設計仕様書一覧
   - `novelaidraw` / `novelaidraw-react` / `novelaidraw-cli` の npm 公開メタデータ規約と登録手順
 * [04. 間取り図および人物配置機能仕様書（`floor`）](./04_間取り図および人物配置機能仕様.md)
   - ミステリー現場・人物配置の間取り図、ドア開閉アーク、9方位パッキング、共通吹き出し `note` 仕様
+* [05. 小説執筆者向け DSL 改善ロードマップおよび Phase 1 エラー表示仕様](./05_小説執筆者向けDSL改善計画とエラー表示仕様.md)
+  - DSL 簡易化・カクヨムルビ対応等の段階的改善ロードマップと、日本語エラー整形・エラー表示 SVG・診断 API（`validate` / `renderResult`）仕様

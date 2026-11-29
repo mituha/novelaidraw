@@ -154,16 +154,31 @@ note for `;
     const noteComps = getCompletions(noteDsl, 3, 10);
     expect(noteComps.some((c) => c.insertText === 'わん太')).toBe(true);
 
-    // 5. floor 属性ブロック内（窓・部屋接続・人物）
+    // 5. floor 属性ブロック内（窓・部屋接続・家具図形）
     const floorWinDsl = `floor\nroom 書斎 [2x2] {\n  window 北窓 [`;
     const winAttrComps = getCompletions(floorWinDsl, 3, 16);
-    expect(winAttrComps.some((c) => c.label === '施錠')).toBe(true);
+    const lockedItem = winAttrComps.find((c) => c.label === 'locked');
+    expect(lockedItem).toBeDefined();
+    expect(lockedItem?.detail).toContain('施錠');
+    expect(lockedItem?.filterText).toContain('施錠');
+    expect(winAttrComps.some((c) => c.label === '施錠')).toBe(false);
     expect(winAttrComps.some((c) => c.label === 'N')).toBe(true);
 
-    const floorConnDsl = `floor\nroom study "書斎" 書斎\nroom hall "廊下" 廊下\n廊下 -- 書斎 : 開き戸 [`;
+    const floorItemDsl = `floor\nroom 書斎 [2x2] {\n  item 丸テーブル [`;
+    const itemAttrComps = getCompletions(floorItemDsl, 3, 19);
+    const circleItem = itemAttrComps.find((c) => c.label === 'circle');
+    expect(circleItem).toBeDefined();
+    expect(circleItem?.detail).toContain('円');
+    expect(circleItem?.filterText).toContain('円');
+    expect(itemAttrComps.some((c) => c.label === '円')).toBe(false);
+
+    const floorConnDsl = `floor\nroom study "書斎" 書斎\nroom hall "廊下" 廊下\n廊下 -- 書斎 : door [`;
     const connAttrComps = getCompletions(floorConnDsl, 4, 21);
-    expect(connAttrComps.some((c) => c.label === '内左開き')).toBe(true);
-    expect(connAttrComps.some((c) => c.label === '施錠')).toBe(true);
+    const inLeftItem = connAttrComps.find((c) => c.label === 'in-left');
+    expect(inLeftItem).toBeDefined();
+    expect(inLeftItem?.detail).toContain('内左開き');
+    expect(connAttrComps.some((c) => c.label === '内左開き')).toBe(false);
+    expect(connAttrComps.some((c) => c.label === 'locked')).toBe(true);
   });
 
   it('getMarkdownCompletions がコードブロック内外を正しく判別する', () => {

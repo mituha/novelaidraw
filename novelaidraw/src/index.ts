@@ -51,6 +51,7 @@ export {
   SYNTAX_CHEATSHEET,
   detectDiagramKind,
   type CheatsheetItem,
+  type CheatsheetKeywordEntry,
   type CheatsheetKeywordGroup,
   type CheatsheetKind,
   type CheatsheetSection

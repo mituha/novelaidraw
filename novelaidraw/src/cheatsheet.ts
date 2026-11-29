@@ -13,11 +13,20 @@ export interface CheatsheetItem {
   sampleCode?: string;
 }
 
+export interface CheatsheetKeywordEntry {
+  /** 表示および挿入されるキーワード値（定数的記述は英字表記ベース） */
+  value: string;
+  /** ツールチップ・補完候補などで提示する日本語の意味説明 */
+  description: string;
+}
+
 export interface CheatsheetKeywordGroup {
   /** キーワード群の見出し */
   title: string;
-  /** クリック挿入できるキーワード一覧 */
+  /** クリック挿入できるキーワード一覧（互換維持のため entries[].value と同期） */
   values: string[];
+  /** 日本語説明付きのキーワードエントリ一覧 */
+  entries: CheatsheetKeywordEntry[];
 }
 
 export interface CheatsheetSection {
@@ -25,6 +34,14 @@ export interface CheatsheetSection {
   title: string;
   items: CheatsheetItem[];
   keywords?: CheatsheetKeywordGroup[];
+}
+
+function kwGroup(title: string, entries: CheatsheetKeywordEntry[]): CheatsheetKeywordGroup {
+  return {
+    title,
+    values: entries.map((e) => e.value),
+    entries
+  };
 }
 
 /**
@@ -77,18 +94,21 @@ export const SYNTAX_CHEATSHEET: CheatsheetSection[] = [
       }
     ],
     keywords: [
-      {
-        title: 'テーマ (theme)',
-        values: ['dark', 'light', 'sepia']
-      },
-      {
-        title: '配置 (layout)',
-        values: ['organic', 'layered']
-      },
-      {
-        title: '向き (direction)',
-        values: ['RIGHT', 'DOWN', 'LEFT', 'UP']
-      }
+      kwGroup('テーマ (theme)', [
+        { value: 'dark', description: 'ダークテーマ' },
+        { value: 'light', description: 'ライトテーマ' },
+        { value: 'sepia', description: 'セピアテーマ' }
+      ]),
+      kwGroup('配置 (layout)', [
+        { value: 'organic', description: '360°全方位配置（既定）' },
+        { value: 'layered', description: '縦横固定の階層配置' }
+      ]),
+      kwGroup('向き (direction)', [
+        { value: 'RIGHT', description: '左から右へ展開' },
+        { value: 'DOWN', description: '上から下へ展開' },
+        { value: 'LEFT', description: '右から左へ展開' },
+        { value: 'UP', description: '下から上へ展開' }
+      ])
     ]
   },
   {
@@ -117,18 +137,24 @@ export const SYNTAX_CHEATSHEET: CheatsheetSection[] = [
       }
     ],
     keywords: [
-      {
-        title: '矢印記号',
-        values: ['-->', '==>', '<-->', '-.->', '---']
-      },
-      {
-        title: '関係タイプ',
-        values: ['ally', 'love', 'rival', 'family', 'trust', 'hostile']
-      },
-      {
-        title: '状態',
-        values: ['故人', 'deceased']
-      }
+      kwGroup('矢印記号', [
+        { value: '-->', description: '片方向の実線矢印' },
+        { value: '==>', description: '強調の太線矢印' },
+        { value: '<-->', description: '双方向の矢印' },
+        { value: '-.->', description: '破線矢印（秘密・過去など）' },
+        { value: '---', description: '矢印なしの無向実線' }
+      ]),
+      kwGroup('関係タイプ', [
+        { value: 'ally', description: '味方・協力' },
+        { value: 'love', description: '恋愛・好意' },
+        { value: 'rival', description: '敵対・ライバル' },
+        { value: 'family', description: '血縁・家族' },
+        { value: 'trust', description: '信頼' },
+        { value: 'hostile', description: '敵意' }
+      ]),
+      kwGroup('状態', [
+        { value: 'deceased', description: '故人（†表記＋破線枠）' }
+      ])
     ]
   },
   {
@@ -137,8 +163,8 @@ export const SYNTAX_CHEATSHEET: CheatsheetSection[] = [
     items: [
       {
         label: '人物宣言',
-        snippet: 'アルフレッド王 [初代国王, 故人]',
-        description: '故人を指定すると破線＋†表記になる'
+        snippet: 'アルフレッド王 [初代国王, deceased]',
+        description: 'deceased を指定すると破線＋†表記になる'
       },
       {
         label: '正式婚姻と子',
@@ -157,18 +183,17 @@ export const SYNTAX_CHEATSHEET: CheatsheetSection[] = [
       }
     ],
     keywords: [
-      {
-        title: '婚姻記号',
-        values: ['===', '=.=']
-      },
-      {
-        title: '親子記号',
-        values: ['->', '-.->']
-      },
-      {
-        title: '状態',
-        values: ['故人', 'deceased']
-      }
+      kwGroup('婚姻記号', [
+        { value: '===', description: '正式な婚姻（二重線）' },
+        { value: '=.=', description: '側室・事実婚（破線）' }
+      ]),
+      kwGroup('親子記号', [
+        { value: '->', description: '実子ライン（実線）' },
+        { value: '-.->', description: '養子縁組（破線）' }
+      ]),
+      kwGroup('状態', [
+        { value: 'deceased', description: '故人（†表記＋破線枠）' }
+      ])
     ]
   },
   {
@@ -177,17 +202,17 @@ export const SYNTAX_CHEATSHEET: CheatsheetSection[] = [
     items: [
       {
         label: '部屋ブロック',
-        snippet: 'room 書斎 [2x2] {\n  window 北窓 [N, 施錠]\n  item 執務机 [N]\n  person 主人 [C, 被害者, 故人]\n}',
+        snippet: 'room 書斎 [2x2] {\n  window 北窓 [N, locked]\n  item 執務机 [N]\n  person 主人 [C, 被害者, deceased]\n}',
         description: 'サイズ（幅x高さ）と室内要素をまとめて定義'
       },
       {
         label: '窓',
-        snippet: 'window 北窓 [N, 施錠]',
+        snippet: 'window 北窓 [N, locked]',
         description: '指定方角の壁に窓と施錠/開放状態を配置'
       },
       {
         label: '家具・印',
-        snippet: 'item 丸テーブル [E, 円]',
+        snippet: 'item 丸テーブル [E, circle]',
         description: '方位と図形を指定して室内に配置'
       },
       {
@@ -197,7 +222,7 @@ export const SYNTAX_CHEATSHEET: CheatsheetSection[] = [
       },
       {
         label: '部屋接続',
-        snippet: '廊下 -- 書斎 : 開き戸 [N, 内左開き, 施錠]',
+        snippet: '廊下 -- 書斎 : door [N, in-left, locked]',
         description: '部屋同士の隣接方向とドア種別・開き方を指定'
       },
       {
@@ -207,26 +232,47 @@ export const SYNTAX_CHEATSHEET: CheatsheetSection[] = [
       }
     ],
     keywords: [
-      {
-        title: '室内9方位',
-        values: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW', 'C', '北', '北東', '東', '南東', '南', '南西', '西', '北西', '中央']
-      },
-      {
-        title: '家具図形',
-        values: ['長方形', '角丸', '円', 'ひし形', '印', '階段']
-      },
-      {
-        title: '状態',
-        values: ['故人', '施錠', '開放', '破損']
-      },
-      {
-        title: 'ドア種別',
-        values: ['開き戸', '引き戸', '両開き', '隠し扉', '通路', '壁']
-      },
-      {
-        title: '開き方',
-        values: ['内開き', '外開き', '内左開き', '内右開き', '外左開き', '外右開き']
-      }
+      kwGroup('室内9方位', [
+        { value: 'N', description: '北（上）' },
+        { value: 'NE', description: '北東（右上）' },
+        { value: 'E', description: '東（右）' },
+        { value: 'SE', description: '南東（右下）' },
+        { value: 'S', description: '南（下）' },
+        { value: 'SW', description: '南西（左下）' },
+        { value: 'W', description: '西（左）' },
+        { value: 'NW', description: '北西（左上）' },
+        { value: 'C', description: '中央' }
+      ]),
+      kwGroup('家具図形', [
+        { value: 'rect', description: '長方形（机・棚など）' },
+        { value: 'rounded', description: '角丸四角形（ベッドなど）' },
+        { value: 'circle', description: '円形（丸テーブルなど）' },
+        { value: 'diamond', description: 'ひし形' },
+        { value: 'mark', description: '印（凶器・現場マーカー）' },
+        { value: 'stairs', description: '階段' }
+      ]),
+      kwGroup('状態', [
+        { value: 'deceased', description: '故人（†表記＋破線枠）' },
+        { value: 'locked', description: '施錠中（鍵アイコン）' },
+        { value: 'open', description: '開放状態' },
+        { value: 'broken', description: '破損状態' }
+      ]),
+      kwGroup('ドア種別', [
+        { value: 'door', description: '片開き戸' },
+        { value: 'sliding', description: '引き戸' },
+        { value: 'double', description: '両開き戸' },
+        { value: 'secret', description: '隠し扉' },
+        { value: 'opening', description: '通路・開口（扉なし）' },
+        { value: 'wall', description: '壁（接続固定・開口なし）' }
+      ]),
+      kwGroup('開き方', [
+        { value: 'in', description: '内開き' },
+        { value: 'out', description: '外開き' },
+        { value: 'in-left', description: '内左開き' },
+        { value: 'in-right', description: '内右開き' },
+        { value: 'out-left', description: '外左開き' },
+        { value: 'out-right', description: '外右開き' }
+      ])
     ]
   }
 ];

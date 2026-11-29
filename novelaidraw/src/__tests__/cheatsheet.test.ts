@@ -23,7 +23,7 @@ describe('SYNTAX_CHEATSHEET & detectDiagramKind (Phase 5)', () => {
     }
   });
 
-  it('間取り図・相関図・家系図のキーワード定義が空でなく重複していない', () => {
+  it('間取り図・相関図・家系図のキーワード定義が空でなく重複しておらず、英字定数＋日本語説明を持つ', () => {
     const kinds = SYNTAX_CHEATSHEET.map((s) => s.kind);
     expect(kinds).toEqual(['common', 'relation', 'family', 'floor']);
 
@@ -32,6 +32,11 @@ describe('SYNTAX_CHEATSHEET & detectDiagramKind (Phase 5)', () => {
       for (const kw of section.keywords ?? []) {
         expect(kw.values.length).toBeGreaterThan(0);
         expect(new Set(kw.values).size).toBe(kw.values.length);
+        expect(kw.entries.map((e) => e.value)).toEqual(kw.values);
+        for (const entry of kw.entries) {
+          expect(entry.value).toMatch(/^[\x21-\x7e]+$/);
+          expect(entry.description.trim().length).toBeGreaterThan(0);
+        }
       }
     }
   });

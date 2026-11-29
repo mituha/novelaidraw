@@ -57,15 +57,15 @@ export function Cheatsheet({ diagramKind, onInsert }: CheatsheetProps) {
                   <div key={`${section.kind}:${group.title}`} className="cheatsheet-kw-group">
                     <span className="cheatsheet-kw-title">{group.title}:</span>
                     <div className="cheatsheet-kw-chips">
-                      {group.values.map((val) => (
+                      {group.entries.map((entry) => (
                         <button
-                          key={`${section.kind}:${group.title}:${val}`}
+                          key={`${section.kind}:${group.title}:${entry.value}`}
                           type="button"
                           className="cheatsheet-chip"
-                          title={`「${val}」を挿入`}
-                          onClick={() => onInsert(val)}
+                          title={`${entry.description}（クリックで「${entry.value}」を挿入）`}
+                          onClick={() => onInsert(entry.value)}
                         >
-                          {val}
+                          {entry.value}
                         </button>
                       ))}
                     </div>

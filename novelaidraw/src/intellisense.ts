@@ -355,13 +355,93 @@ export function extractSymbols(code: string, excludeLine1Based?: number): Novela
   return fallbackExtractSymbols(code, excludeLine1Based);
 }
 
-const COMPASS_9_VALUES = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW', 'C', '北', '北東', '東', '南東', '南', '南西', '西', '北西', '中央'];
-const COMPASS_4_VALUES = ['N', 'S', 'E', 'W', '北', '南', '東', '西'];
-const STATUS_VALUES = ['故人', 'deceased', '施錠', 'locked', '開放', 'open', '破損', 'broken'];
-const OPEN_DIR_VALUES = ['in', 'out', 'in-left', 'in-right', 'out-left', 'out-right', '内開き', '外開き', '内左開き', '内右開き', '外左開き', '外右開き'];
-const ITEM_SHAPE_VALUES = ['rect', 'rounded', 'circle', 'diamond', 'mark', 'stairs', '長方形', '角丸', '円', 'ひし形', '印', '階段'];
-const DOOR_KIND_VALUES = ['開き戸', '引き戸', '両開き', '隠し扉', '通路', '壁', 'door', 'sliding', 'double', 'secret', 'opening', 'wall'];
-const EDGE_TYPE_VALUES = ['ally', 'love', 'rival', 'family', 'trust', 'hostile'];
+interface ValueSpec {
+  value: string;
+  detail: string;
+  keywords?: string;
+}
+
+const COMPASS_9_SPECS: ValueSpec[] = [
+  { value: 'N', detail: '北（上）', keywords: '北 上' },
+  { value: 'NE', detail: '北東（右上）', keywords: '北東 右上' },
+  { value: 'E', detail: '東（右）', keywords: '東 右' },
+  { value: 'SE', detail: '南東（右下）', keywords: '南東 右下' },
+  { value: 'S', detail: '南（下）', keywords: '南 下' },
+  { value: 'SW', detail: '南西（左下）', keywords: '南西 左下' },
+  { value: 'W', detail: '西（左）', keywords: '西 左' },
+  { value: 'NW', detail: '北西（左上）', keywords: '北西 左上' },
+  { value: 'C', detail: '中央', keywords: '中央 真ん中' }
+];
+const COMPASS_4_SPECS: ValueSpec[] = [
+  { value: 'N', detail: '北（上壁）', keywords: '北 上' },
+  { value: 'S', detail: '南（下壁）', keywords: '南 下' },
+  { value: 'E', detail: '東（右壁）', keywords: '東 右' },
+  { value: 'W', detail: '西（左壁）', keywords: '西 左' }
+];
+const THEME_SPECS: ValueSpec[] = [
+  { value: 'dark', detail: 'ダークテーマ', keywords: 'ダーク 黒 暗い' },
+  { value: 'light', detail: 'ライトテーマ', keywords: 'ライト 白 明るい' },
+  { value: 'sepia', detail: 'セピアテーマ', keywords: 'セピア 古書 紙' }
+];
+const LAYOUT_SPECS: ValueSpec[] = [
+  { value: 'organic', detail: '人物相関図：360°全方位配置（既定）', keywords: '全方位 自動 自由' },
+  { value: 'layered', detail: '人物相関図：縦横固定の階層配置', keywords: '階層 固定 フロー' }
+];
+const DIRECTION_SPECS: ValueSpec[] = [
+  { value: 'RIGHT', detail: '左から右へ展開', keywords: '右 横' },
+  { value: 'DOWN', detail: '上から下へ展開', keywords: '下 縦' },
+  { value: 'LEFT', detail: '右から左へ展開', keywords: '左' },
+  { value: 'UP', detail: '下から上へ展開', keywords: '上' }
+];
+const STATUS_ALL_SPECS: ValueSpec[] = [
+  { value: 'deceased', detail: '故人（†表記＋破線枠）', keywords: '故人 死亡' },
+  { value: 'locked', detail: '施錠中（鍵アイコン）', keywords: '施錠 鍵 ロック' },
+  { value: 'open', detail: '開放状態', keywords: '開放 開く' },
+  { value: 'broken', detail: '破損状態', keywords: '破損 壊れ' }
+];
+const STATUS_WINDOW_SPECS: ValueSpec[] = [
+  { value: 'locked', detail: '施錠中（鍵アイコン）', keywords: '施錠 鍵 ロック' },
+  { value: 'open', detail: '開放状態', keywords: '開放' },
+  { value: 'broken', detail: '破損状態', keywords: '破損' }
+];
+const STATUS_DOOR_SPECS: ValueSpec[] = [
+  { value: 'locked', detail: '施錠中（鍵アイコン）', keywords: '施錠 鍵 ロック' }
+];
+const STATUS_PERSON_SPECS: ValueSpec[] = [
+  { value: 'deceased', detail: '故人（†表記＋破線枠）', keywords: '故人 死亡' }
+];
+const OPEN_DIR_SPECS: ValueSpec[] = [
+  { value: 'in', detail: '内開き', keywords: '内開き' },
+  { value: 'out', detail: '外開き', keywords: '外開き' },
+  { value: 'in-left', detail: '内左開き', keywords: '内左開き' },
+  { value: 'in-right', detail: '内右開き', keywords: '内右開き' },
+  { value: 'out-left', detail: '外左開き', keywords: '外左開き' },
+  { value: 'out-right', detail: '外右開き', keywords: '外右開き' }
+];
+const ITEM_SHAPE_SPECS: ValueSpec[] = [
+  { value: 'rect', detail: '長方形（机・棚など）', keywords: '長方形 四角 机 棚' },
+  { value: 'rounded', detail: '角丸四角形（ベッドなど）', keywords: '角丸 ベッド' },
+  { value: 'circle', detail: '円形（丸テーブルなど）', keywords: '円 丸 テーブル' },
+  { value: 'diamond', detail: 'ひし形', keywords: 'ひし形 菱形' },
+  { value: 'mark', detail: '印（凶器・現場マーカー）', keywords: '印 マーカー 凶器' },
+  { value: 'stairs', detail: '階段', keywords: '階段 ステップ' }
+];
+const DOOR_KIND_SPECS: ValueSpec[] = [
+  { value: 'door', detail: '片開き戸', keywords: '開き戸 ドア 扉' },
+  { value: 'sliding', detail: '引き戸', keywords: '引き戸 引戸' },
+  { value: 'double', detail: '両開き戸', keywords: '両開き' },
+  { value: 'secret', detail: '隠し扉', keywords: '隠し扉 秘密扉' },
+  { value: 'opening', detail: '通路・開口（扉なし）', keywords: '通路 開口' },
+  { value: 'wall', detail: '壁（接続固定・開口なし）', keywords: '壁' }
+];
+const EDGE_TYPE_SPECS: ValueSpec[] = [
+  { value: 'ally', detail: '味方・協力カラー', keywords: '味方 協力 仲間' },
+  { value: 'love', detail: '恋愛・好意カラー', keywords: '恋愛 好意 片想い' },
+  { value: 'rival', detail: '敵対・ライバルカラー', keywords: '敵対 宿敵 ライバル' },
+  { value: 'family', detail: '血縁・家族カラー', keywords: '家族 血縁' },
+  { value: 'trust', detail: '信頼カラー', keywords: '信頼' },
+  { value: 'hostile', detail: '敵意カラー', keywords: '敵意 悪意' }
+];
 const COLOR_EXAMPLES = ['"#38bdf8"', '"#22c55e"', '"#ef4444"', '"#f59e0b"', '"#a855f7"'];
 
 function isInsideFrontmatterAtLine(lines: string[], line1Based: number): boolean {
@@ -455,6 +535,24 @@ function dedupeCompletions(items: NovelaidrawCompletionItem[]): NovelaidrawCompl
   return out;
 }
 
+function addValueSpecCandidates(
+  out: NovelaidrawCompletionItem[],
+  specs: ValueSpec[],
+  orderPrefix: string,
+  kind: CompletionKind = 'value'
+): void {
+  specs.forEach((spec, idx) => {
+    out.push({
+      label: spec.value,
+      kind,
+      insertText: spec.value,
+      detail: spec.detail,
+      filterText: spec.keywords ? `${spec.value} ${spec.keywords}` : spec.value,
+      sortText: `${orderPrefix}_${String(idx).padStart(2, '0')}_${spec.value}`
+    });
+  });
+}
+
 function addValueCandidates(
   out: NovelaidrawCompletionItem[],
   values: string[],
@@ -474,7 +572,7 @@ function addValueCandidates(
 
 function addPropertyCandidates(
   out: NovelaidrawCompletionItem[],
-  props: Array<{ key: string; detail: string }>,
+  props: Array<{ key: string; detail: string; keywords?: string }>,
   orderPrefix: string
 ): void {
   props.forEach((p, idx) => {
@@ -483,6 +581,7 @@ function addPropertyCandidates(
       kind: 'property',
       insertText: `${p.key}: `,
       detail: p.detail,
+      filterText: p.keywords ? `${p.key} ${p.keywords}` : undefined,
       sortText: `${orderPrefix}_${String(idx).padStart(2, '0')}_${p.key}`
     });
   });
@@ -505,28 +604,24 @@ export function getCompletions(
   // 1. YAML フロントマター内の補完
   if (isInsideFrontmatterAtLine(lines, line1Based)) {
     if (/(?:theme|テーマ)\s*:\s*[^:\n]*$/.test(linePrefix)) {
-      addValueCandidates(suggestions, ['dark', 'light', 'sepia'], 'カラーテーマ', '01');
+      addValueSpecCandidates(suggestions, THEME_SPECS, '01');
       return dedupeCompletions(suggestions);
     }
     if (/(?:layout|レイアウト)\s*:\s*[^:\n]*$/.test(linePrefix)) {
-      addValueCandidates(suggestions, ['organic', 'layered'], '人物相関図の配置方式 (organic: 全方位 / layered: 階層)', '01');
+      addValueSpecCandidates(suggestions, LAYOUT_SPECS, '01');
       return dedupeCompletions(suggestions);
     }
     if (/(?:direction|向き)\s*:\s*[^:\n]*$/.test(linePrefix)) {
-      addValueCandidates(suggestions, ['RIGHT', 'DOWN', 'LEFT', 'UP'], 'グラフ展開方向', '01');
+      addValueSpecCandidates(suggestions, DIRECTION_SPECS, '01');
       return dedupeCompletions(suggestions);
     }
     addPropertyCandidates(
       suggestions,
       [
-        { key: 'title', detail: '図のタイトル（日本語可）' },
-        { key: 'theme', detail: 'カラーテーマ (dark / light / sepia)' },
-        { key: 'layout', detail: '相関図配置方式 (organic / layered)' },
-        { key: 'direction', detail: '展開方向 (RIGHT / DOWN / LEFT / UP)' },
-        { key: 'タイトル', detail: '図のタイトル（日本語キー）' },
-        { key: 'テーマ', detail: 'カラーテーマ（日本語キー）' },
-        { key: 'レイアウト', detail: '相関図配置方式（日本語キー）' },
-        { key: '向き', detail: '展開方向（日本語キー）' }
+        { key: 'title', detail: '図のタイトル（日本語可）', keywords: 'タイトル' },
+        { key: 'theme', detail: 'カラーテーマ (dark / light / sepia)', keywords: 'テーマ' },
+        { key: 'layout', detail: '相関図配置方式 (organic / layered)', keywords: 'レイアウト 配置' },
+        { key: 'direction', detail: '展開方向 (RIGHT / DOWN / LEFT / UP)', keywords: '向き 方向' }
       ],
       '01'
     );
@@ -559,20 +654,20 @@ export function getCompletions(
     if (kvMatch) {
       const key = kvMatch[1].toLowerCase();
       if (key === 'at') {
-        const vals = /^\s*window\b/.test(beforeBracket) ? COMPASS_4_VALUES : COMPASS_9_VALUES;
-        addValueCandidates(suggestions, vals, '配置方位', '01');
+        const specs = /^\s*window\b/.test(beforeBracket) ? COMPASS_4_SPECS : COMPASS_9_SPECS;
+        addValueSpecCandidates(suggestions, specs, '01');
       } else if (key === 'dir' || key === 'wall') {
-        addValueCandidates(suggestions, COMPASS_4_VALUES, '壁・接続方角', '01');
+        addValueSpecCandidates(suggestions, COMPASS_4_SPECS, '01');
       } else if (key === 'status') {
-        addValueCandidates(suggestions, STATUS_VALUES, '状態キーワード', '01');
+        addValueSpecCandidates(suggestions, STATUS_ALL_SPECS, '01');
       } else if (key === 'open') {
-        addValueCandidates(suggestions, OPEN_DIR_VALUES, 'ドア開閉方向', '01');
+        addValueSpecCandidates(suggestions, OPEN_DIR_SPECS, '01');
       } else if (key === 'shape') {
-        addValueCandidates(suggestions, ITEM_SHAPE_VALUES, '家具・図形種別', '01');
+        addValueSpecCandidates(suggestions, ITEM_SHAPE_SPECS, '01');
       } else if (key === 'kind') {
-        addValueCandidates(suggestions, DOOR_KIND_VALUES, 'ドア・通路種別', '01');
+        addValueSpecCandidates(suggestions, DOOR_KIND_SPECS, '01');
       } else if (key === 'type') {
-        addValueCandidates(suggestions, EDGE_TYPE_VALUES, '関係カラー種別', '01');
+        addValueSpecCandidates(suggestions, EDGE_TYPE_SPECS, '01');
       } else if (key === 'in') {
         rooms.forEach((r) => suggestions.push(symbolToCompletionItem(r, '01')));
       } else if (key === 'color') {
@@ -581,7 +676,7 @@ export function getCompletions(
       return dedupeCompletions(suggestions);
     }
 
-    // キー省略時（要素種別・コンテキストに応じたキーワード提案＋主要属性キー）
+    // キー省略時（要素種別・コンテキストに応じた英字定数キーワード提案＋主要属性キー）
     if (/^\s*room\b/.test(beforeBracket)) {
       addValueCandidates(suggestions, ['2x2', '3x2', '4x1', '2x1'], '部屋グリッドサイズ', '01');
       addPropertyCandidates(
@@ -594,48 +689,48 @@ export function getCompletions(
         '02'
       );
     } else if (/^\s*window\b/.test(beforeBracket)) {
-      addValueCandidates(suggestions, COMPASS_4_VALUES, '窓の設置壁 (4方位)', '01');
-      addValueCandidates(suggestions, ['施錠', 'locked', '開放', 'open', '破損', 'broken'], '窓の状態', '02');
+      addValueSpecCandidates(suggestions, COMPASS_4_SPECS, '01');
+      addValueSpecCandidates(suggestions, STATUS_WINDOW_SPECS, '02');
       addPropertyCandidates(
         suggestions,
         [
           { key: 'at', detail: '壁位置 (N/S/E/W)' },
-          { key: 'status', detail: '窓の状態' },
+          { key: 'status', detail: '窓の状態 (locked/open/broken)' },
           { key: 'in', detail: '所属部屋ID' }
         ],
         '03'
       );
     } else if (/^\s*item\b/.test(beforeBracket)) {
-      addValueCandidates(suggestions, COMPASS_9_VALUES, '室内9方位', '01');
-      addValueCandidates(suggestions, ITEM_SHAPE_VALUES, '家具図形', '02');
+      addValueSpecCandidates(suggestions, COMPASS_9_SPECS, '01');
+      addValueSpecCandidates(suggestions, ITEM_SHAPE_SPECS, '02');
       addPropertyCandidates(
         suggestions,
         [
           { key: 'at', detail: '室内9方位' },
-          { key: 'shape', detail: '図形種別' },
+          { key: 'shape', detail: '図形種別 (rect/rounded/circle/diamond/mark/stairs)' },
           { key: 'color', detail: '図形カラー' },
           { key: 'in', detail: '所属部屋ID' }
         ],
         '03'
       );
     } else if (/--/.test(beforeBracket) && diagramKind === 'floor') {
-      addValueCandidates(suggestions, COMPASS_4_VALUES, '接続先方向 (4方位)', '01');
-      addValueCandidates(suggestions, OPEN_DIR_VALUES, 'ドア開き方', '02');
-      addValueCandidates(suggestions, ['施錠', 'locked'], '鍵状態', '03');
-      addValueCandidates(suggestions, DOOR_KIND_VALUES, 'ドア種別', '04');
+      addValueSpecCandidates(suggestions, COMPASS_4_SPECS, '01');
+      addValueSpecCandidates(suggestions, OPEN_DIR_SPECS, '02');
+      addValueSpecCandidates(suggestions, STATUS_DOOR_SPECS, '03');
+      addValueSpecCandidates(suggestions, DOOR_KIND_SPECS, '04');
       addPropertyCandidates(
         suggestions,
         [
           { key: 'dir', detail: '配置方角 (N/S/E/W)' },
-          { key: 'open', detail: '開き方' },
-          { key: 'status', detail: '施錠状態' },
-          { key: 'kind', detail: 'ドア種別' },
+          { key: 'open', detail: '開き方 (in/out/in-left/in-right/out-left/out-right)' },
+          { key: 'status', detail: '施錠状態 (locked)' },
+          { key: 'kind', detail: 'ドア種別 (door/sliding/double/secret/opening/wall)' },
           { key: 'label', detail: 'ドア注記ラベル' }
         ],
         '05'
       );
     } else if (/(-->|==>|<-->|-\.->|---)/.test(beforeBracket)) {
-      addValueCandidates(suggestions, EDGE_TYPE_VALUES, '関係エッジカラータイプ', '01');
+      addValueSpecCandidates(suggestions, EDGE_TYPE_SPECS, '01');
       addPropertyCandidates(
         suggestions,
         [
@@ -646,27 +741,27 @@ export function getCompletions(
         '02'
       );
     } else if (/^\s*person\b/.test(beforeBracket) || diagramKind === 'floor') {
-      addValueCandidates(suggestions, COMPASS_9_VALUES, '室内9方位', '01');
-      addValueCandidates(suggestions, ['故人', 'deceased'], '人物ステータス', '02');
+      addValueSpecCandidates(suggestions, COMPASS_9_SPECS, '01');
+      addValueSpecCandidates(suggestions, STATUS_PERSON_SPECS, '02');
       addPropertyCandidates(
         suggestions,
         [
           { key: 'at', detail: '室内9方位' },
           { key: 'role', detail: '役割・肩書' },
-          { key: 'status', detail: 'ステータス' },
+          { key: 'status', detail: 'ステータス (deceased)' },
           { key: 'in', detail: '所属部屋ID' },
           { key: 'color', detail: 'アクセントカラー' }
         ],
         '03'
       );
     } else {
-      addValueCandidates(suggestions, ['故人', 'deceased'], '人物ステータス', '01');
+      addValueSpecCandidates(suggestions, STATUS_PERSON_SPECS, '01');
       addValueCandidates(suggestions, COLOR_EXAMPLES, 'アクセントカラー例', '02');
       addPropertyCandidates(
         suggestions,
         [
           { key: 'role', detail: '役割・肩書' },
-          { key: 'status', detail: '状態 (故人 / deceased)' },
+          { key: 'status', detail: '状態 (deceased: 故人)' },
           { key: 'color', detail: 'アクセントカラー' },
           { key: 'ruby', detail: 'ふりがな（表示名に直接ルビ記述時は省略可）' }
         ],
@@ -686,7 +781,7 @@ export function getCompletions(
   // 5. floor の '-- ' 部屋接続
   if (diagramKind === 'floor') {
     if (/--[^:\n]*:\s*[^[\]\n]*$/.test(linePrefix)) {
-      addValueCandidates(suggestions, DOOR_KIND_VALUES, 'ドア・通路種別', '01');
+      addValueSpecCandidates(suggestions, DOOR_KIND_SPECS, '01');
       return dedupeCompletions(suggestions);
     }
     if (/--(?![->])\s*[^:\n[\]]*$/.test(linePrefix)) {
@@ -708,7 +803,12 @@ export function getCompletions(
     const opSection = SYNTAX_CHEATSHEET.find((s) => s.kind === diagramKind);
     const arrowKw = opSection?.keywords?.filter((kw) => /矢印|婚姻|親子/.test(kw.title)) ?? [];
     for (const kw of arrowKw) {
-      addValueCandidates(suggestions, kw.values, kw.title, '01');
+      addValueSpecCandidates(
+        suggestions,
+        kw.entries.map((e) => ({ value: e.value, detail: `${kw.title}: ${e.description}` })),
+        '01',
+        'operator'
+      );
     }
     if (diagramKind === 'floor') {
       addValueCandidates(suggestions, ['--', '-->', '-.->'], '部屋接続 / 人物動線', '01');
@@ -795,8 +895,8 @@ const KEYWORD_HOVER_DOCS: Record<string, { title: string; contents: string }> = 
   floor: { title: 'floor (間取り図)', contents: '部屋の隣接トポロジー・ドア・9方位室内要素の間取り図を開始する先頭宣言です。' },
   group: { title: 'group (グループ枠)', contents: '複数の人物を破線枠で囲んで勢力・組織を表現します。\n例: `group 勇者一行 { ... }`' },
   room: { title: 'room (部屋)', contents: '間取り図の部屋を宣言します。サイズは `[2x2]` のように幅×高さで指定します。' },
-  window: { title: 'window (窓)', contents: '部屋の壁（N/S/E/W）に窓を配置します。例: `window 北窓 [N, 施錠]`' },
-  item: { title: 'item (家具・マーカー)', contents: '室内の9方位ゾーンに家具や現場マーカーを配置します。\n図形: `長方形`, `角丸`, `円`, `ひし形`, `印`, `階段`' },
+  window: { title: 'window (窓)', contents: '部屋の壁（N/S/E/W）に窓を配置します。例: `window 北窓 [N, locked]`' },
+  item: { title: 'item (家具・マーカー)', contents: '室内の9方位ゾーンに家具や現場マーカーを配置します。\n図形: `rect`, `rounded`, `circle`, `diamond`, `mark`, `stairs`' },
   person: { title: 'person (人物配置)', contents: '部屋内の9方位ゾーンへ人物ピンを配置します。例: `person アリス [W, 探偵]`' },
   note: { title: 'note (吹き出し注釈)', contents: '`note for 対象 : メモ` で指定した人物・要素へ引き出し線付き吹き出しを表示します。`/n` で改行できます。' },
   '-->': { title: '--> (実線矢印)', contents: '通常の片方向関係・動線を描画します。`A --> B : ラベル [ally]`' },
@@ -807,7 +907,7 @@ const KEYWORD_HOVER_DOCS: Record<string, { title: string; contents: string }> = 
   '===': { title: '=== (正式婚姻)', contents: '家系図で夫婦を二重線で結び、同世代横並びに固定します。' },
   '=.=': { title: '=.= (側室・事実婚・離婚)', contents: '家系図で破線のパートナー関係を描画します。' },
   '->': { title: '-> (実子ライン)', contents: '家系図で婚姻ユニットまたは親から子世代へ T 字型の実子線を描画します。' },
-  '--': { title: '-- (部屋間接続・ドア)', contents: '間取り図で 2 つの部屋を壁接しにしてドア・通路を開きます。例: `廊下 -- 書斎 : 開き戸 [N, 施錠]`' },
+  '--': { title: '-- (部屋間接続・ドア)', contents: '間取り図で 2 つの部屋を壁接しにしてドア・通路を開きます。例: `廊下 -- 書斎 : door [N, locked]`' },
   故人: { title: 'status: deceased (故人表現)', contents: 'カードを破線枠にし、名前の先頭に `†` マークを付与します。' },
   deceased: { title: 'status: deceased (故人表現)', contents: 'カードを破線枠にし、名前の先頭に `†` マークを付与します。' },
   施錠: { title: 'status: locked (施錠マーク)', contents: 'ドアや窓に鍵（🔒）インジケータを表示します。' },

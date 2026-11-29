@@ -25,7 +25,7 @@ room study "書斎" [size: 2x2] {
 }
 ```
 
-現在の `v0.8.0` では、**ほとんどを日本語のまま、思いついた言葉だけを並べて書くことができます！**
+簡略記法を使うと、**ほとんどを日本語のまま、思いついた言葉だけを並べて書くことができます！**
 
 ```text
 ---
@@ -143,10 +143,10 @@ flowchart LR
 
 「英語 ID なし・引用符なし・属性キーなし」で日本語文や `2階廊下` のような数字始まり語句まで通るようにするには、パーサーの文法構造に大きな工夫が必要でした。
 
-* **`ID` トークンの日本語拡張と `BareToken` 構文**：
-  `novelaidraw.langium` で `ID` 終端規則にひらがな・カタカナ・漢字・全角記号や数字始まりの識別子（`2階廊下` 等）を含め、記号類（`{`, `}`, `[`, `]`, `:`, `,`, `#`, 矢印群）以外のトークンを幅広く名前や値として受け付けられるようにしています。また `BareToken` が `room` や `note` などの構文先頭キーワードまで吸い込んでしまわないよう、Langium のキーワード重複保護と Left Factoring を組み合わせました。
+* **`ID` トークンの日本語拡張と `NodeRef` / `LabelValue` / `AttrValue` 構文**：
+  `novelaidraw.langium` で `ID` 終端規則にひらがな・カタカナ・漢字・`々〇`・`|｜《》` や数字始まりの日本語識別子（`2階廊下` 等）を含め、記号類（`{`, `}`, `[`, `]`, `:`, `,`, `#`, 矢印群）以外のトークンを `NodeRef`（`ID | STRING`）・`LabelValue` / `AttrValue`（`STRING | IdentifierOrKeyword` 等）として幅広く名前や値に受け付けられるようにしています。また `room` や `note` などの構文先頭キーワードとの衝突を避けるため、Langium の語彙分離と演算子優先順を組み合わせています。
 * **宣言順を問わない `AttrContext` によるキー補完**：
-  `[...]` の中に属性キーなしで値だけが並んだとき、それがどの種類の要素に付いた属性なのかを `AttrContext`（`'node' | 'edge' | 'room' | 'window' | 'item' | 'person' | 'group' | 'door'`）として `ast-to-ir.ts` に渡し、以下のフローでプロパティを自動割り当てしています。
+  `[...]` の中に属性キーなしで値だけが並んだとき、それがどの種類の要素に付いた属性なのかを `AttrContext`（`'person' | 'edge' | 'group' | 'room' | 'window' | 'item' | 'connection' | 'note'`）として `ast-to-ir.ts` に渡し、以下のフローでプロパティを自動割り当てしています。
 
 ```mermaid
 flowchart TD
@@ -155,9 +155,9 @@ flowchart TD
     P1 -- No --> P2{"状態・種別の定数？<br/>deceased / locked / broken / ally・rival・love"}
     P2 -- Yes --> M2["status / エッジ種別 として設定"]
     P2 -- No --> CTX{"現在の構文コンテキスト AttrContext"}
-    CTX -- "node / person" --> R1["role（役割・肩書）として解釈"]
-    CTX -- "edge / door" --> R2["label（表示ラベル）として解釈"]
-    CTX -- "room / group" --> R3["表示名の補足等として保持"]
+    CTX -- "person" --> R1["role（役割・肩書）として解釈"]
+    CTX -- "edge / connection" --> R2["ドア種別または label（表示ラベル）として解釈"]
+    CTX -- "room / group / window / item / note" --> R3["各要素の label・補足等として保持"]
 ```
 
 ---

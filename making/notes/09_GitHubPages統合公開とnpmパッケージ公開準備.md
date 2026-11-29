@@ -69,7 +69,7 @@ flowchart TD
 | パッケージフォルダ | npm 公開 | 主な用途・利用イメージ |
 | :--- | :---: | :--- |
 | **`novelaidraw`** | 対象 | コアライブラリ（`render`, `renderResult`, `validate`, `parse`, インテリセンス API） |
-| **`novelaidraw-react`** | 対象 | React コンポーネント `<NovelaidrawDiagram code={...} />` ラッパー |
+| **`novelaidraw-react`** | 対象 | React コンポーネント `<NovelaidrawDiagram code={...} />`（ズーム／パン操作、PNG 出力 API 含む） |
 | **`novelaidraw-cli`** | 対象 | ターミナルやパイプ（`cat story.ndraw \| npx novelaidraw-cli`）からの SVG 生成 |
 | `novelaidraw-editor` | 非公開 | GitHub Pages 上の Web ライブエディター SPA（`"private": true`） |
 

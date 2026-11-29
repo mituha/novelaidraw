@@ -130,7 +130,27 @@ flowchart LR
 
 ### ④ なぜ PNG 変換とズーム／パンを `novelaidraw-react` 側に実装したのか
 
-Web エディターへ「PNG 出力」「ズーム／パン」を追加するにあたっては、モノレポ内の **どのパッケージに実装を置くか** が重要な設計判断になりました（[作業ログ 2026-11-29](../logs/2026-11-29.md) より）。
+Web エディターへ「PNG 出力」「ズーム／パン」を追加するにあたっては、次の検討プロンプトから **モノレポ内のどのパッケージに責務を置くか** を設計しました（[作業ログ 2026-11-29](../logs/2026-11-29.md) より）。
+
+> **入力プロンプト抜粋（PNG 出力・ズーム／パンの設計配置）**
+>
+> /plan 次の機能追加の計画として、
+> * PNG 出力
+> * ズーム／パン
+> を計画してください。
+> また、それぞれ、どの部分での実装が妥当ですか？
+
+```mermaid
+flowchart LR
+    CORE["novelaidraw（コア）<br/>Pure TS / DOM 非依存を維持（変更なし）"]
+    REACT["novelaidraw-react<br/>PNG変換 API（Canvas 2D）＋<br/>interactive ズーム／パン基盤（追加依存ゼロ）"]
+    EDITOR["novelaidraw-editor<br/>PNG保存ボタン ＆<br/>プレビュー上部ズームバー UI"]
+    UPSTREAM["将来の連携先<br/>novelaid-markdown / novelaide"]
+
+    CORE -->|"SVG 生成"| REACT
+    REACT -->|"UI 統合"| EDITOR
+    REACT -.->|"そのまま再利用"| UPSTREAM
+```
 
 * **`novelaidraw`（コア）には入れない**: コアは CLI や Node.js でも動く **Pure TypeScript / DOM 非依存** を守るため、ブラウザ専用の Canvas 描画やポインター操作は持ち込みません。
 * **`novelaidraw-react` に基盤を集約し、追加ライブラリはゼロ**: 将来、`novelaid-markdown` 経由で `novelaide` 本体の Markdown プレビューに `<NovelaidrawDiagram />` を埋め込んだときにも、大きな相関図や間取り図をその場で拡大閲覧したり PNG 出力したりできるよう、ブラウザ標準の Canvas API とネイティブ `wheel` / `PointerEvent` のみで完結する `interactive` モードと `downloadPng` API を `novelaidraw-react` へ実装しました。

@@ -11,7 +11,6 @@ export const SAMPLE_PRESETS: SamplePreset[] = [
     code: `---
 title: 勇者一行と魔王軍の相関図
 theme: dark
-direction: RIGHT
 ---
 relation
 
@@ -20,14 +19,22 @@ group hero_party "勇者一行" 勇者チーム {
   bob "ボブ" [role: "魔法使い"]
 }
 
-carol "キャロル" [role: "魔王", color: "#ef4444"]
-wanta "猫乃《ねこの》わん太","わん太" [role: "|相棒《バディ》"]
+group demon_army "魔王軍" ["#ef4444"] {
+  carol "キャロル" [role: "魔王", color: "#ef4444"]
+  garnet "ガーネット" [role: "黒騎士", color: "#f97316"]
+}
+
+wanta "猫乃《ねこの》わん太","わん太" [role: "|相棒《バディ》", color: "#22c55e"]
+rei "神崎《かんざき》レイ" レイ [role: "情報屋"]
 
 アリス --> bob : "信頼" [type: ally]
 bob ==> アリス : "片想い" [type: love]
 アリス <--> carol : "《《宿敵》》" [type: rival]
 bob -.-> carol : "かつての師弟"
 アリス --> わん太 : "協力" [ally]
+レイ -.-> アリス : "裏取引"
+レイ -.-> garnet : "内通" [rival]
+carol --> garnet : "勅命"
 note for わん太 : "魚に目がない/n《《特にマグロ》》が大好物"`
   },
   {

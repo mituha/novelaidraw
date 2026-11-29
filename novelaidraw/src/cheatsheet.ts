@@ -82,6 +82,10 @@ export const SYNTAX_CHEATSHEET: CheatsheetSection[] = [
         values: ['dark', 'light', 'sepia']
       },
       {
+        title: '配置 (layout)',
+        values: ['organic', 'layered']
+      },
+      {
         title: '向き (direction)',
         values: ['RIGHT', 'DOWN', 'LEFT', 'UP']
       }

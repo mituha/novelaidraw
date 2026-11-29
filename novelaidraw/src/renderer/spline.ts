@@ -11,11 +11,17 @@ export interface SplineResult {
   pathD: string;
   segments: CubicSegment[];
   midpoint: Point2D;
+  /** 正規化パラメータ t ∈ [0, 1] における曲線上の座標を返す */
+  sampleAt: (t: number) => Point2D;
   /** 指定座標に最も近い曲線上のサンプル点を返す */
   nearestPoint: (target: Point2D) => Point2D;
 }
 
 export interface RelationSplineOptions {
+  /**
+   * 曲線生成スタイル ('layered': 従来のS字スプライン [既定], 'organic': 全方位直線/紡錘アーク/回避スプライン)
+   */
+  curveStyle?: 'layered' | 'organic';
   /**
    * 世界座標系の参照法線方向への中間膨らみオフセット量 (px)。
    * 同一ペア間の並列・双方向エッジの分離や、直線エッジへの緩やかなアーク付与に使用。
@@ -46,16 +52,9 @@ function isCollinear(a: Point2D, b: Point2D, c: Point2D): boolean {
   return cross < 0.03 && dot > 0;
 }
 
-/**
- * ELKjs が出力したポリラインウェイポイントをスプライン補間向けにクレンジングする。
- * - 重複点および同一直線上の冗長点の除去
- * - カード端点直近 (16px 以内) の極小スタブ点の除去
- * - 迂回を伴わない単調な微小段差 (副軸差 36px 以下) の 2 点簡約化
- */
-export function simplifyWaypoints(points: Point2D[]): Point2D[] {
+function removeDuplicatesAndCollinear(points: Point2D[]): Point2D[] {
   if (points.length <= 2) return points.map((p) => ({ ...p }));
 
-  // 1. 重複点の除去
   const deduped: Point2D[] = [{ ...points[0] }];
   for (let i = 1; i < points.length; i++) {
     if (dist(deduped[deduped.length - 1], points[i]) >= 1.0) {
@@ -64,7 +63,6 @@ export function simplifyWaypoints(points: Point2D[]): Point2D[] {
   }
   if (deduped.length <= 2) return deduped;
 
-  // 2. 同一直線上の冗長点を除去
   const nonCollinear: Point2D[] = [deduped[0]];
   for (let i = 1; i < deduped.length - 1; i++) {
     const prev = nonCollinear[nonCollinear.length - 1];
@@ -75,6 +73,17 @@ export function simplifyWaypoints(points: Point2D[]): Point2D[] {
     }
   }
   nonCollinear.push(deduped[deduped.length - 1]);
+  return nonCollinear;
+}
+
+/**
+ * ELKjs が出力したポリラインウェイポイントをスプライン補間向けにクレンジングする。
+ * - 重複点および同一直線上の冗長点の除去
+ * - カード端点直近 (16px 以内) の極小スタブ点の除去
+ * - 迂回を伴わない単調な微小段差 (副軸差 36px 以下) の 2 点簡約化
+ */
+export function simplifyWaypoints(points: Point2D[]): Point2D[] {
+  const nonCollinear = removeDuplicatesAndCollinear(points);
   if (nonCollinear.length <= 2) return nonCollinear;
 
   // 3. 始点・終点直近 (16px 以内) の極小スタブ点の除去
@@ -242,6 +251,41 @@ function evalCubic(seg: CubicSegment, t: number): Point2D {
   };
 }
 
+function buildArcLengthSampler(samples: Point2D[]): (t: number) => Point2D {
+  if (samples.length === 0) return () => ({ x: 0, y: 0 });
+  if (samples.length === 1) {
+    const only = samples[0];
+    return () => ({ ...only });
+  }
+
+  const cumLen: number[] = [0];
+  for (let i = 1; i < samples.length; i++) {
+    cumLen.push(cumLen[i - 1] + dist(samples[i - 1], samples[i]));
+  }
+  const totalLen = cumLen[cumLen.length - 1];
+  if (totalLen < 1e-6) {
+    return () => ({ ...samples[0] });
+  }
+
+  return (t: number): Point2D => {
+    const clamped = Math.max(0, Math.min(1, t));
+    const targetLen = clamped * totalLen;
+    for (let i = 1; i < cumLen.length; i++) {
+      if (cumLen[i] >= targetLen || i === cumLen.length - 1) {
+        const segLen = cumLen[i] - cumLen[i - 1];
+        const ratio = segLen > 1e-6 ? (targetLen - cumLen[i - 1]) / segLen : 0;
+        const a = samples[i - 1];
+        const b = samples[i];
+        return {
+          x: a.x + (b.x - a.x) * ratio,
+          y: a.y + (b.y - a.y) * ratio
+        };
+      }
+    }
+    return { ...samples[samples.length - 1] };
+  };
+}
+
 /**
  * 人物相関図の点列から滑らかな SVG スプラインパスと曲線サンプリング情報を生成する
  */
@@ -254,6 +298,7 @@ export function buildRelationSpline(
       pathD: '',
       segments: [],
       midpoint: { x: 0, y: 0 },
+      sampleAt: () => ({ x: 0, y: 0 }),
       nearestPoint: () => ({ x: 0, y: 0 })
     };
   }
@@ -263,18 +308,55 @@ export function buildRelationSpline(
       pathD: `M ${p.x.toFixed(1)} ${p.y.toFixed(1)}`,
       segments: [],
       midpoint: { ...p },
+      sampleAt: () => ({ ...p }),
       nearestPoint: () => ({ ...p })
     };
   }
 
-  const pts = simplifyWaypoints(points);
+  const isOrganic = options.curveStyle === 'organic';
+  const pts = isOrganic ? removeDuplicatesAndCollinear(points) : simplifyWaypoints(points);
+
+  // 全方位モードかつ障害物なし・単独直線時はすっきりした直線 (M ... L ...)
+  if (isOrganic && pts.length === 2 && Math.abs(options.arcOffset ?? 0) <= 0.5) {
+    const p0 = pts[0];
+    const p1 = pts[1];
+    const samples: Point2D[] = [];
+    const steps = 16;
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps;
+      samples.push({ x: p0.x + (p1.x - p0.x) * t, y: p0.y + (p1.y - p0.y) * t });
+    }
+    const sampleAt = buildArcLengthSampler(samples);
+    const midpoint = sampleAt(0.5);
+    const nearestPoint = (target: Point2D): Point2D => {
+      let best = midpoint;
+      let bestD = Infinity;
+      for (const sp of samples) {
+        const d = dist(sp, target);
+        if (d < bestD) {
+          bestD = d;
+          best = sp;
+        }
+      }
+      return best;
+    };
+
+    return {
+      pathD: `M ${p0.x.toFixed(1)} ${p0.y.toFixed(1)} L ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`,
+      segments: [],
+      midpoint,
+      sampleAt,
+      nearestPoint
+    };
+  }
+
   let segments: CubicSegment[];
 
   if (pts.length === 2) {
     const dx = Math.abs(pts[1].x - pts[0].x);
     const dy = Math.abs(pts[1].y - pts[0].y);
-    // 単一の完全な直線 (水平・垂直) でも緩やかなカーブが付くよう最小アークを設定
-    const isNearlyAxisAligned = Math.min(dx, dy) < 4;
+    // layeredモードでは完全直線時にも最小アークを設定、organicモードでは指定arcOffsetそのままを使用
+    const isNearlyAxisAligned = !isOrganic && Math.min(dx, dy) < 4;
     const effectiveOffset =
       options.arcOffset !== undefined && Math.abs(options.arcOffset) > 0.5
         ? options.arcOffset
@@ -302,7 +384,8 @@ export function buildRelationSpline(
     }
   }
 
-  const midpoint = samples[Math.floor(samples.length / 2)] ?? first;
+  const sampleAt = buildArcLengthSampler(samples);
+  const midpoint = sampleAt(0.5);
   const nearestPoint = (target: Point2D): Point2D => {
     let best = midpoint;
     let bestD = Infinity;
@@ -320,6 +403,7 @@ export function buildRelationSpline(
     pathD: commands.join(' '),
     segments,
     midpoint,
+    sampleAt,
     nearestPoint
   };
 }

@@ -124,10 +124,16 @@ alice "有栖川《ありすがわ》アリス" アリス [探偵]
   });
 
   it('フロントマター内・図種未宣言・矢印後・note for 後・属性ブロック内の補完候補を文脈別に返せる', () => {
-    // 1. フロントマター内 theme:
+    // 1. フロントマター内 theme: と layout:
     const fmDsl = `---\ntitle: テスト\ntheme: \n---\nrelation`;
     const themeComps = getCompletions(fmDsl, 3, 8);
     expect(themeComps.map((c) => c.label)).toEqual(['dark', 'light', 'sepia']);
+
+    const fmLayoutKeyComps = getCompletions(`---\ntitle: テスト\n\n---\nrelation`, 3, 1);
+    expect(fmLayoutKeyComps.some((c) => c.label === 'layout:')).toBe(true);
+
+    const fmLayoutValComps = getCompletions(`---\ntitle: テスト\nlayout: \n---\nrelation`, 3, 9);
+    expect(fmLayoutValComps.map((c) => c.label)).toEqual(['organic', 'layered']);
 
     // 2. 図種未宣言時
     const emptyComps = getCompletions('', 1, 1);

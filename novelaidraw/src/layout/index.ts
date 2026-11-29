@@ -3,6 +3,7 @@ import type { DiagramDirection, GraphIR, PositionedGraph, RenderOptions } from '
 import { buildFamilyElkGraph, convertFamilyLayoutToPositioned } from './family-layout';
 import { layoutFloorDiagram } from './floor-layout';
 import { buildRelationElkGraph, convertRelationLayoutToPositioned } from './relation-layout';
+import { layoutRelationOrganic } from './relation-organic-layout';
 
 const elkInstance = new ELK();
 
@@ -16,6 +17,7 @@ export async function layoutGraph(
   const defaultDirection: DiagramDirection = ir.kind === 'family' ? 'DOWN' : 'RIGHT';
   const direction = options.direction ?? ir.metadata.direction ?? defaultDirection;
   const theme = options.theme ?? ir.metadata.theme ?? 'dark';
+  const layout = options.layout ?? ir.metadata.layout ?? 'organic';
   const title = options.title ?? ir.metadata.title;
   const padding = options.padding ?? 24;
 
@@ -24,7 +26,8 @@ export async function layoutGraph(
     metadata: {
       title,
       theme,
-      direction
+      direction,
+      layout
     }
   };
 
@@ -38,7 +41,11 @@ export async function layoutGraph(
     return layoutFloorDiagram(effectiveIR, direction, padding);
   }
 
-  const { elkGraph } = buildRelationElkGraph(effectiveIR, direction);
-  const laidOut = await elkInstance.layout(elkGraph);
-  return convertRelationLayoutToPositioned(effectiveIR, laidOut, direction, padding);
+  if (layout === 'layered') {
+    const { elkGraph } = buildRelationElkGraph(effectiveIR, direction);
+    const laidOut = await elkInstance.layout(elkGraph);
+    return convertRelationLayoutToPositioned(effectiveIR, laidOut, direction, padding);
+  }
+
+  return layoutRelationOrganic(elkInstance, effectiveIR, direction, padding);
 }

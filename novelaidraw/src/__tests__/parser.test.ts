@@ -638,4 +638,38 @@ alice -->`;
     expect(diags[0].message).toContain('文が途中で終わっています');
     expect(diags[0].lineText).toBe('alice -->');
   });
+
+  it('フロントマターの layout（日本語: レイアウト）の指定と不正値エラーを解釈できる', () => {
+    const org = parseNovelaidraw(`---
+layout: organic
+---
+relation
+alice "アリス"`);
+    expect(org.metadata.layout).toBe('organic');
+
+    const lay = parseNovelaidraw(`---
+レイアウト: 階層
+---
+relation
+alice "アリス"`);
+    expect(lay.metadata.layout).toBe('layered');
+
+    const orgJp = parseNovelaidraw(`---
+レイアウト: 全方位
+---
+relation
+alice "アリス"`);
+    expect(orgJp.metadata.layout).toBe('organic');
+
+    const badDiags = validate(`---
+title: テスト
+layout: invalid-mode
+---
+relation
+alice "アリス"`);
+    expect(badDiags).toHaveLength(1);
+    expect(badDiags[0].kind).toBe('frontmatter');
+    expect(badDiags[0].line).toBe(3);
+    expect(badDiags[0].message).toContain('未対応のレイアウト指定');
+  });
 });

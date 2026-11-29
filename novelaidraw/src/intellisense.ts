@@ -508,6 +508,10 @@ export function getCompletions(
       addValueCandidates(suggestions, ['dark', 'light', 'sepia'], 'カラーテーマ', '01');
       return dedupeCompletions(suggestions);
     }
+    if (/(?:layout|レイアウト)\s*:\s*[^:\n]*$/.test(linePrefix)) {
+      addValueCandidates(suggestions, ['organic', 'layered'], '人物相関図の配置方式 (organic: 全方位 / layered: 階層)', '01');
+      return dedupeCompletions(suggestions);
+    }
     if (/(?:direction|向き)\s*:\s*[^:\n]*$/.test(linePrefix)) {
       addValueCandidates(suggestions, ['RIGHT', 'DOWN', 'LEFT', 'UP'], 'グラフ展開方向', '01');
       return dedupeCompletions(suggestions);
@@ -517,9 +521,11 @@ export function getCompletions(
       [
         { key: 'title', detail: '図のタイトル（日本語可）' },
         { key: 'theme', detail: 'カラーテーマ (dark / light / sepia)' },
+        { key: 'layout', detail: '相関図配置方式 (organic / layered)' },
         { key: 'direction', detail: '展開方向 (RIGHT / DOWN / LEFT / UP)' },
         { key: 'タイトル', detail: '図のタイトル（日本語キー）' },
         { key: 'テーマ', detail: 'カラーテーマ（日本語キー）' },
+        { key: 'レイアウト', detail: '相関図配置方式（日本語キー）' },
         { key: '向き', detail: '展開方向（日本語キー）' }
       ],
       '01'

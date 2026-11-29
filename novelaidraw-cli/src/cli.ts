@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { render, type DiagramDirection, type DiagramTheme } from 'novelaidraw';
+import { render, type DiagramDirection, type DiagramTheme, type RelationLayoutMode } from 'novelaidraw';
 
 interface CliArgs {
   inputPath?: string;
   outputPath?: string;
   theme?: DiagramTheme;
   direction?: DiagramDirection;
+  layout?: RelationLayoutMode;
   help: boolean;
 }
 
@@ -21,6 +22,7 @@ function printHelp(): void {
 オプション:
   -o, --out <file>         出力SVGファイルパス (省略時は標準出力へ出力)
   -t, --theme <theme>      テーマ上書き (light | dark | sepia)
+  -l, --layout <mode>      相関図レイアウト上書き (organic | layered)
   -d, --direction <dir>    展開方向上書き (DOWN | RIGHT | UP | LEFT)
   -h, --help               このヘルプを表示
 `);
@@ -36,6 +38,8 @@ function parseArgs(argv: string[]): CliArgs {
       result.outputPath = argv[++i];
     } else if (arg === '-t' || arg === '--theme') {
       result.theme = argv[++i] as DiagramTheme;
+    } else if (arg === '-l' || arg === '--layout') {
+      result.layout = argv[++i] as RelationLayoutMode;
     } else if (arg === '-d' || arg === '--direction') {
       result.direction = argv[++i] as DiagramDirection;
     } else if (!result.inputPath) {
@@ -66,7 +70,8 @@ async function main(): Promise<void> {
 
   const svg = await render(inputText, {
     theme: args.theme,
-    direction: args.direction
+    direction: args.direction,
+    layout: args.layout
   });
 
   if (args.outputPath) {

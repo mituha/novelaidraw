@@ -4,7 +4,8 @@ import {
   renderResult,
   type DiagramDirection,
   type DiagramTheme,
-  type NovelaidrawDiagnostic
+  type NovelaidrawDiagnostic,
+  type RelationLayoutMode
 } from 'novelaidraw';
 
 export interface NovelaidrawDiagramProps {
@@ -14,6 +15,8 @@ export interface NovelaidrawDiagramProps {
   theme?: DiagramTheme;
   /** 展開方向の上書き指定 */
   direction?: DiagramDirection;
+  /** 相関図レイアウト方式の上書き指定 */
+  layout?: RelationLayoutMode;
   /** タイトルの上書き指定 */
   title?: string;
   /** コンテナ幅 */
@@ -41,6 +44,7 @@ export const NovelaidrawDiagram = ({
   code,
   theme,
   direction,
+  layout,
   title,
   width,
   height,
@@ -66,7 +70,7 @@ export const NovelaidrawDiagram = ({
       }
 
       try {
-        const result = await renderResult(code, { theme, direction, title });
+        const result = await renderResult(code, { theme, direction, layout, title });
         if (!active) return;
 
         onDiagnostics?.(result.diagnostics);
@@ -99,7 +103,7 @@ export const NovelaidrawDiagram = ({
     return () => {
       active = false;
     };
-  }, [code, theme, direction, title, errorDisplay, onError, onDiagnostics, onRender]);
+  }, [code, theme, direction, layout, title, errorDisplay, onError, onDiagnostics, onRender]);
 
   return (
     <div

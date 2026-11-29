@@ -119,7 +119,7 @@ function computeRelationSplineOptionsMap(
   const groups = new Map<string, PositionedEdge[]>();
 
   for (const edge of edges) {
-    if (edge.role !== 'relation' || edge.points.length < 2) continue;
+    if (edge.role !== 'relation' || edge.curveStyle === 'organic' || edge.points.length < 2) continue;
     const key = pairKey(edge.from, edge.to);
     const list = groups.get(key) ?? [];
     list.push(edge);
@@ -226,8 +226,10 @@ export function renderEdges(
       continue;
     }
 
-    // 人物相関図エッジ (relation)：滑らかな3次ベジェ／スプライン曲線で描画
-    const splineOpts = relationOptionsMap.get(edge.id);
+    // 人物相関図エッジ (relation)：organic / layered それぞれのスタイルに応じて曲線・直線を描画
+    const splineOpts: RelationSplineOptions | undefined = edge.curveStyle === 'organic'
+      ? { curveStyle: 'organic', arcOffset: edge.arcOffset, refNormal: edge.refNormal }
+      : relationOptionsMap.get(edge.id);
     const spline = buildRelationSpline(edge.points, splineOpts);
     const d = spline.pathD;
     const arrow = edge.arrow ?? '-->';
@@ -250,20 +252,32 @@ export function renderEdges(
 
     if (edge.label) {
       const lbl = edge.label;
-      const origCenter: Point2D = {
-        x: lbl.x + lbl.width / 2,
-        y: lbl.y + lbl.height / 2
-      };
-      // 元のポリラインに対するラベルのオフセット方向を保ったまま、スプライン曲線軌道へ追従させる
-      const origOnLine = closestPointOnPolyline(edge.points, origCenter);
-      const deltaX = Math.max(-20, Math.min(20, origCenter.x - origOnLine.x));
-      const deltaY = Math.max(-20, Math.min(20, origCenter.y - origOnLine.y));
-      const splineAnchor = spline.nearestPoint(origCenter);
+      let newCx: number;
+      let newCy: number;
+      let boxX: number;
+      let boxY: number;
 
-      const newCx = splineAnchor.x + deltaX;
-      const newCy = splineAnchor.y + deltaY;
-      const boxX = newCx - lbl.width / 2;
-      const boxY = newCy - lbl.height / 2;
+      if (edge.labelPlaced) {
+        boxX = lbl.x;
+        boxY = lbl.y;
+        newCx = lbl.x + lbl.width / 2;
+        newCy = lbl.y + lbl.height / 2;
+      } else {
+        const origCenter: Point2D = {
+          x: lbl.x + lbl.width / 2,
+          y: lbl.y + lbl.height / 2
+        };
+        // 元のポリラインに対するラベルのオフセット方向を保ったまま、スプライン曲線軌道へ追従させる
+        const origOnLine = closestPointOnPolyline(edge.points, origCenter);
+        const deltaX = Math.max(-20, Math.min(20, origCenter.x - origOnLine.x));
+        const deltaY = Math.max(-20, Math.min(20, origCenter.y - origOnLine.y));
+        const splineAnchor = spline.nearestPoint(origCenter);
+
+        newCx = splineAnchor.x + deltaX;
+        newCy = splineAnchor.y + deltaY;
+        boxX = newCx - lbl.width / 2;
+        boxY = newCy - lbl.height / 2;
+      }
 
       elements.push(
         `<g class="nd-edge-label" data-edge-id="${escapeXml(edge.id)}">

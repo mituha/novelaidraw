@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { isErrorSvg, layout, NovelaidrawError, parse, render, renderResult } from '../index';
+import { clipRayToRect, computeObstacleDetour, resolveRectOverlaps } from '../layout/relation-organic-layout';
 import { buildRelationSpline, simplifyWaypoints } from '../renderer/spline';
 
 describe('novelaidraw render integration', () => {
-  it('人物相関図 (relation) のDSLから有効なSVGを生成できる', async () => {
+  it('人物相関図 (relation) のDSLから既定の全方位レイアウトで有効なSVGを生成できる', async () => {
     const dsl = `---
 title: 勇者一行と魔王軍の相関図
 theme: dark
-direction: RIGHT
 ---
 relation
 
@@ -24,6 +24,24 @@ alice <--> carol : "宿敵" [type: rival]
 bob -.-> carol : "かつての師弟"
 `;
 
+    const ir = parse(dsl);
+    const positioned = await layout(ir);
+    expect(positioned.layoutMode).toBe('organic');
+
+    // 全人物カード同士が重ならないこと
+    for (let i = 0; i < positioned.nodes.length; i++) {
+      for (let j = i + 1; j < positioned.nodes.length; j++) {
+        const a = positioned.nodes[i];
+        const b = positioned.nodes[j];
+        const overlap =
+          a.x < b.x + b.width &&
+          a.x + a.width > b.x &&
+          a.y < b.y + b.height &&
+          a.y + a.height > b.y;
+        expect(overlap).toBe(false);
+      }
+    }
+
     const svg = await render(dsl);
     expect(svg).toContain('<svg');
     expect(svg).toContain('</svg>');
@@ -35,15 +53,17 @@ bob -.-> carol : "かつての師弟"
     expect(svg).toContain('片想い');
     expect(svg).toContain('marker-end="url(#');
     expect(svg).toContain('marker-start="url(#');
-    // 人物相関図の接続線は直線(L)ではなく3次ベジェスプライン(C)で出力されること
+
+    // 全方位モードでは双方向ペア(alice<->bob)が3次ベジェ(C)、障害物のない単独線が直線(L)または迂回曲線(C)で出力される
     const relationPaths = Array.from(
       svg.matchAll(/<path class="nd-edge nd-relation-edge"[^>]*\sd="([^"]+)"/g)
     ).map((m) => m[1]);
-    expect(relationPaths.length).toBeGreaterThanOrEqual(4);
+    expect(relationPaths).toHaveLength(4);
     for (const d of relationPaths) {
-      expect(d).toMatch(/^M\s+[\d.-]+\s+[\d.-]+\s+C\s+/);
-      expect(d).not.toMatch(/\sL\s/);
+      expect(d).toMatch(/^M\s+[\d.-]+\s+[\d.-]+\s+(?:C|L)\s+/);
     }
+    expect(relationPaths.some((d) => d.includes(' C '))).toBe(true);
+    expect(relationPaths.some((d) => d.includes(' L '))).toBe(true);
   });
 
   it('家系図 (family) のDSLから夫婦同世代のSVGと婚姻二重線・T字親子線を描画できる', async () => {
@@ -320,5 +340,163 @@ describe('relation spline helper', () => {
     expect(spline.segments.length).toBeGreaterThanOrEqual(2);
     expect(spline.pathD).toContain(' C ');
     expect(spline.midpoint.y).toBeLessThan(110);
+  });
+});
+
+describe('relation organic layout (360° network)', () => {
+  it('複数人ハブ＋複数グループ＋孤立キャラで人物・グループが重ならず全方位に配置される', async () => {
+    const dsl = `---
+title: 多人数相関図テスト
+---
+relation
+
+group hero "勇者一行" {
+  alice "アリス" [勇者]
+  bob "ボブ" [魔法使い]
+  charlie "チャーリー" [僧侶]
+}
+
+group enemy "魔王軍" {
+  carol "キャロル" [魔王]
+  dave "デイブ" [将軍]
+}
+
+wanta "わん太" [相棒]
+rei "神崎レイ" [情報屋]
+mentor "師匠" [隠者]
+lone "謎の旅人"
+
+alice --> bob : 信頼
+bob ==> alice : 片想い
+alice --> charlie : 仲間
+alice <--> carol : 宿敵
+alice --> wanta : 相棒
+alice -.-> rei : 調査依頼
+alice --> mentor : 師弟
+bob -.-> carol : 元師弟
+carol --> dave : 命令
+rei -.-> dave : 追跡
+wanta --> mentor : 懐く
+note for alice : "中心人物"
+`;
+
+    const ir = parse(dsl);
+    const positioned = await layout(ir);
+    expect(positioned.layoutMode).toBe('organic');
+    expect(positioned.nodes).toHaveLength(9);
+    expect(positioned.groups).toHaveLength(2);
+    expect(positioned.edges).toHaveLength(11);
+
+    // 全人物カード同士に重なりがないこと
+    for (let i = 0; i < positioned.nodes.length; i++) {
+      for (let j = i + 1; j < positioned.nodes.length; j++) {
+        const a = positioned.nodes[i];
+        const b = positioned.nodes[j];
+        const overlaps =
+          a.x < b.x + b.width &&
+          a.x + a.width > b.x &&
+          a.y < b.y + b.height &&
+          a.y + a.height > b.y;
+        expect(overlaps, `Nodes overlap: ${a.id} and ${b.id}`).toBe(false);
+      }
+    }
+
+    // グループ枠同士に重なりがないこと
+    const [g1, g2] = positioned.groups;
+    const gOverlaps =
+      g1.x < g2.x + g2.width &&
+      g1.x + g1.width > g2.x &&
+      g1.y < g2.y + g2.height &&
+      g1.y + g1.height > g2.y;
+    expect(gOverlaps).toBe(false);
+
+    // X / Y 双方向に広がっていること（極端な帯状にならないこと）
+    const xs = positioned.nodes.map((n) => n.x);
+    const ys = positioned.nodes.map((n) => n.y);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(200);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(200);
+
+    // すべてのエッジの端点およびラベル座標が有効範囲に収まっていること
+    for (const edge of positioned.edges) {
+      expect(edge.points.length).toBeGreaterThanOrEqual(2);
+      for (const p of edge.points) {
+        expect(p.x).toBeGreaterThanOrEqual(0);
+        expect(p.y).toBeGreaterThanOrEqual(0);
+      }
+      if (edge.label) {
+        expect(edge.labelPlaced).toBe(true);
+        expect(edge.label.x).toBeGreaterThanOrEqual(0);
+        expect(edge.label.y).toBeGreaterThanOrEqual(0);
+      }
+    }
+
+    const svg = await render(dsl);
+    expect(svg).toContain('<svg');
+    expect(svg).toContain('謎の旅人');
+    expect(svg).toContain('宿敵');
+  });
+
+  it('layout: layered を明示した場合は従来の階層配置と全エッジスプラインで描画される', async () => {
+    const dsl = `---
+layout: layered
+direction: RIGHT
+---
+relation
+
+group g1 "陣営" {
+  a "A"
+  b "B"
+}
+c "C"
+a --> b : 信頼
+b --> c : 対峙
+`;
+    const ir = parse(dsl);
+    const positioned = await layout(ir);
+    expect(positioned.layoutMode).toBe('layered');
+
+    const svg = await render(dsl);
+    const relationPaths = Array.from(
+      svg.matchAll(/<path class="nd-edge nd-relation-edge"[^>]*\sd="([^"]+)"/g)
+    ).map((m) => m[1]);
+    expect(relationPaths).toHaveLength(2);
+    for (const d of relationPaths) {
+      expect(d).toMatch(/^M\s+[\d.-]+\s+[\d.-]+\s+C\s+/);
+      expect(d).not.toMatch(/\sL\s/);
+    }
+  });
+
+  it('障害物カード回避・360°外周クリップ・矩形重なり解消ヘルパーが正しく機能する', () => {
+    // 1. resolveRectOverlaps
+    const overlapping = [
+      { id: 'a', x: 0, y: 0, width: 100, height: 60 },
+      { id: 'b', x: 40, y: 20, width: 100, height: 60 }
+    ];
+    const resolved = resolveRectOverlaps(overlapping, 40);
+    const [ra, rb] = resolved;
+    const stillOverlaps =
+      ra.x < rb.x + rb.width &&
+      ra.x + ra.width > rb.x &&
+      ra.y < rb.y + rb.height &&
+      ra.y + ra.height > rb.y;
+    expect(stillOverlaps).toBe(false);
+
+    // 2. clipRayToRect（右斜め上方向への外周交点）
+    const rect = { x: 100, y: 100, width: 100, height: 50 };
+    const hit = clipRayToRect({ x: 150, y: 125 }, { x: 250, y: 125 }, rect);
+    expect(hit.x).toBeCloseTo(200, 3);
+    expect(hit.y).toBeCloseTo(125, 3);
+
+    // 3. computeObstacleDetour（一直線上に他カードが挟まる場合は3点迂回して曲線化）
+    const fromBox = { x: 0, y: 100, width: 100, height: 50 };
+    const midBox = { x: 180, y: 100, width: 120, height: 50 };
+    const toBox = { x: 380, y: 100, width: 100, height: 50 };
+    const pts = computeObstacleDetour({ x: 50, y: 125 }, { x: 430, y: 125 }, fromBox, toBox, [midBox]);
+    expect(pts).toHaveLength(3);
+    expect(Math.abs(pts[1].y - 125)).toBeGreaterThan(30);
+
+    const spline = buildRelationSpline(pts, { curveStyle: 'organic' });
+    expect(spline.pathD).toContain(' C ');
+    expect(spline.segments.length).toBeGreaterThanOrEqual(2);
   });
 });

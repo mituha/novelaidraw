@@ -1,5 +1,5 @@
 import { parse as parseYaml } from 'yaml';
-import type { DiagramDirection, DiagramMetadata, DiagramTheme } from '../types';
+import type { DiagramDirection, DiagramMetadata, DiagramTheme, RelationLayoutMode } from '../types';
 import { createDiagnostic, NovelaidrawError } from './error-formatter';
 
 export interface FrontmatterResult {
@@ -10,6 +10,21 @@ export interface FrontmatterResult {
 
 const VALID_THEMES = new Set<string>(['light', 'dark', 'sepia']);
 const VALID_DIRECTIONS = new Set<string>(['DOWN', 'RIGHT', 'UP', 'LEFT']);
+const LAYOUT_ALIAS_MAP: Record<string, RelationLayoutMode> = {
+  organic: 'organic',
+  auto: 'organic',
+  free: 'organic',
+  network: 'organic',
+  '全方位': 'organic',
+  '自動': 'organic',
+  '自由': 'organic',
+  layered: 'layered',
+  flow: 'layered',
+  fixed: 'layered',
+  hierarchical: 'layered',
+  '階層': 'layered',
+  '固定': 'layered'
+};
 
 /**
  * YAMLテキスト内から特定キーを含む行の1始まりオフセットを検索する
@@ -129,6 +144,27 @@ export function extractFrontmatter(input: string): FrontmatterResult {
           1,
           `未対応の向き指定です: "${String(rawDirection)}"`,
           'direction には DOWN / RIGHT / UP / LEFT のいずれかを指定してください。'
+        )
+      ]);
+    }
+  }
+
+  const rawLayout = record.layout ?? record['レイアウト'];
+  if (rawLayout !== undefined && rawLayout !== null) {
+    const layoutKey = String(rawLayout).trim().toLowerCase();
+    const resolvedLayout = LAYOUT_ALIAS_MAP[layoutKey];
+    if (resolvedLayout) {
+      metadata.layout = resolvedLayout;
+    } else {
+      const layoutLine = findYamlKeyLine(yamlText, ['layout', 'レイアウト'], yamlStartLine);
+      throw new NovelaidrawError([
+        createDiagnostic(
+          input,
+          'frontmatter',
+          layoutLine,
+          1,
+          `未対応のレイアウト指定です: "${String(rawLayout)}"`,
+          'layout には organic（全方位）または layered（階層）を指定してください。'
         )
       ]);
     }

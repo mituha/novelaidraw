@@ -296,6 +296,7 @@ export function convertRelationLayoutToPositioned(
     title: ir.metadata.title,
     theme: ir.metadata.theme ?? 'dark',
     direction,
+    layoutMode: 'layered',
     width: Math.ceil(contentWidth),
     height: Math.ceil(contentHeight),
     offsetY: titleOffset,

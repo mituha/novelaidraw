@@ -9,6 +9,11 @@ export type DiagramTheme = 'light' | 'dark' | 'sepia';
 export type DiagramDirection = 'DOWN' | 'RIGHT' | 'UP' | 'LEFT';
 
 /**
+ * 人物相関図のレイアウト方式 ('organic': 360°全方位配置 [既定], 'layered': 縦横階層配置)
+ */
+export type RelationLayoutMode = 'organic' | 'layered';
+
+/**
  * ダイアグラム種別
  */
 export type DiagramKind = 'relation' | 'family' | 'floor';
@@ -55,6 +60,7 @@ export interface DiagramMetadata {
   title?: string;
   theme?: DiagramTheme;
   direction?: DiagramDirection;
+  layout?: RelationLayoutMode;
 }
 
 /**
@@ -208,6 +214,7 @@ export interface GraphIR {
 export interface RenderOptions {
   theme?: DiagramTheme;
   direction?: DiagramDirection;
+  layout?: RelationLayoutMode;
   title?: string;
   padding?: number;
   /** 文法エラー発生時の挙動 ('throw': 例外送出 [既定], 'svg': エラー表示用SVGを返却) */
@@ -398,6 +405,14 @@ export interface PositionedEdge {
   color?: string;
   points: Point2D[];
   label?: PositionedLabel;
+  /** 相関図エッジの曲線描画モード */
+  curveStyle?: 'layered' | 'organic';
+  /** 法線方向の中間膨らみオフセット量 (px) */
+  arcOffset?: number;
+  /** arcOffset の向きを決定する単位法線ベクトル */
+  refNormal?: Point2D;
+  /** レイアウト層でラベルの衝突回避位置を確定済みかどうか */
+  labelPlaced?: boolean;
 }
 
 /**
@@ -408,6 +423,7 @@ export interface PositionedGraph {
   title?: string;
   theme: DiagramTheme;
   direction: DiagramDirection;
+  layoutMode?: RelationLayoutMode;
   width: number;
   height: number;
   offsetY: number;

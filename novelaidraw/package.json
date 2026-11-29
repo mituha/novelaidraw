@@ -1,6 +1,6 @@
 {
   "name": "novelaidraw",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "小説執筆向け 人物相関図・家系図ダイアグラム描画ライブラリ",
   "author": "Mizuki Mituha",
   "license": "MIT",

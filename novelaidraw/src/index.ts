@@ -34,6 +34,7 @@ export type {
   PositionedUnionNode,
   RelationArrowKind,
   RelationEdgeIR,
+  RelationLayoutMode,
   RenderOptions,
   RenderResult
 } from './types';

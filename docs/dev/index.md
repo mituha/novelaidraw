@@ -21,3 +21,5 @@ description: novelaidraw のアーキテクチャおよび設計仕様書一覧
   - ミステリー現場・人物配置の間取り図、ドア開閉アーク、9方位パッキング、共通吹き出し `note` 仕様
 * [05. 小説執筆者向け DSL 改善ロードマップおよび Phase 1 エラー表示仕様](./05_小説執筆者向けDSL改善計画とエラー表示仕様.md)
   - DSL 簡易化・カクヨムルビ対応等の段階的改善ロードマップと、日本語エラー整形・エラー表示 SVG・診断 API（`validate` / `renderResult`）仕様
+* [06. DSL パーサーと Langium 構文解析技術仕様](./06_DSLパーサーとLangium構文解析技術仕様.md)
+  - Frontmatter 抽出、行末 `;` 自動補完前処理、`novelaidraw.langium` 文法定義、AST から Graph IR への 2パス名寄せ・属性推論、日本語エラー変換の全体構造

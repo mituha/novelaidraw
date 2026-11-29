@@ -110,8 +110,9 @@ graph TD
 ```mermaid
 flowchart LR
     DSL["入力テキスト (DSL)"] --> FM["Frontmatter 抽出<br/>(yaml)"]
-    FM --> LG["構文解析<br/>(Langium Parser)"]
-    LG --> IR["Graph IR 構築<br/>(ast-to-ir)"]
+    FM --> PP["前処理: 行末 ';' 補完<br/>(preprocessDsl)"]
+    PP --> LG["構文解析<br/>(Langium Parser)"]
+    LG --> IR["Graph IR 構築<br/>(ast-to-ir / 2パス名寄せ)"]
     IR --> ELK["レイアウト計算<br/>(ELKjs)"]
     ELK --> SVG["SVG 文字列生成<br/>(Pure TS Renderer)"]
 ```

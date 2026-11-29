@@ -252,7 +252,23 @@ wanta 猫乃《ねこの》わん太 わん太 ねこわん [|相棒《バディ
 
 ---
 
-## 8. 関連ドキュメント
+## 8. Phase 6 仕様：上位 `novelaide` エディター向けインテリセンス補助機能
+
+最終フェーズの Phase 6 では、`novelaidraw` コアパッケージ自体が `monaco-editor` に依存することなく、上位アプリ `novelaide`（Monaco Editor 内蔵）の Markdown エディターや `.ndraw` エディターへそのまま接続できる純粋 TypeScript のインテリセンス補助 API を提供します。
+
+* **主な提供機能（詳細は [07_novelaide向けインテリセンス連携仕様.md](./07_novelaide向けインテリセンス連携仕様.md) を参照）**:
+  1. Markdown 内の ```` ```novelaidraw ```` / ```` ```ndraw ```` コードブロック検出（`findNovelaidrawBlocksInMarkdown` / `findNovelaidrawBlockAtLine`）
+  2. 入力途中エラーに強い 3 段階シンボル抽出（`extractSymbols`）
+  3. カーソル位置文脈に応じた補完候補生成（`getCompletions` / `getMarkdownCompletions`）
+  4. エイリアスから本体ノード等を引くホバー解説（`getHoverInfo` / `getMarkdownHoverInfo`）
+  5. Markdown 全体の診断行番号オフセット変換および Monaco マーカー変換（`validateMarkdown` / `diagnosticsToMonacoMarkers`）
+  6. Monarch シンタックスハイライト・言語設定オブジェクト（`NOVELAIDRAW_MONARCH_LANGUAGE` / `NOVELAIDRAW_LANGUAGE_CONFIGURATION`）
+
+---
+
+## 9. 関連ドキュメント
 
 * [01_novelaidraw基本設計仕様.md](./01_novelaidraw基本設計仕様.md)
+* [06_DSLパーサーとLangium構文解析技術仕様.md](./06_DSLパーサーとLangium構文解析技術仕様.md)
+* [07_novelaide向けインテリセンス連携仕様.md](./07_novelaide向けインテリセンス連携仕様.md)
 * [01_DSL記法マニュアル.md](../manual/01_DSL記法マニュアル.md)

@@ -23,3 +23,5 @@ description: novelaidraw のアーキテクチャおよび設計仕様書一覧
   - DSL 簡易化・カクヨムルビ対応等の段階的改善ロードマップと、日本語エラー整形・エラー表示 SVG・診断 API（`validate` / `renderResult`）仕様
 * [06. DSL パーサーと Langium 構文解析技術仕様](./06_DSLパーサーとLangium構文解析技術仕様.md)
   - Frontmatter 抽出、行末 `;` 自動補完前処理、`novelaidraw.langium` 文法定義、AST から Graph IR への 2パス名寄せ・属性推論、日本語エラー変換の全体構造
+* [07. novelaide 向けインテリセンス連携仕様](./07_novelaide向けインテリセンス連携仕様.md)
+  - 上位 `novelaide`（Monaco Editor）および Markdown ブロック向けの入力補完・ホバー情報・エラーマーカー変換・Monarch シンタックスハイライト補助 API 仕様

@@ -46,6 +46,14 @@ import { renderSvgFromLayout } from './renderer/svg-renderer';
 import type { GraphIR, NovelaidrawDiagnostic, PositionedGraph, RenderOptions, RenderResult } from './types';
 
 export { NovelaidrawError, isErrorSvg, renderErrorSvg };
+export {
+  SYNTAX_CHEATSHEET,
+  detectDiagramKind,
+  type CheatsheetItem,
+  type CheatsheetKeywordGroup,
+  type CheatsheetKind,
+  type CheatsheetSection
+} from './cheatsheet';
 export { preprocessDsl } from './parser/preprocess';
 export {
   hasLineBreak,

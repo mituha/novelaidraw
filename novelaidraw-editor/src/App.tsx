@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
-import type { DiagramTheme } from 'novelaidraw';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { detectDiagramKind, type DiagramTheme } from 'novelaidraw';
 import { NovelaidrawDiagram } from 'novelaidraw-react';
+import { Cheatsheet } from './Cheatsheet';
 import { SAMPLE_PRESETS } from './samples';
+import { insertSnippetAtCursor, useIndentKeys } from './useIndentKeys';
 import './App.css';
 
 export function App() {
@@ -11,6 +13,16 @@ export function App() {
   const [themeOverride, setThemeOverride] = useState<'auto' | DiagramTheme>('auto');
   const [latestSvg, setLatestSvg] = useState<string>('');
   const [copied, setCopied] = useState<boolean>(false);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const detectedKind = useMemo(() => detectDiagramKind(code) ?? 'relation', [code]);
+  const { handleKeyDown, handleBlur } = useIndentKeys(setCode);
+
+  const handleInsertSnippet = useCallback((snippet: string) => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    insertSnippetAtCursor(textarea, snippet, setCode);
+  }, []);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -118,14 +130,24 @@ export function App() {
 
       <main className="editor-main">
         <section className="editor-pane">
-          <div className="pane-header">DSL 入力</div>
-          <textarea
-            className="code-textarea"
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            spellCheck={false}
-            aria-label="novelaidraw DSL 入力"
-          />
+          <div className="editor-input-area">
+            <div className="pane-header">
+              <span>DSL 入力</span>
+              <span className="pane-header-hint">Tab で字下げ / Enter でインデント維持</span>
+            </div>
+            <textarea
+              ref={textareaRef}
+              className="code-textarea"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              onKeyDown={handleKeyDown}
+              onBlur={handleBlur}
+              spellCheck={false}
+              aria-label="novelaidraw DSL 入力"
+            />
+          </div>
+
+          <Cheatsheet diagramKind={detectedKind} onInsert={handleInsertSnippet} />
         </section>
 
         <section className="preview-pane">

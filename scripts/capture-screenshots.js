@@ -73,8 +73,9 @@ async function capture() {
   const note07ImgDir = path.join(rootDir, 'making', 'notes', 'images', '07');
   const note08ImgDir = path.join(rootDir, 'making', 'notes', 'images', '08');
   const note09ImgDir = path.join(rootDir, 'making', 'notes', 'images', '09');
+  const note11ImgDir = path.join(rootDir, 'making', 'notes', 'images', '11');
 
-  for (const dir of [manualImgDir, note02ImgDir, note03ImgDir, note05ImgDir, note06ImgDir, note07ImgDir, note08ImgDir, note09ImgDir]) {
+  for (const dir of [manualImgDir, note02ImgDir, note03ImgDir, note05ImgDir, note06ImgDir, note07ImgDir, note08ImgDir, note09ImgDir, note11ImgDir]) {
     fs.mkdirSync(dir, { recursive: true });
   }
 
@@ -274,6 +275,56 @@ note for わん太 : "魚に目がない/n《《特にマグロ》》が大好�
     await aliasSvg.screenshot({ path: aliasOut });
     fs.copyFileSync(aliasOut, path.join(note09ImgDir, '12_エイリアスと改行_プレビュー.png'));
     console.log(`Saved: ${aliasOut}`);
+
+    // 13. Phase 5 textarea Tab インデント & 常時表示チートシート動作確認＋撮影
+    const textarea = page.locator('.code-textarea');
+    await textarea.click();
+    await textarea.fill('relation\ngroup hero {');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('alice');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.type('}');
+
+    const indentTested = await textarea.inputValue();
+    if (!indentTested.includes('group hero {\n  alice\n}')) {
+      throw new Error(`Unexpected Tab/Enter indent result:\n${indentTested}`);
+    }
+    console.log('Verified: Tab / Shift+Tab / Enter auto-indent & } auto-outdent in textarea.');
+
+    // 図種に応じたチートシート自動切り替え＆クリック挿入確認
+    await page.locator('.editor-toolbar button.btn', { hasText: '間取り図（現場）' }).click();
+    const kindBadge = page.locator('.cheatsheet-kind-badge');
+    await kindBadge.waitFor({ state: 'visible', timeout: 5000 });
+    const badgeText = await kindBadge.textContent();
+    if (!badgeText || !badgeText.includes('floor')) {
+      throw new Error(`Expected floor cheatsheet badge, got: ${badgeText}`);
+    }
+
+    // クリック挿入確認（いったん末尾に挿入し、その後サンプルに戻して撮影）
+    const beforeInsert = await textarea.inputValue();
+    await textarea.evaluate((el) => {
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    });
+    await page.locator('.cheatsheet-item-btn', { hasText: '動線・視線' }).click();
+    const afterInsert = await textarea.inputValue();
+    if (afterInsert === beforeInsert || !afterInsert.includes('アリス -.-> 書斎')) {
+      throw new Error('Cheatsheet click insertion did not insert expected snippet.');
+    }
+    console.log('Verified: Cheatsheet auto-switching & click insertion.');
+
+    // サンプル状態に戻し、間取り図での常時表示チートシート全体スクリーンショットを撮影
+    await page.locator('.editor-toolbar button.btn', { hasText: '間取り図（現場）' }).click();
+    const floorCheatsheetSvg = page.locator('.novelaidraw-svg.nd-theme-sepia');
+    await floorCheatsheetSvg.locator('.nd-floor-window').first().waitFor({ state: 'visible', timeout: 10000 });
+    await page.waitForTimeout(300);
+
+    const cheatsheetOut = path.join(manualImgDir, '13_Webエディター_文法チートシート.png');
+    await page.screenshot({ path: cheatsheetOut });
+    fs.copyFileSync(cheatsheetOut, path.join(note11ImgDir, '13_Webエディター_文法チートシート.png'));
+    console.log(`Saved: ${cheatsheetOut}`);
 
     await context.close();
   } finally {

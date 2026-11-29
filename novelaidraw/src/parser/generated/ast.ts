@@ -11,8 +11,8 @@ export const NovelaidrawTerminals = {
     HASH_COMMENT: /#[^\n\r]*/,
     SL_COMMENT: /\/\/[^\n\r]*/,
     DIM_LIT: /[0-9]+x[0-9]+/,
+    ID: /[0-9]*[a-zA-Z_|｜《\u3040-\u309f\u30a0-\u30ff\uff65-\uff9f\u4e00-\u9fcf\u3400-\u4dbf々〇][a-zA-Z0-9_|｜《》\u3040-\u309f\u30a0-\u30ff\uff65-\uff9f\u4e00-\u9fcf\u3400-\u4dbf々〇]*/,
     NUMBER_LIT: /-?[0-9]+(\.[0-9]+)?/,
-    ID: /[a-zA-Z_][a-zA-Z0-9_]*/,
     STRING: /"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/,
 };
 
@@ -69,7 +69,7 @@ export function isAttributeBlock(item: unknown): item is AttributeBlock {
 export interface AttributeEntry extends langium.AstNode {
     readonly $container: AttributeBlock;
     readonly $type: 'AttributeEntry';
-    key: IdentifierOrKeyword;
+    key?: IdentifierOrKeyword;
     value: AttrValue;
 }
 
@@ -195,7 +195,7 @@ export interface FloorIdentifierStatement extends langium.AstNode {
     connType?: IdentifierOrKeyword;
     displayName?: string;
     edgeAttrs?: AttributeBlock;
-    edgeLabel?: string;
+    edgeLabel?: LabelValue | string;
     id: string;
     target?: NodeRef;
 }
@@ -232,7 +232,7 @@ export interface FloorStringStatement extends langium.AstNode {
     arrow?: RelationArrow;
     connType?: IdentifierOrKeyword;
     edgeAttrs?: AttributeBlock;
-    edgeLabel?: string;
+    edgeLabel?: LabelValue | string;
     id: string;
     target: NodeRef;
 }
@@ -273,7 +273,7 @@ export function isGroupDecl(item: unknown): item is GroupDecl {
 export type IdentifierOrKeyword = 'family' | 'floor' | 'group' | 'item' | 'note' | 'person' | 'relation' | 'room' | 'window' | string;
 
 export function isIdentifierOrKeyword(item: unknown): item is IdentifierOrKeyword {
-    return item === 'room' || item === 'window' || item === 'item' || item === 'person' || item === 'note' || item === 'group' || item === 'relation' || item === 'family' || item === 'floor' || (typeof item === 'string' && (/[a-zA-Z_][a-zA-Z0-9_]*/.test(item)));
+    return item === 'room' || item === 'window' || item === 'item' || item === 'person' || item === 'note' || item === 'group' || item === 'relation' || item === 'family' || item === 'floor' || (typeof item === 'string' && (/[0-9]*[a-zA-Z_|｜《\u3040-\u309f\u30a0-\u30ff\uff65-\uff9f\u4e00-\u9fcf\u3400-\u4dbf々〇][a-zA-Z0-9_|｜《》\u3040-\u309f\u30a0-\u30ff\uff65-\uff9f\u4e00-\u9fcf\u3400-\u4dbf々〇]*/.test(item)));
 }
 
 export interface ItemDecl extends langium.AstNode {
@@ -295,6 +295,12 @@ export function isItemDecl(item: unknown): item is ItemDecl {
     return reflection.isInstance(item, ItemDecl.$type);
 }
 
+export type LabelValue = IdentifierOrKeyword | string;
+
+export function isLabelValue(item: unknown): item is LabelValue {
+    return isIdentifierOrKeyword(item) || (typeof item === 'string' && (/"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/.test(item)));
+}
+
 export type MarriageOp = '=.=' | '===';
 
 export function isMarriageOp(item: unknown): item is MarriageOp {
@@ -304,7 +310,7 @@ export function isMarriageOp(item: unknown): item is MarriageOp {
 export type NodeRef = string;
 
 export function isNodeRef(item: unknown): item is NodeRef {
-    return (typeof item === 'string' && (/[a-zA-Z_][a-zA-Z0-9_]*/.test(item) || /"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/.test(item)));
+    return (typeof item === 'string' && (/[0-9]*[a-zA-Z_|｜《\u3040-\u309f\u30a0-\u30ff\uff65-\uff9f\u4e00-\u9fcf\u3400-\u4dbf々〇][a-zA-Z0-9_|｜《》\u3040-\u309f\u30a0-\u30ff\uff65-\uff9f\u4e00-\u9fcf\u3400-\u4dbf々〇]*/.test(item) || /"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/.test(item)));
 }
 
 export interface NoteDecl extends langium.AstNode {
@@ -313,7 +319,7 @@ export interface NoteDecl extends langium.AstNode {
     attrs?: AttributeBlock;
     id?: string;
     target?: NodeRef;
-    text: string;
+    text: LabelValue | string;
 }
 
 export const NoteDecl = {
@@ -386,7 +392,7 @@ export interface RelationIdentifierStatement extends langium.AstNode {
     attrs?: AttributeBlock;
     displayName?: string;
     edgeAttrs?: AttributeBlock;
-    edgeLabel?: string;
+    edgeLabel?: LabelValue;
     id: string;
     target?: NodeRef;
 }
@@ -421,7 +427,7 @@ export interface RelationStringStatement extends langium.AstNode {
     readonly $type: 'RelationStringStatement';
     arrow: RelationArrow;
     edgeAttrs?: AttributeBlock;
-    edgeLabel?: string;
+    edgeLabel?: LabelValue;
     id: string;
     target: NodeRef;
 }
@@ -530,7 +536,8 @@ export class NovelaidrawAstReflection extends langium.AbstractAstReflection {
             name: AttributeEntry.$type,
             properties: {
                 key: {
-                    name: AttributeEntry.key
+                    name: AttributeEntry.key,
+                    optional: true
                 },
                 value: {
                     name: AttributeEntry.value

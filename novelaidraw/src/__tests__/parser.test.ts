@@ -423,3 +423,103 @@ note for "猫乃わん太" "主人公の仲間"
     expect(ir.edges.every((e) => e.from === '猫乃わん太')).toBe(true);
   });
 });
+
+describe('Shorthand syntax: unquoted Japanese IDs & omitted attribute keys (Phase 3)', () => {
+  it('英語ID定義・引用符・属性キーを省略して人物相関図を直接記述できる', () => {
+    const dsl = `relation
+有栖川《ありすがわ》アリス [名探偵, "#38bdf8"]
+猫乃《ねこの》わん太 [|相棒《バディ》]
+
+有栖川アリス --> 猫乃わん太 : 信頼 [ally]
+note for 猫乃わん太 : 主人公の相棒
+`;
+    const ir = parseNovelaidraw(dsl);
+    expect(ir.nodes).toHaveLength(2);
+    expect(ir.nodes[0]).toMatchObject({
+      id: '有栖川アリス',
+      name: '有栖川《ありすがわ》アリス',
+      canonicalName: '有栖川アリス',
+      role: '名探偵',
+      color: '#38bdf8'
+    });
+    expect(ir.nodes[1]).toMatchObject({
+      id: '猫乃わん太',
+      name: '猫乃《ねこの》わん太',
+      role: '|相棒《バディ》'
+    });
+    expect(ir.edges[0]).toMatchObject({
+      from: '有栖川アリス',
+      to: '猫乃わん太',
+      label: '信頼',
+      type: 'ally'
+    });
+    expect(ir.notes[0]).toMatchObject({
+      targetId: '猫乃わん太',
+      text: '主人公の相棒'
+    });
+  });
+
+  it('家系図で日本語名・属性キー省略・日本語ステータス(故人)を解釈できる', () => {
+    const dsl = `family
+アルフレッド王 [初代国王, 故人]
+エリザベス王妃 [正室, 故人]
+アルフレッド王 === エリザベス王妃 -> エドワード, メアリー
+`;
+    const ir = parseNovelaidraw(dsl);
+    expect(ir.nodes[0]).toMatchObject({
+      id: 'アルフレッド王',
+      role: '初代国王',
+      status: 'deceased'
+    });
+    expect(ir.unions[0]).toMatchObject({
+      partners: ['アルフレッド王', 'エリザベス王妃'],
+      marriageKind: '===',
+      childKind: '->',
+      children: ['エドワード', 'メアリー']
+    });
+  });
+
+  it('間取り図で日本語部屋名・数字始まり部屋名・省略属性・日本語ドア/窓属性を解釈できる', () => {
+    const dsl = `floor
+room 書斎 [2x2] {
+  window 北窓 [N, 施錠]
+  item 丸テーブル [E, circle]
+  item 燭台 [C, mark]
+  person 館の主人 [C, 被害者, 故人]
+  note for 館の主人 : 後頭部に打撲痕
+}
+room 2階廊下 [4x1] {
+  person アリス [W, 探偵]
+}
+2階廊下 -- 書斎 : door [N, in-left, 施錠, 内側から施錠]
+2階廊下 -- 客室 : 隠し通路 [東]
+`;
+    const ir = parseNovelaidraw(dsl);
+    const study = ir.rooms.find((r) => r.id === '書斎')!;
+    expect(study).toMatchObject({ gridW: 2, gridH: 2 });
+    expect(study.windows[0]).toMatchObject({ label: '北窓', wall: 'N', status: 'locked' });
+    expect(study.items[0]).toMatchObject({ id: '丸テーブル', shape: 'circle', at: 'E' });
+    expect(study.items[1]).toMatchObject({ id: '燭台', shape: 'mark', at: 'C' });
+
+    const lord = ir.nodes.find((n) => n.id === '館の主人')!;
+    expect(lord).toMatchObject({ role: '被害者', status: 'deceased', at: 'C' });
+    expect(ir.rooms.find((r) => r.id === '2階廊下')).toMatchObject({ gridW: 4, gridH: 1 });
+
+    expect(ir.connections[0]).toMatchObject({
+      from: '2階廊下',
+      to: '書斎',
+      kind: 'door',
+      dir: 'N',
+      open: 'in-left',
+      status: 'locked',
+      label: '内側から施錠'
+    });
+    expect(ir.connections[1]).toMatchObject({
+      from: '2階廊下',
+      to: '客室',
+      kind: 'door',
+      dir: 'E',
+      label: '隠し通路'
+    });
+  });
+});

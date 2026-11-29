@@ -25,13 +25,13 @@ GroupDecl:
 
 RelationIdentifierStatement:
     id=ID (
-        (arrow=RelationArrow target=NodeRef (':' edgeLabel=STRING)? (edgeAttrs=AttributeBlock)?)
+        (arrow=RelationArrow target=NodeRef (':' edgeLabel=LabelValue)? (edgeAttrs=AttributeBlock)?)
         | (displayName=STRING (attrs=AttributeBlock)?)
         | (attrs=AttributeBlock)
     )?;
 
 RelationStringStatement:
-    id=STRING arrow=RelationArrow target=NodeRef (':' edgeLabel=STRING)? (edgeAttrs=AttributeBlock)?;
+    id=STRING arrow=RelationArrow target=NodeRef (':' edgeLabel=LabelValue)? (edgeAttrs=AttributeBlock)?;
 
 FamilyStatement:
     NoteDecl | FamilyIdentifierStatement | FamilyStringStatement;
@@ -76,15 +76,16 @@ PersonDecl:
 
 NoteDecl:
     'note' (
-        ('for' target=NodeRef text=STRING (attrs=AttributeBlock)?)
-        | (id=ID text=STRING (attrs=AttributeBlock)?)
+        ('for' target=NodeRef ((':' text=LabelValue) | text=STRING) (attrs=AttributeBlock)?)
+        | (id=ID ((':' text=LabelValue) | text=STRING) (attrs=AttributeBlock)?)
+        | (':' text=LabelValue (attrs=AttributeBlock)?)
         | (text=STRING (attrs=AttributeBlock)?)
     );
 
 FloorIdentifierStatement:
     id=ID (
         ('--' target=NodeRef (':' (connType=IdentifierOrKeyword | edgeLabel=STRING))? (edgeAttrs=AttributeBlock)?)
-        | (arrow=RelationArrow target=NodeRef (':' edgeLabel=STRING)? (edgeAttrs=AttributeBlock)?)
+        | (arrow=RelationArrow target=NodeRef (':' edgeLabel=LabelValue)? (edgeAttrs=AttributeBlock)?)
         | (displayName=STRING (attrs=AttributeBlock)?)
         | (attrs=AttributeBlock)
     )?;
@@ -92,11 +93,14 @@ FloorIdentifierStatement:
 FloorStringStatement:
     id=STRING (
         ('--' target=NodeRef (':' (connType=IdentifierOrKeyword | edgeLabel=STRING))? (edgeAttrs=AttributeBlock)?)
-        | (arrow=RelationArrow target=NodeRef (':' edgeLabel=STRING)? (edgeAttrs=AttributeBlock)?)
+        | (arrow=RelationArrow target=NodeRef (':' edgeLabel=LabelValue)? (edgeAttrs=AttributeBlock)?)
     );
 
 NodeRef returns string:
     ID | STRING;
+
+LabelValue returns string:
+    STRING | IdentifierOrKeyword;
 
 RelationArrow returns string:
     '-->' | '==>' | '<-->' | '-.->' | '---';
@@ -111,7 +115,7 @@ AttributeBlock:
     '[' entries+=AttributeEntry (',' entries+=AttributeEntry)* ','? ']';
 
 AttributeEntry:
-    key=IdentifierOrKeyword ':' value=AttrValue;
+    (key=IdentifierOrKeyword ':')? value=AttrValue;
 
 AttrValue returns string:
     STRING | IdentifierOrKeyword | OpenDirection | DIM_LIT | NUMBER_LIT;
@@ -127,6 +131,6 @@ hidden terminal HASH_COMMENT: /#[^\n\r]*/;
 hidden terminal SL_COMMENT: /\/\/[^\n\r]*/;
 
 terminal DIM_LIT: /[0-9]+x[0-9]+/;
+terminal ID: /[0-9]*[a-zA-Z_|｜《\u3040-\u309f\u30a0-\u30ff\uff65-\uff9f\u4e00-\u9fcf\u3400-\u4dbf々〇][a-zA-Z0-9_|｜《》\u3040-\u309f\u30a0-\u30ff\uff65-\uff9f\u4e00-\u9fcf\u3400-\u4dbf々〇]*/;
 terminal NUMBER_LIT: /-?[0-9]+(\.[0-9]+)?/;
-terminal ID: /[a-zA-Z_][a-zA-Z0-9_]*/;
 terminal STRING: /"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/;

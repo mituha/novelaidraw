@@ -245,6 +245,23 @@ alice --> "猫乃わん太" : "《《信頼》》の絆"
     expect(svg).not.toContain('《');
     expect(svg).not.toContain('》');
   });
+
+  it('ID・引用符・属性キーを省略した簡略DSLからもそのままSVGを描画できる', async () => {
+    const dsl = `relation
+有栖川《ありすがわ》アリス [名探偵]
+猫乃《ねこの》わん太 [|相棒《バディ》]
+有栖川アリス --> 猫乃わん太 : 信頼 [ally]
+note for 猫乃わん太 : 主人公の相棒
+`;
+    const svg = await render(dsl);
+    expect(svg).toContain('<svg');
+    expect(svg).toContain('ありすがわ');
+    expect(svg).toContain('名探偵');
+    expect(svg).toContain('バディ');
+    expect(svg).toContain('信頼');
+    expect(svg).toContain('主人公の相棒');
+    expect(svg).toContain('nd-note');
+  });
 });
 
 describe('relation spline helper', () => {

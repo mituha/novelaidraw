@@ -70,3 +70,19 @@ export function hasRubyOrBouten(text: string): boolean {
   if (!text || !text.includes('《')) return false;
   return parseNovelRichText(text).some((seg) => seg.kind === 'ruby' || seg.kind === 'bouten');
 }
+
+/**
+ * 表示用テキスト内の `/n` および実際の改行コードを行配列へ分割する
+ */
+export function splitDisplayLines(text: string): string[] {
+  if (!text) return [''];
+  return text.split(/\/n|\r?\n/);
+}
+
+/**
+ * 文字列に表示上の改行（`/n` または改行コード）が含まれているかを判定する
+ */
+export function hasLineBreak(text: string): boolean {
+  if (!text) return false;
+  return text.includes('/n') || text.includes('\n');
+}

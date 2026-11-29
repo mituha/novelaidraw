@@ -65,6 +65,8 @@ export interface PersonNodeIR {
   name: string;
   /** ルビ・傍点等を除いた文法的識別のための正規化名 */
   canonicalName?: string;
+  /** 別呼称・略称（エイリアス）の配列 */
+  aliases?: string[];
   ruby?: string;
   role?: string;
   color?: string;
@@ -83,6 +85,8 @@ export interface PersonNodeIR {
 export interface GroupNodeIR {
   id: string;
   label: string;
+  /** 別呼称・略称（エイリアス）の配列 */
+  aliases?: string[];
   color?: string;
   nodeIds: string[];
 }
@@ -119,6 +123,7 @@ export interface FloorWindowIR {
   id: string;
   roomId: string;
   label?: string;
+  aliases?: string[];
   wall: CardinalDirection;
   status?: string;
   attributes: Record<string, string>;
@@ -131,6 +136,7 @@ export interface FloorItemIR {
   id: string;
   roomId: string;
   label: string;
+  aliases?: string[];
   shape: FloorItemShape;
   at?: CompassPosition;
   color?: string;
@@ -143,6 +149,7 @@ export interface FloorItemIR {
 export interface FloorRoomIR {
   id: string;
   label: string;
+  aliases?: string[];
   gridW: number;
   gridH: number;
   color?: string;

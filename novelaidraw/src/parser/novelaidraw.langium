@@ -4,75 +4,61 @@ entry Diagram:
     RelationDiagram | FamilyDiagram | FloorDiagram;
 
 RelationDiagram:
-    'relation'
+    'relation' ';'*
     statements+=RelationStatement*;
 
 FamilyDiagram:
-    'family'
+    'family' ';'*
     statements+=FamilyStatement*;
 
 FloorDiagram:
-    'floor'
+    'floor' ';'*
     statements+=FloorStatement*;
 
 RelationStatement:
-    GroupDecl | NoteDecl | RelationIdentifierStatement | RelationStringStatement;
+    GroupDecl | NoteDecl | RelationEntityStatement;
 
 GroupDecl:
-    'group' id=ID (label=STRING)? '{'
+    'group' names+=NodeRef (','? names+=NodeRef)* (attrs=AttributeBlock)? ';'* '{' ';'*
         statements+=RelationStatement*
-    '}';
+    '}' ';'*;
 
-RelationIdentifierStatement:
-    id=ID (
+RelationEntityStatement:
+    names+=NodeRef (
         (arrow=RelationArrow target=NodeRef (':' edgeLabel=LabelValue)? (edgeAttrs=AttributeBlock)?)
-        | (displayName=STRING (attrs=AttributeBlock)?)
-        | (attrs=AttributeBlock)
-    )?;
-
-RelationStringStatement:
-    id=STRING arrow=RelationArrow target=NodeRef (':' edgeLabel=LabelValue)? (edgeAttrs=AttributeBlock)?;
+        | ((','? names+=NodeRef)* (attrs=AttributeBlock)?)
+    ) ';'+;
 
 FamilyStatement:
-    NoteDecl | FamilyIdentifierStatement | FamilyStringStatement;
+    NoteDecl | FamilyEntityStatement;
 
-FamilyIdentifierStatement:
-    id=ID (
-        (marriage=MarriageOp partner=NodeRef (childOp=ParentChildOp children+=NodeRef (',' children+=NodeRef)*)?)
-        | (childOp=ParentChildOp children+=NodeRef (',' children+=NodeRef)*)
-        | (displayName=STRING (attrs=AttributeBlock)?)
-        | (attrs=AttributeBlock)
-    )?;
-
-FamilyStringStatement:
-    id=STRING (
-        (marriage=MarriageOp partner=NodeRef (childOp=ParentChildOp children+=NodeRef (',' children+=NodeRef)*)?)
-        | (childOp=ParentChildOp children+=NodeRef (',' children+=NodeRef)*)
-    );
+FamilyEntityStatement:
+    names+=NodeRef (
+        (marriage=MarriageOp partner=NodeRef (childOp=ParentChildOp children+=NodeRef (','? children+=NodeRef)*)?)
+        | (childOp=ParentChildOp children+=NodeRef (','? children+=NodeRef)*)
+        | ((','? names+=NodeRef)* (attrs=AttributeBlock)?)
+    ) ';'+;
 
 FloorStatement:
-    RoomDecl | WindowDecl | ItemDecl | PersonDecl | NoteDecl | FloorIdentifierStatement | FloorStringStatement;
+    RoomDecl | WindowDecl | ItemDecl | PersonDecl | NoteDecl | FloorEntityStatement;
 
 RoomDecl:
-    'room' id=ID (label=STRING)? (attrs=AttributeBlock)? ('{'
-        statements+=RoomInnerStatement*
-    '}')?;
+    'room' names+=NodeRef (','? names+=NodeRef)* (attrs=AttributeBlock)? (
+        ';'+
+        | (';'* '{' ';'* statements+=RoomInnerStatement* '}' ';'*)
+    );
 
 RoomInnerStatement:
     WindowDecl | ItemDecl | PersonDecl | NoteDecl;
 
 WindowDecl:
-    'window' (
-        (id=ID (label=STRING)? (attrs=AttributeBlock)?)
-        | (label=STRING (attrs=AttributeBlock)?)
-        | (attrs=AttributeBlock)
-    )?;
+    'window' (names+=NodeRef (','? names+=NodeRef)*)? (attrs=AttributeBlock)? ';'+;
 
 ItemDecl:
-    'item' id=ID (label=STRING)? (attrs=AttributeBlock)?;
+    'item' names+=NodeRef (','? names+=NodeRef)* (attrs=AttributeBlock)? ';'+;
 
 PersonDecl:
-    'person' id=ID (label=STRING)? (attrs=AttributeBlock)?;
+    'person' names+=NodeRef (','? names+=NodeRef)* (attrs=AttributeBlock)? ';'+;
 
 NoteDecl:
     'note' (
@@ -80,21 +66,14 @@ NoteDecl:
         | (id=ID ((':' text=LabelValue) | text=STRING) (attrs=AttributeBlock)?)
         | (':' text=LabelValue (attrs=AttributeBlock)?)
         | (text=STRING (attrs=AttributeBlock)?)
-    );
+    ) ';'+;
 
-FloorIdentifierStatement:
-    id=ID (
+FloorEntityStatement:
+    names+=NodeRef (
         ('--' target=NodeRef (':' (connType=IdentifierOrKeyword | edgeLabel=STRING))? (edgeAttrs=AttributeBlock)?)
         | (arrow=RelationArrow target=NodeRef (':' edgeLabel=LabelValue)? (edgeAttrs=AttributeBlock)?)
-        | (displayName=STRING (attrs=AttributeBlock)?)
-        | (attrs=AttributeBlock)
-    )?;
-
-FloorStringStatement:
-    id=STRING (
-        ('--' target=NodeRef (':' (connType=IdentifierOrKeyword | edgeLabel=STRING))? (edgeAttrs=AttributeBlock)?)
-        | (arrow=RelationArrow target=NodeRef (':' edgeLabel=LabelValue)? (edgeAttrs=AttributeBlock)?)
-    );
+        | ((','? names+=NodeRef)* (attrs=AttributeBlock)?)
+    ) ';'+;
 
 NodeRef returns string:
     ID | STRING;

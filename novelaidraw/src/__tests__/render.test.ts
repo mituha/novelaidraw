@@ -262,6 +262,26 @@ note for 猫乃わん太 : 主人公の相棒
     expect(svg).toContain('主人公の相棒');
     expect(svg).toContain('nd-note');
   });
+
+  it('エイリアス結合および /n 複数行テキストを人物カード・エッジ・note でSVG描画できる', async () => {
+    const dsl = `relation
+wanta "猫乃《ねこの》わん太" わん太 [role: "|相棒《バディ》"]
+alice "有栖川《ありすがわ》アリス" アリス [名探偵]
+アリス --> わん太 : "信頼の/n《《強い》》絆" [ally]
+note for わん太 : "魚に目がない/n《《特にマグロ》》が大好物"
+`;
+    const ir = parse(dsl);
+    const pos = await layout(ir);
+    expect(pos.notes[0].height).toBeGreaterThan(38);
+
+    const svg = await render(dsl);
+    expect(svg).toContain('class="nd-rich-text nd-multiline"');
+    expect(svg).toContain('信頼の');
+    expect(svg).toContain('強い');
+    expect(svg).toContain('魚に目がない');
+    expect(svg).toContain('特にマグロ');
+    expect(svg).not.toContain('/n');
+  });
 });
 
 describe('relation spline helper', () => {

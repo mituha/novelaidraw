@@ -3,6 +3,8 @@ import {
   NovelaidrawError,
   hasRubyOrBouten,
   parseNovelRichText,
+  preprocessDsl,
+  splitDisplayLines,
   stripNovelSyntax,
   validate
 } from '../index';
@@ -521,5 +523,119 @@ room 2階廊下 [4x1] {
       dir: 'E',
       label: '隠し通路'
     });
+  });
+});
+
+describe('Preprocess semicolon, aliases & /n multiline (Phase 4)', () => {
+  it('preprocessDsl が空行・ヘッダー・ブロック開始/終了・未閉鎖引用符を除き行末に ; を補完できる', () => {
+    const body = [
+      'relation',
+      '# コメント行',
+      'group hero "勇者一行" {',
+      '  alice "アリス" [勇者] // 行末コメント',
+      '  bob "ボブ" [',
+      '    role: "魔法使い"',
+      '  ]',
+      '}',
+      'carol "未閉鎖'
+    ].join('\n');
+
+    expect(preprocessDsl(body)).toBe([
+      'relation',
+      '# コメント行',
+      'group hero "勇者一行" {',
+      '  alice "アリス" [勇者]; // 行末コメント',
+      '  bob "ボブ" [',
+      '    role: "魔法使い"',
+      '  ];',
+      '}',
+      'carol "未閉鎖'
+    ].join('\n'));
+  });
+
+  it('ID+表示名+エイリアス、引用符始まり、日本語始まりを空白・カンマ区切りどちらでも解釈し2パス名寄せできる', () => {
+    const dsl = `relation
+# 先に関係線・メモを書いて後からエイリアス宣言しても名寄せされる
+アリス --> わん太 : 信頼 [ally]
+ねこわん -.-> レイ : 情報共有
+note for レイ : "極秘捜査中/nアリスに協力"
+
+wanta "猫乃《ねこの》わん太","わん太" ねこわん [role: "|相棒《バディ》"]
+alice "有栖川《ありすがわ》アリス" アリス [名探偵]
+"神崎《かんざき》レイ" レイ [捜査一課]
+
+# 既出エイリアスへの後付け属性で元のルビ付き表示名を上書きしない
+わん太 [color: "#f59e0b"]
+`;
+    const ir = parseNovelaidraw(dsl);
+    expect(ir.nodes).toHaveLength(3);
+
+    const alice = ir.nodes.find((n) => n.id === 'alice')!;
+    const wanta = ir.nodes.find((n) => n.id === 'wanta')!;
+    const rei = ir.nodes.find((n) => n.id === '神崎レイ')!;
+
+    expect(alice).toMatchObject({
+      id: 'alice',
+      name: '有栖川《ありすがわ》アリス',
+      aliases: ['アリス'],
+      role: '名探偵'
+    });
+    expect(wanta).toMatchObject({
+      id: 'wanta',
+      name: '猫乃《ねこの》わん太',
+      aliases: ['わん太', 'ねこわん'],
+      role: '|相棒《バディ》',
+      color: '#f59e0b'
+    });
+    expect(rei).toMatchObject({
+      id: '神崎レイ',
+      name: '神崎《かんざき》レイ',
+      canonicalName: '神崎レイ',
+      aliases: ['レイ'],
+      role: '捜査一課'
+    });
+
+    expect(ir.edges[0]).toMatchObject({ from: 'alice', to: 'wanta', label: '信頼' });
+    expect(ir.edges[1]).toMatchObject({ from: 'wanta', to: '神崎レイ', label: '情報共有' });
+    expect(ir.notes[0]).toMatchObject({ targetId: '神崎レイ', text: '極秘捜査中/nアリスに協力' });
+    expect(splitDisplayLines(ir.notes[0].text)).toEqual(['極秘捜査中', 'アリスに協力']);
+  });
+
+  it('家系図・間取り図でも部屋・人物エイリアス、空白区切り子ノード、明示的セミコロンを解釈できる', () => {
+    const familyDsl = `family
+アルフレッド王 王さま [初代国王, 故人]; エリザベス王妃 王妃 [正室, 故人]
+王さま === 王妃 -> エドワード メアリー
+`;
+    const famIr = parseNovelaidraw(familyDsl);
+    expect(famIr.nodes).toHaveLength(4);
+    expect(famIr.unions[0]).toMatchObject({
+      partners: ['アルフレッド王', 'エリザベス王妃'],
+      children: ['エドワード', 'メアリー']
+    });
+
+    const floorDsl = `floor
+room study "書斎（密室）" 書斎 [2x2] {
+  person lord "館の主人" 主人 [C, 被害者, 故人]
+  item memo "メモ/n暗号" [SW]
+}
+room hall "2階廊下" 廊下 [4x1]
+廊下 -- 書斎 : door [N, 施錠]
+note for 主人 : 発見時すでに死亡
+`;
+    const flIr = parseNovelaidraw(floorDsl);
+    expect(flIr.rooms).toHaveLength(2);
+    expect(flIr.connections[0]).toMatchObject({ from: 'hall', to: 'study' });
+    expect(flIr.notes[0]).toMatchObject({ targetId: 'lord', roomId: 'study' });
+  });
+
+  it('矢印の後ろで途中切れになった行では内部セミコロンを露出せず日本語エラーを返す', () => {
+    const incomplete = `relation
+alice "アリス"
+alice -->`;
+    const diags = validate(incomplete);
+    expect(diags).toHaveLength(1);
+    expect(diags[0].line).toBe(3);
+    expect(diags[0].message).toContain('文が途中で終わっています');
+    expect(diags[0].lineText).toBe('alice -->');
   });
 });

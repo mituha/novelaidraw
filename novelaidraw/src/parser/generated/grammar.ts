@@ -56,6 +56,11 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
             "value": "relation"
           },
           {
+            "$type": "Keyword",
+            "value": ";",
+            "cardinality": "*"
+          },
+          {
             "$type": "Assignment",
             "feature": "statements",
             "operator": "+=",
@@ -85,13 +90,18 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
             "value": "family"
           },
           {
+            "$type": "Keyword",
+            "value": ";",
+            "cardinality": "*"
+          },
+          {
             "$type": "Assignment",
             "feature": "statements",
             "operator": "+=",
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@8"
+                "$ref": "#/rules@7"
               },
               "arguments": []
             },
@@ -114,13 +124,18 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
             "value": "floor"
           },
           {
+            "$type": "Keyword",
+            "value": ";",
+            "cardinality": "*"
+          },
+          {
             "$type": "Assignment",
             "feature": "statements",
             "operator": "+=",
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@11"
+                "$ref": "#/rules@9"
               },
               "arguments": []
             },
@@ -148,7 +163,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@17"
+              "$ref": "#/rules@15"
             },
             "arguments": []
           },
@@ -156,13 +171,6 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
             "$type": "RuleCall",
             "rule": {
               "$ref": "#/rules@6"
-            },
-            "arguments": []
-          },
-          {
-            "$type": "RuleCall",
-            "rule": {
-              "$ref": "#/rules@7"
             },
             "arguments": []
           }
@@ -184,24 +192,47 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
           },
           {
             "$type": "Assignment",
-            "feature": "id",
-            "operator": "=",
+            "feature": "names",
+            "operator": "+=",
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@34"
+                "$ref": "#/rules@17"
               },
               "arguments": []
             }
           },
           {
+            "$type": "Group",
+            "elements": [
+              {
+                "$type": "Keyword",
+                "value": ",",
+                "cardinality": "?"
+              },
+              {
+                "$type": "Assignment",
+                "feature": "names",
+                "operator": "+=",
+                "terminal": {
+                  "$type": "RuleCall",
+                  "rule": {
+                    "$ref": "#/rules@17"
+                  },
+                  "arguments": []
+                }
+              }
+            ],
+            "cardinality": "*"
+          },
+          {
             "$type": "Assignment",
-            "feature": "label",
+            "feature": "attrs",
             "operator": "=",
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@36"
+                "$ref": "#/rules@22"
               },
               "arguments": []
             },
@@ -209,7 +240,17 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
           },
           {
             "$type": "Keyword",
+            "value": ";",
+            "cardinality": "*"
+          },
+          {
+            "$type": "Keyword",
             "value": "{"
+          },
+          {
+            "$type": "Keyword",
+            "value": ";",
+            "cardinality": "*"
           },
           {
             "$type": "Assignment",
@@ -227,6 +268,11 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
           {
             "$type": "Keyword",
             "value": "}"
+          },
+          {
+            "$type": "Keyword",
+            "value": ";",
+            "cardinality": "*"
           }
         ]
       },
@@ -236,18 +282,18 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
     },
     {
       "$type": "ParserRule",
-      "name": "RelationIdentifierStatement",
+      "name": "RelationEntityStatement",
       "definition": {
         "$type": "Group",
         "elements": [
           {
             "$type": "Assignment",
-            "feature": "id",
-            "operator": "=",
+            "feature": "names",
+            "operator": "+=",
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@34"
+                "$ref": "#/rules@17"
               },
               "arguments": []
             }
@@ -265,7 +311,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@22"
+                        "$ref": "#/rules@19"
                       },
                       "arguments": []
                     }
@@ -277,7 +323,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@20"
+                        "$ref": "#/rules@17"
                       },
                       "arguments": []
                     }
@@ -296,7 +342,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                         "terminal": {
                           "$type": "RuleCall",
                           "rule": {
-                            "$ref": "#/rules@21"
+                            "$ref": "#/rules@18"
                           },
                           "arguments": []
                         }
@@ -311,7 +357,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@25"
+                        "$ref": "#/rules@22"
                       },
                       "arguments": []
                     },
@@ -323,16 +369,27 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                 "$type": "Group",
                 "elements": [
                   {
-                    "$type": "Assignment",
-                    "feature": "displayName",
-                    "operator": "=",
-                    "terminal": {
-                      "$type": "RuleCall",
-                      "rule": {
-                        "$ref": "#/rules@36"
+                    "$type": "Group",
+                    "elements": [
+                      {
+                        "$type": "Keyword",
+                        "value": ",",
+                        "cardinality": "?"
                       },
-                      "arguments": []
-                    }
+                      {
+                        "$type": "Assignment",
+                        "feature": "names",
+                        "operator": "+=",
+                        "terminal": {
+                          "$type": "RuleCall",
+                          "rule": {
+                            "$ref": "#/rules@17"
+                          },
+                          "arguments": []
+                        }
+                      }
+                    ],
+                    "cardinality": "*"
                   },
                   {
                     "$type": "Assignment",
@@ -341,111 +398,20 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@25"
+                        "$ref": "#/rules@22"
                       },
                       "arguments": []
                     },
                     "cardinality": "?"
                   }
                 ]
-              },
-              {
-                "$type": "Assignment",
-                "feature": "attrs",
-                "operator": "=",
-                "terminal": {
-                  "$type": "RuleCall",
-                  "rule": {
-                    "$ref": "#/rules@25"
-                  },
-                  "arguments": []
-                }
               }
-            ],
-            "cardinality": "?"
-          }
-        ]
-      },
-      "entry": false,
-      "fragment": false,
-      "parameters": []
-    },
-    {
-      "$type": "ParserRule",
-      "name": "RelationStringStatement",
-      "definition": {
-        "$type": "Group",
-        "elements": [
-          {
-            "$type": "Assignment",
-            "feature": "id",
-            "operator": "=",
-            "terminal": {
-              "$type": "RuleCall",
-              "rule": {
-                "$ref": "#/rules@36"
-              },
-              "arguments": []
-            }
+            ]
           },
           {
-            "$type": "Assignment",
-            "feature": "arrow",
-            "operator": "=",
-            "terminal": {
-              "$type": "RuleCall",
-              "rule": {
-                "$ref": "#/rules@22"
-              },
-              "arguments": []
-            }
-          },
-          {
-            "$type": "Assignment",
-            "feature": "target",
-            "operator": "=",
-            "terminal": {
-              "$type": "RuleCall",
-              "rule": {
-                "$ref": "#/rules@20"
-              },
-              "arguments": []
-            }
-          },
-          {
-            "$type": "Group",
-            "elements": [
-              {
-                "$type": "Keyword",
-                "value": ":"
-              },
-              {
-                "$type": "Assignment",
-                "feature": "edgeLabel",
-                "operator": "=",
-                "terminal": {
-                  "$type": "RuleCall",
-                  "rule": {
-                    "$ref": "#/rules@21"
-                  },
-                  "arguments": []
-                }
-              }
-            ],
-            "cardinality": "?"
-          },
-          {
-            "$type": "Assignment",
-            "feature": "edgeAttrs",
-            "operator": "=",
-            "terminal": {
-              "$type": "RuleCall",
-              "rule": {
-                "$ref": "#/rules@25"
-              },
-              "arguments": []
-            },
-            "cardinality": "?"
+            "$type": "Keyword",
+            "value": ";",
+            "cardinality": "+"
           }
         ]
       },
@@ -462,21 +428,14 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@17"
+              "$ref": "#/rules@15"
             },
             "arguments": []
           },
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@9"
-            },
-            "arguments": []
-          },
-          {
-            "$type": "RuleCall",
-            "rule": {
-              "$ref": "#/rules@10"
+              "$ref": "#/rules@8"
             },
             "arguments": []
           }
@@ -488,18 +447,18 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
     },
     {
       "$type": "ParserRule",
-      "name": "FamilyIdentifierStatement",
+      "name": "FamilyEntityStatement",
       "definition": {
         "$type": "Group",
         "elements": [
           {
             "$type": "Assignment",
-            "feature": "id",
-            "operator": "=",
+            "feature": "names",
+            "operator": "+=",
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@34"
+                "$ref": "#/rules@17"
               },
               "arguments": []
             }
@@ -517,7 +476,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@23"
+                        "$ref": "#/rules@20"
                       },
                       "arguments": []
                     }
@@ -529,7 +488,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@20"
+                        "$ref": "#/rules@17"
                       },
                       "arguments": []
                     }
@@ -544,7 +503,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                         "terminal": {
                           "$type": "RuleCall",
                           "rule": {
-                            "$ref": "#/rules@24"
+                            "$ref": "#/rules@21"
                           },
                           "arguments": []
                         }
@@ -556,7 +515,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                         "terminal": {
                           "$type": "RuleCall",
                           "rule": {
-                            "$ref": "#/rules@20"
+                            "$ref": "#/rules@17"
                           },
                           "arguments": []
                         }
@@ -566,7 +525,8 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                         "elements": [
                           {
                             "$type": "Keyword",
-                            "value": ","
+                            "value": ",",
+                            "cardinality": "?"
                           },
                           {
                             "$type": "Assignment",
@@ -575,7 +535,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                             "terminal": {
                               "$type": "RuleCall",
                               "rule": {
-                                "$ref": "#/rules@20"
+                                "$ref": "#/rules@17"
                               },
                               "arguments": []
                             }
@@ -598,7 +558,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@24"
+                        "$ref": "#/rules@21"
                       },
                       "arguments": []
                     }
@@ -610,7 +570,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@20"
+                        "$ref": "#/rules@17"
                       },
                       "arguments": []
                     }
@@ -620,7 +580,8 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                     "elements": [
                       {
                         "$type": "Keyword",
-                        "value": ","
+                        "value": ",",
+                        "cardinality": "?"
                       },
                       {
                         "$type": "Assignment",
@@ -629,7 +590,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                         "terminal": {
                           "$type": "RuleCall",
                           "rule": {
-                            "$ref": "#/rules@20"
+                            "$ref": "#/rules@17"
                           },
                           "arguments": []
                         }
@@ -643,16 +604,27 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                 "$type": "Group",
                 "elements": [
                   {
-                    "$type": "Assignment",
-                    "feature": "displayName",
-                    "operator": "=",
-                    "terminal": {
-                      "$type": "RuleCall",
-                      "rule": {
-                        "$ref": "#/rules@36"
+                    "$type": "Group",
+                    "elements": [
+                      {
+                        "$type": "Keyword",
+                        "value": ",",
+                        "cardinality": "?"
                       },
-                      "arguments": []
-                    }
+                      {
+                        "$type": "Assignment",
+                        "feature": "names",
+                        "operator": "+=",
+                        "terminal": {
+                          "$type": "RuleCall",
+                          "rule": {
+                            "$ref": "#/rules@17"
+                          },
+                          "arguments": []
+                        }
+                      }
+                    ],
+                    "cardinality": "*"
                   },
                   {
                     "$type": "Assignment",
@@ -661,189 +633,20 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@25"
+                        "$ref": "#/rules@22"
                       },
                       "arguments": []
                     },
                     "cardinality": "?"
                   }
                 ]
-              },
-              {
-                "$type": "Assignment",
-                "feature": "attrs",
-                "operator": "=",
-                "terminal": {
-                  "$type": "RuleCall",
-                  "rule": {
-                    "$ref": "#/rules@25"
-                  },
-                  "arguments": []
-                }
-              }
-            ],
-            "cardinality": "?"
-          }
-        ]
-      },
-      "entry": false,
-      "fragment": false,
-      "parameters": []
-    },
-    {
-      "$type": "ParserRule",
-      "name": "FamilyStringStatement",
-      "definition": {
-        "$type": "Group",
-        "elements": [
-          {
-            "$type": "Assignment",
-            "feature": "id",
-            "operator": "=",
-            "terminal": {
-              "$type": "RuleCall",
-              "rule": {
-                "$ref": "#/rules@36"
-              },
-              "arguments": []
-            }
-          },
-          {
-            "$type": "Alternatives",
-            "elements": [
-              {
-                "$type": "Group",
-                "elements": [
-                  {
-                    "$type": "Assignment",
-                    "feature": "marriage",
-                    "operator": "=",
-                    "terminal": {
-                      "$type": "RuleCall",
-                      "rule": {
-                        "$ref": "#/rules@23"
-                      },
-                      "arguments": []
-                    }
-                  },
-                  {
-                    "$type": "Assignment",
-                    "feature": "partner",
-                    "operator": "=",
-                    "terminal": {
-                      "$type": "RuleCall",
-                      "rule": {
-                        "$ref": "#/rules@20"
-                      },
-                      "arguments": []
-                    }
-                  },
-                  {
-                    "$type": "Group",
-                    "elements": [
-                      {
-                        "$type": "Assignment",
-                        "feature": "childOp",
-                        "operator": "=",
-                        "terminal": {
-                          "$type": "RuleCall",
-                          "rule": {
-                            "$ref": "#/rules@24"
-                          },
-                          "arguments": []
-                        }
-                      },
-                      {
-                        "$type": "Assignment",
-                        "feature": "children",
-                        "operator": "+=",
-                        "terminal": {
-                          "$type": "RuleCall",
-                          "rule": {
-                            "$ref": "#/rules@20"
-                          },
-                          "arguments": []
-                        }
-                      },
-                      {
-                        "$type": "Group",
-                        "elements": [
-                          {
-                            "$type": "Keyword",
-                            "value": ","
-                          },
-                          {
-                            "$type": "Assignment",
-                            "feature": "children",
-                            "operator": "+=",
-                            "terminal": {
-                              "$type": "RuleCall",
-                              "rule": {
-                                "$ref": "#/rules@20"
-                              },
-                              "arguments": []
-                            }
-                          }
-                        ],
-                        "cardinality": "*"
-                      }
-                    ],
-                    "cardinality": "?"
-                  }
-                ]
-              },
-              {
-                "$type": "Group",
-                "elements": [
-                  {
-                    "$type": "Assignment",
-                    "feature": "childOp",
-                    "operator": "=",
-                    "terminal": {
-                      "$type": "RuleCall",
-                      "rule": {
-                        "$ref": "#/rules@24"
-                      },
-                      "arguments": []
-                    }
-                  },
-                  {
-                    "$type": "Assignment",
-                    "feature": "children",
-                    "operator": "+=",
-                    "terminal": {
-                      "$type": "RuleCall",
-                      "rule": {
-                        "$ref": "#/rules@20"
-                      },
-                      "arguments": []
-                    }
-                  },
-                  {
-                    "$type": "Group",
-                    "elements": [
-                      {
-                        "$type": "Keyword",
-                        "value": ","
-                      },
-                      {
-                        "$type": "Assignment",
-                        "feature": "children",
-                        "operator": "+=",
-                        "terminal": {
-                          "$type": "RuleCall",
-                          "rule": {
-                            "$ref": "#/rules@20"
-                          },
-                          "arguments": []
-                        }
-                      }
-                    ],
-                    "cardinality": "*"
-                  }
-                ]
               }
             ]
+          },
+          {
+            "$type": "Keyword",
+            "value": ";",
+            "cardinality": "+"
           }
         ]
       },
@@ -860,7 +663,21 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
           {
             "$type": "RuleCall",
             "rule": {
+              "$ref": "#/rules@10"
+            },
+            "arguments": []
+          },
+          {
+            "$type": "RuleCall",
+            "rule": {
               "$ref": "#/rules@12"
+            },
+            "arguments": []
+          },
+          {
+            "$type": "RuleCall",
+            "rule": {
+              "$ref": "#/rules@13"
             },
             "arguments": []
           },
@@ -882,27 +699,6 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
             "$type": "RuleCall",
             "rule": {
               "$ref": "#/rules@16"
-            },
-            "arguments": []
-          },
-          {
-            "$type": "RuleCall",
-            "rule": {
-              "$ref": "#/rules@17"
-            },
-            "arguments": []
-          },
-          {
-            "$type": "RuleCall",
-            "rule": {
-              "$ref": "#/rules@18"
-            },
-            "arguments": []
-          },
-          {
-            "$type": "RuleCall",
-            "rule": {
-              "$ref": "#/rules@19"
             },
             "arguments": []
           }
@@ -924,28 +720,38 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
           },
           {
             "$type": "Assignment",
-            "feature": "id",
-            "operator": "=",
+            "feature": "names",
+            "operator": "+=",
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@34"
+                "$ref": "#/rules@17"
               },
               "arguments": []
             }
           },
           {
-            "$type": "Assignment",
-            "feature": "label",
-            "operator": "=",
-            "terminal": {
-              "$type": "RuleCall",
-              "rule": {
-                "$ref": "#/rules@36"
+            "$type": "Group",
+            "elements": [
+              {
+                "$type": "Keyword",
+                "value": ",",
+                "cardinality": "?"
               },
-              "arguments": []
-            },
-            "cardinality": "?"
+              {
+                "$type": "Assignment",
+                "feature": "names",
+                "operator": "+=",
+                "terminal": {
+                  "$type": "RuleCall",
+                  "rule": {
+                    "$ref": "#/rules@17"
+                  },
+                  "arguments": []
+                }
+              }
+            ],
+            "cardinality": "*"
           },
           {
             "$type": "Assignment",
@@ -954,38 +760,62 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@25"
+                "$ref": "#/rules@22"
               },
               "arguments": []
             },
             "cardinality": "?"
           },
           {
-            "$type": "Group",
+            "$type": "Alternatives",
             "elements": [
               {
                 "$type": "Keyword",
-                "value": "{"
+                "value": ";",
+                "cardinality": "+"
               },
               {
-                "$type": "Assignment",
-                "feature": "statements",
-                "operator": "+=",
-                "terminal": {
-                  "$type": "RuleCall",
-                  "rule": {
-                    "$ref": "#/rules@13"
+                "$type": "Group",
+                "elements": [
+                  {
+                    "$type": "Keyword",
+                    "value": ";",
+                    "cardinality": "*"
                   },
-                  "arguments": []
-                },
-                "cardinality": "*"
-              },
-              {
-                "$type": "Keyword",
-                "value": "}"
+                  {
+                    "$type": "Keyword",
+                    "value": "{"
+                  },
+                  {
+                    "$type": "Keyword",
+                    "value": ";",
+                    "cardinality": "*"
+                  },
+                  {
+                    "$type": "Assignment",
+                    "feature": "statements",
+                    "operator": "+=",
+                    "terminal": {
+                      "$type": "RuleCall",
+                      "rule": {
+                        "$ref": "#/rules@11"
+                      },
+                      "arguments": []
+                    },
+                    "cardinality": "*"
+                  },
+                  {
+                    "$type": "Keyword",
+                    "value": "}"
+                  },
+                  {
+                    "$type": "Keyword",
+                    "value": ";",
+                    "cardinality": "*"
+                  }
+                ]
               }
-            ],
-            "cardinality": "?"
+            ]
           }
         ]
       },
@@ -1002,6 +832,20 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
           {
             "$type": "RuleCall",
             "rule": {
+              "$ref": "#/rules@12"
+            },
+            "arguments": []
+          },
+          {
+            "$type": "RuleCall",
+            "rule": {
+              "$ref": "#/rules@13"
+            },
+            "arguments": []
+          },
+          {
+            "$type": "RuleCall",
+            "rule": {
               "$ref": "#/rules@14"
             },
             "arguments": []
@@ -1010,20 +854,6 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
             "$type": "RuleCall",
             "rule": {
               "$ref": "#/rules@15"
-            },
-            "arguments": []
-          },
-          {
-            "$type": "RuleCall",
-            "rule": {
-              "$ref": "#/rules@16"
-            },
-            "arguments": []
-          },
-          {
-            "$type": "RuleCall",
-            "rule": {
-              "$ref": "#/rules@17"
             },
             "arguments": []
           }
@@ -1044,95 +874,63 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
             "value": "window"
           },
           {
-            "$type": "Alternatives",
+            "$type": "Group",
             "elements": [
               {
-                "$type": "Group",
-                "elements": [
-                  {
-                    "$type": "Assignment",
-                    "feature": "id",
-                    "operator": "=",
-                    "terminal": {
-                      "$type": "RuleCall",
-                      "rule": {
-                        "$ref": "#/rules@34"
-                      },
-                      "arguments": []
-                    }
-                  },
-                  {
-                    "$type": "Assignment",
-                    "feature": "label",
-                    "operator": "=",
-                    "terminal": {
-                      "$type": "RuleCall",
-                      "rule": {
-                        "$ref": "#/rules@36"
-                      },
-                      "arguments": []
-                    },
-                    "cardinality": "?"
-                  },
-                  {
-                    "$type": "Assignment",
-                    "feature": "attrs",
-                    "operator": "=",
-                    "terminal": {
-                      "$type": "RuleCall",
-                      "rule": {
-                        "$ref": "#/rules@25"
-                      },
-                      "arguments": []
-                    },
-                    "cardinality": "?"
-                  }
-                ]
-              },
-              {
-                "$type": "Group",
-                "elements": [
-                  {
-                    "$type": "Assignment",
-                    "feature": "label",
-                    "operator": "=",
-                    "terminal": {
-                      "$type": "RuleCall",
-                      "rule": {
-                        "$ref": "#/rules@36"
-                      },
-                      "arguments": []
-                    }
-                  },
-                  {
-                    "$type": "Assignment",
-                    "feature": "attrs",
-                    "operator": "=",
-                    "terminal": {
-                      "$type": "RuleCall",
-                      "rule": {
-                        "$ref": "#/rules@25"
-                      },
-                      "arguments": []
-                    },
-                    "cardinality": "?"
-                  }
-                ]
-              },
-              {
                 "$type": "Assignment",
-                "feature": "attrs",
-                "operator": "=",
+                "feature": "names",
+                "operator": "+=",
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@25"
+                    "$ref": "#/rules@17"
                   },
                   "arguments": []
                 }
+              },
+              {
+                "$type": "Group",
+                "elements": [
+                  {
+                    "$type": "Keyword",
+                    "value": ",",
+                    "cardinality": "?"
+                  },
+                  {
+                    "$type": "Assignment",
+                    "feature": "names",
+                    "operator": "+=",
+                    "terminal": {
+                      "$type": "RuleCall",
+                      "rule": {
+                        "$ref": "#/rules@17"
+                      },
+                      "arguments": []
+                    }
+                  }
+                ],
+                "cardinality": "*"
               }
             ],
             "cardinality": "?"
+          },
+          {
+            "$type": "Assignment",
+            "feature": "attrs",
+            "operator": "=",
+            "terminal": {
+              "$type": "RuleCall",
+              "rule": {
+                "$ref": "#/rules@22"
+              },
+              "arguments": []
+            },
+            "cardinality": "?"
+          },
+          {
+            "$type": "Keyword",
+            "value": ";",
+            "cardinality": "+"
           }
         ]
       },
@@ -1152,28 +950,38 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
           },
           {
             "$type": "Assignment",
-            "feature": "id",
-            "operator": "=",
+            "feature": "names",
+            "operator": "+=",
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@34"
+                "$ref": "#/rules@17"
               },
               "arguments": []
             }
           },
           {
-            "$type": "Assignment",
-            "feature": "label",
-            "operator": "=",
-            "terminal": {
-              "$type": "RuleCall",
-              "rule": {
-                "$ref": "#/rules@36"
+            "$type": "Group",
+            "elements": [
+              {
+                "$type": "Keyword",
+                "value": ",",
+                "cardinality": "?"
               },
-              "arguments": []
-            },
-            "cardinality": "?"
+              {
+                "$type": "Assignment",
+                "feature": "names",
+                "operator": "+=",
+                "terminal": {
+                  "$type": "RuleCall",
+                  "rule": {
+                    "$ref": "#/rules@17"
+                  },
+                  "arguments": []
+                }
+              }
+            ],
+            "cardinality": "*"
           },
           {
             "$type": "Assignment",
@@ -1182,11 +990,16 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@25"
+                "$ref": "#/rules@22"
               },
               "arguments": []
             },
             "cardinality": "?"
+          },
+          {
+            "$type": "Keyword",
+            "value": ";",
+            "cardinality": "+"
           }
         ]
       },
@@ -1206,28 +1019,38 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
           },
           {
             "$type": "Assignment",
-            "feature": "id",
-            "operator": "=",
+            "feature": "names",
+            "operator": "+=",
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@34"
+                "$ref": "#/rules@17"
               },
               "arguments": []
             }
           },
           {
-            "$type": "Assignment",
-            "feature": "label",
-            "operator": "=",
-            "terminal": {
-              "$type": "RuleCall",
-              "rule": {
-                "$ref": "#/rules@36"
+            "$type": "Group",
+            "elements": [
+              {
+                "$type": "Keyword",
+                "value": ",",
+                "cardinality": "?"
               },
-              "arguments": []
-            },
-            "cardinality": "?"
+              {
+                "$type": "Assignment",
+                "feature": "names",
+                "operator": "+=",
+                "terminal": {
+                  "$type": "RuleCall",
+                  "rule": {
+                    "$ref": "#/rules@17"
+                  },
+                  "arguments": []
+                }
+              }
+            ],
+            "cardinality": "*"
           },
           {
             "$type": "Assignment",
@@ -1236,11 +1059,16 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@25"
+                "$ref": "#/rules@22"
               },
               "arguments": []
             },
             "cardinality": "?"
+          },
+          {
+            "$type": "Keyword",
+            "value": ";",
+            "cardinality": "+"
           }
         ]
       },
@@ -1275,7 +1103,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@20"
+                        "$ref": "#/rules@17"
                       },
                       "arguments": []
                     }
@@ -1297,7 +1125,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                             "terminal": {
                               "$type": "RuleCall",
                               "rule": {
-                                "$ref": "#/rules@21"
+                                "$ref": "#/rules@18"
                               },
                               "arguments": []
                             }
@@ -1311,7 +1139,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                         "terminal": {
                           "$type": "RuleCall",
                           "rule": {
-                            "$ref": "#/rules@36"
+                            "$ref": "#/rules@33"
                           },
                           "arguments": []
                         }
@@ -1325,7 +1153,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@25"
+                        "$ref": "#/rules@22"
                       },
                       "arguments": []
                     },
@@ -1343,7 +1171,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@34"
+                        "$ref": "#/rules@31"
                       },
                       "arguments": []
                     }
@@ -1365,7 +1193,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                             "terminal": {
                               "$type": "RuleCall",
                               "rule": {
-                                "$ref": "#/rules@21"
+                                "$ref": "#/rules@18"
                               },
                               "arguments": []
                             }
@@ -1379,7 +1207,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                         "terminal": {
                           "$type": "RuleCall",
                           "rule": {
-                            "$ref": "#/rules@36"
+                            "$ref": "#/rules@33"
                           },
                           "arguments": []
                         }
@@ -1393,7 +1221,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@25"
+                        "$ref": "#/rules@22"
                       },
                       "arguments": []
                     },
@@ -1415,7 +1243,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@21"
+                        "$ref": "#/rules@18"
                       },
                       "arguments": []
                     }
@@ -1427,7 +1255,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@25"
+                        "$ref": "#/rules@22"
                       },
                       "arguments": []
                     },
@@ -1445,7 +1273,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@36"
+                        "$ref": "#/rules@33"
                       },
                       "arguments": []
                     }
@@ -1457,7 +1285,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@25"
+                        "$ref": "#/rules@22"
                       },
                       "arguments": []
                     },
@@ -1466,6 +1294,11 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                 ]
               }
             ]
+          },
+          {
+            "$type": "Keyword",
+            "value": ";",
+            "cardinality": "+"
           }
         ]
       },
@@ -1475,18 +1308,18 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
     },
     {
       "$type": "ParserRule",
-      "name": "FloorIdentifierStatement",
+      "name": "FloorEntityStatement",
       "definition": {
         "$type": "Group",
         "elements": [
           {
             "$type": "Assignment",
-            "feature": "id",
-            "operator": "=",
+            "feature": "names",
+            "operator": "+=",
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@34"
+                "$ref": "#/rules@17"
               },
               "arguments": []
             }
@@ -1508,7 +1341,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@20"
+                        "$ref": "#/rules@17"
                       },
                       "arguments": []
                     }
@@ -1530,7 +1363,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                             "terminal": {
                               "$type": "RuleCall",
                               "rule": {
-                                "$ref": "#/rules@29"
+                                "$ref": "#/rules@26"
                               },
                               "arguments": []
                             }
@@ -1542,7 +1375,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                             "terminal": {
                               "$type": "RuleCall",
                               "rule": {
-                                "$ref": "#/rules@36"
+                                "$ref": "#/rules@33"
                               },
                               "arguments": []
                             }
@@ -1559,7 +1392,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@25"
+                        "$ref": "#/rules@22"
                       },
                       "arguments": []
                     },
@@ -1577,7 +1410,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@22"
+                        "$ref": "#/rules@19"
                       },
                       "arguments": []
                     }
@@ -1589,7 +1422,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@20"
+                        "$ref": "#/rules@17"
                       },
                       "arguments": []
                     }
@@ -1608,7 +1441,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                         "terminal": {
                           "$type": "RuleCall",
                           "rule": {
-                            "$ref": "#/rules@21"
+                            "$ref": "#/rules@18"
                           },
                           "arguments": []
                         }
@@ -1623,7 +1456,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@25"
+                        "$ref": "#/rules@22"
                       },
                       "arguments": []
                     },
@@ -1635,16 +1468,27 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                 "$type": "Group",
                 "elements": [
                   {
-                    "$type": "Assignment",
-                    "feature": "displayName",
-                    "operator": "=",
-                    "terminal": {
-                      "$type": "RuleCall",
-                      "rule": {
-                        "$ref": "#/rules@36"
+                    "$type": "Group",
+                    "elements": [
+                      {
+                        "$type": "Keyword",
+                        "value": ",",
+                        "cardinality": "?"
                       },
-                      "arguments": []
-                    }
+                      {
+                        "$type": "Assignment",
+                        "feature": "names",
+                        "operator": "+=",
+                        "terminal": {
+                          "$type": "RuleCall",
+                          "rule": {
+                            "$ref": "#/rules@17"
+                          },
+                          "arguments": []
+                        }
+                      }
+                    ],
+                    "cardinality": "*"
                   },
                   {
                     "$type": "Assignment",
@@ -1653,186 +1497,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@25"
-                      },
-                      "arguments": []
-                    },
-                    "cardinality": "?"
-                  }
-                ]
-              },
-              {
-                "$type": "Assignment",
-                "feature": "attrs",
-                "operator": "=",
-                "terminal": {
-                  "$type": "RuleCall",
-                  "rule": {
-                    "$ref": "#/rules@25"
-                  },
-                  "arguments": []
-                }
-              }
-            ],
-            "cardinality": "?"
-          }
-        ]
-      },
-      "entry": false,
-      "fragment": false,
-      "parameters": []
-    },
-    {
-      "$type": "ParserRule",
-      "name": "FloorStringStatement",
-      "definition": {
-        "$type": "Group",
-        "elements": [
-          {
-            "$type": "Assignment",
-            "feature": "id",
-            "operator": "=",
-            "terminal": {
-              "$type": "RuleCall",
-              "rule": {
-                "$ref": "#/rules@36"
-              },
-              "arguments": []
-            }
-          },
-          {
-            "$type": "Alternatives",
-            "elements": [
-              {
-                "$type": "Group",
-                "elements": [
-                  {
-                    "$type": "Keyword",
-                    "value": "--"
-                  },
-                  {
-                    "$type": "Assignment",
-                    "feature": "target",
-                    "operator": "=",
-                    "terminal": {
-                      "$type": "RuleCall",
-                      "rule": {
-                        "$ref": "#/rules@20"
-                      },
-                      "arguments": []
-                    }
-                  },
-                  {
-                    "$type": "Group",
-                    "elements": [
-                      {
-                        "$type": "Keyword",
-                        "value": ":"
-                      },
-                      {
-                        "$type": "Alternatives",
-                        "elements": [
-                          {
-                            "$type": "Assignment",
-                            "feature": "connType",
-                            "operator": "=",
-                            "terminal": {
-                              "$type": "RuleCall",
-                              "rule": {
-                                "$ref": "#/rules@29"
-                              },
-                              "arguments": []
-                            }
-                          },
-                          {
-                            "$type": "Assignment",
-                            "feature": "edgeLabel",
-                            "operator": "=",
-                            "terminal": {
-                              "$type": "RuleCall",
-                              "rule": {
-                                "$ref": "#/rules@36"
-                              },
-                              "arguments": []
-                            }
-                          }
-                        ]
-                      }
-                    ],
-                    "cardinality": "?"
-                  },
-                  {
-                    "$type": "Assignment",
-                    "feature": "edgeAttrs",
-                    "operator": "=",
-                    "terminal": {
-                      "$type": "RuleCall",
-                      "rule": {
-                        "$ref": "#/rules@25"
-                      },
-                      "arguments": []
-                    },
-                    "cardinality": "?"
-                  }
-                ]
-              },
-              {
-                "$type": "Group",
-                "elements": [
-                  {
-                    "$type": "Assignment",
-                    "feature": "arrow",
-                    "operator": "=",
-                    "terminal": {
-                      "$type": "RuleCall",
-                      "rule": {
                         "$ref": "#/rules@22"
-                      },
-                      "arguments": []
-                    }
-                  },
-                  {
-                    "$type": "Assignment",
-                    "feature": "target",
-                    "operator": "=",
-                    "terminal": {
-                      "$type": "RuleCall",
-                      "rule": {
-                        "$ref": "#/rules@20"
-                      },
-                      "arguments": []
-                    }
-                  },
-                  {
-                    "$type": "Group",
-                    "elements": [
-                      {
-                        "$type": "Keyword",
-                        "value": ":"
-                      },
-                      {
-                        "$type": "Assignment",
-                        "feature": "edgeLabel",
-                        "operator": "=",
-                        "terminal": {
-                          "$type": "RuleCall",
-                          "rule": {
-                            "$ref": "#/rules@21"
-                          },
-                          "arguments": []
-                        }
-                      }
-                    ],
-                    "cardinality": "?"
-                  },
-                  {
-                    "$type": "Assignment",
-                    "feature": "edgeAttrs",
-                    "operator": "=",
-                    "terminal": {
-                      "$type": "RuleCall",
-                      "rule": {
-                        "$ref": "#/rules@25"
                       },
                       "arguments": []
                     },
@@ -1841,6 +1506,11 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                 ]
               }
             ]
+          },
+          {
+            "$type": "Keyword",
+            "value": ";",
+            "cardinality": "+"
           }
         ]
       },
@@ -1858,14 +1528,14 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@34"
+              "$ref": "#/rules@31"
             },
             "arguments": []
           },
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@36"
+              "$ref": "#/rules@33"
             },
             "arguments": []
           }
@@ -1885,14 +1555,14 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@36"
+              "$ref": "#/rules@33"
             },
             "arguments": []
           },
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@29"
+              "$ref": "#/rules@26"
             },
             "arguments": []
           }
@@ -1994,7 +1664,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@26"
+                "$ref": "#/rules@23"
               },
               "arguments": []
             }
@@ -2013,7 +1683,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@26"
+                    "$ref": "#/rules@23"
                   },
                   "arguments": []
                 }
@@ -2052,7 +1722,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@29"
+                    "$ref": "#/rules@26"
                   },
                   "arguments": []
                 }
@@ -2071,7 +1741,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@27"
+                "$ref": "#/rules@24"
               },
               "arguments": []
             }
@@ -2092,27 +1762,6 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@36"
-            },
-            "arguments": []
-          },
-          {
-            "$type": "RuleCall",
-            "rule": {
-              "$ref": "#/rules@29"
-            },
-            "arguments": []
-          },
-          {
-            "$type": "RuleCall",
-            "rule": {
-              "$ref": "#/rules@28"
-            },
-            "arguments": []
-          },
-          {
-            "$type": "RuleCall",
-            "rule": {
               "$ref": "#/rules@33"
             },
             "arguments": []
@@ -2120,7 +1769,28 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@35"
+              "$ref": "#/rules@26"
+            },
+            "arguments": []
+          },
+          {
+            "$type": "RuleCall",
+            "rule": {
+              "$ref": "#/rules@25"
+            },
+            "arguments": []
+          },
+          {
+            "$type": "RuleCall",
+            "rule": {
+              "$ref": "#/rules@30"
+            },
+            "arguments": []
+          },
+          {
+            "$type": "RuleCall",
+            "rule": {
+              "$ref": "#/rules@32"
             },
             "arguments": []
           }
@@ -2169,7 +1839,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@34"
+              "$ref": "#/rules@31"
             },
             "arguments": []
           },

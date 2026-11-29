@@ -7,6 +7,7 @@ import type {
   PositionedPersonNode,
   PositionedRoom
 } from '../types';
+import { measureTextBlock } from '../layout/text-measure';
 import { hasRubyOrBouten } from '../utils/novel-text';
 import { renderRichTextSvg } from './rich-text';
 import { escapeXml, type ThemePalette } from './themes';
@@ -199,8 +200,9 @@ export function renderDoor(doorPos: PositionedFloorDoor, palette: ThemePalette):
         `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw}" height="${bh}" rx="4" ry="4" fill="${palette.floorRoomBg}" opacity="0.92" />`,
         renderRichTextSvg(conn.label, {
           x: Number((bx + bw / 2).toFixed(1)),
-          y: Number((by + bh / 2 + 3.5).toFixed(1)),
+          y: Number((by + bh / 2).toFixed(1)),
           textAnchor: 'middle',
+          verticalAlign: 'middle',
           fill: badgeColor,
           fontSize: 10,
           fontWeight: 700
@@ -243,31 +245,30 @@ export function renderFloorItem(itemPos: PositionedFloorItem, palette: ThemePale
   const cx = x + width / 2;
   const cy = y + height / 2;
 
-  const textOffsetY = hasRubyOrBouten(item.label) ? 7 : 4;
-
   switch (item.shape) {
     case 'circle': {
       const r = Math.min(width, height) / 2 - 2;
       return `<g class="nd-floor-item nd-shape-circle" data-id="${escapeXml(item.id)}">
   <circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" stroke="${escapeXml(stroke)}" stroke-width="1.5" />
-  ${renderRichTextSvg(item.label, { x: cx, y: cy + textOffsetY, textAnchor: 'middle', fill: palette.textPrimary, fontSize: 11, rubyFill: palette.textSecondary })}
+  ${renderRichTextSvg(item.label, { x: cx, y: cy, textAnchor: 'middle', verticalAlign: 'middle', fill: palette.textPrimary, fontSize: 11, rubyFill: palette.textSecondary })}
 </g>`;
     }
     case 'diamond': {
       const pts = `${cx},${y + 2} ${x + width - 2},${cy} ${cx},${y + height - 2} ${x + 2},${cy}`;
       return `<g class="nd-floor-item nd-shape-diamond" data-id="${escapeXml(item.id)}">
   <polygon points="${pts}" fill="${fill}" stroke="${escapeXml(stroke)}" stroke-width="1.5" />
-  ${renderRichTextSvg(item.label, { x: cx, y: cy + textOffsetY, textAnchor: 'middle', fill: palette.textPrimary, fontSize: 11, rubyFill: palette.textSecondary })}
+  ${renderRichTextSvg(item.label, { x: cx, y: cy, textAnchor: 'middle', verticalAlign: 'middle', fill: palette.textPrimary, fontSize: 11, rubyFill: palette.textSecondary })}
 </g>`;
     }
     case 'mark': {
       const mc = item.color ?? palette.floorLockedColor;
       const my = y + 12;
+      const labelCenterY = Number(((y + 24 + y + height) / 2).toFixed(1));
       return `<g class="nd-floor-item nd-shape-mark" data-id="${escapeXml(item.id)}">
   <circle cx="${cx}" cy="${my}" r="10" fill="${escapeXml(mc)}" opacity="0.2" />
   <line x1="${cx - 6}" y1="${my - 6}" x2="${cx + 6}" y2="${my + 6}" stroke="${escapeXml(mc)}" stroke-width="2.4" stroke-linecap="round" />
   <line x1="${cx + 6}" y1="${my - 6}" x2="${cx - 6}" y2="${my + 6}" stroke="${escapeXml(mc)}" stroke-width="2.4" stroke-linecap="round" />
-  ${renderRichTextSvg(item.label, { x: cx, y: y + height - 4, textAnchor: 'middle', fill: mc, fontSize: 11, fontWeight: 700 })}
+  ${renderRichTextSvg(item.label, { x: cx, y: labelCenterY, textAnchor: 'middle', verticalAlign: 'middle', fill: mc, fontSize: 11, fontWeight: 700 })}
 </g>`;
     }
     case 'stairs': {
@@ -281,7 +282,7 @@ export function renderFloorItem(itemPos: PositionedFloorItem, palette: ThemePale
   <rect x="${x}" y="${y}" width="${width}" height="${height}" rx="3" ry="3" fill="${fill}" stroke="${escapeXml(stroke)}" stroke-width="1.5" />
   ${stepLines.join('\n  ')}
   <rect x="${cx - 20}" y="${cy - 8}" width="40" height="16" rx="4" fill="${fill}" opacity="0.9" />
-  ${renderRichTextSvg(item.label, { x: cx, y: cy + textOffsetY, textAnchor: 'middle', fill: palette.textPrimary, fontSize: 11, fontWeight: 600, rubyFill: palette.textSecondary })}
+  ${renderRichTextSvg(item.label, { x: cx, y: cy, textAnchor: 'middle', verticalAlign: 'middle', fill: palette.textPrimary, fontSize: 11, fontWeight: 600, rubyFill: palette.textSecondary })}
 </g>`;
     }
     case 'rounded':
@@ -290,7 +291,7 @@ export function renderFloorItem(itemPos: PositionedFloorItem, palette: ThemePale
       const rx = item.shape === 'rounded' ? 10 : 2;
       return `<g class="nd-floor-item nd-shape-${escapeXml(item.shape)}" data-id="${escapeXml(item.id)}">
   <rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${rx}" ry="${rx}" fill="${fill}" stroke="${escapeXml(stroke)}" stroke-width="1.5" />
-  ${renderRichTextSvg(item.label, { x: cx, y: cy + textOffsetY, textAnchor: 'middle', fill: palette.textPrimary, fontSize: 11, rubyFill: palette.textSecondary })}
+  ${renderRichTextSvg(item.label, { x: cx, y: cy, textAnchor: 'middle', verticalAlign: 'middle', fill: palette.textPrimary, fontSize: 11, rubyFill: palette.textSecondary })}
 </g>`;
     }
   }
@@ -319,18 +320,24 @@ export function renderFloorPerson(nodePos: PositionedPersonNode, palette: ThemeP
   <circle cx="${iconCx}" cy="${iconCy - 2.2}" r="2.8" fill="#ffffff" />
   <path d="M ${iconCx - 4.5} ${iconCy + 5.5} A 4.5 4.5 0 0 1 ${iconCx + 4.5} ${iconCy + 5.5}" fill="#ffffff" />`;
 
-  const roleSvg = node.role
+  const nameMetrics = measureTextBlock(displayName, 12);
+  const roleMetrics = node.role ? measureTextBlock(node.role, 10) : undefined;
+  const roleTopY = roleMetrics ? y + height - roleMetrics.height - 4 : y + height;
+
+  const roleSvg = node.role && roleMetrics
     ? renderRichTextSvg(node.role, {
         x: textX,
-        y: y + height - 7,
+        y: Number((roleTopY + (roleMetrics.lineBaselines[0] ?? 10)).toFixed(1)),
         fill: palette.textSecondary,
         fontSize: 10
       })
     : '';
 
-  const nameY = node.role
-    ? y + 16 + nameRubyExtra
-    : y + height / 2 + 4 + (nameRubyExtra > 0 ? 4 : 0);
+  const nameY = nameMetrics.lines.length > 1
+    ? Number((y + 6 + (nameMetrics.lineBaselines[0] ?? 12)).toFixed(1))
+    : (node.role
+      ? y + 16 + nameRubyExtra
+      : y + height / 2 + 4 + (nameRubyExtra > 0 ? 4 : 0));
 
   return `<g class="nd-floor-person${isDeceased ? ' nd-deceased' : ''}" data-id="${escapeXml(node.id)}">
   <rect x="${x}" y="${y}" width="${width}" height="${height}" rx="14" ry="14" fill="${palette.cardBg}" stroke="${escapeXml(border)}" stroke-width="1.6"${strokeDash} />
@@ -356,7 +363,6 @@ export function renderNote(notePos: PositionedNote, palette: ThemePalette): stri
   const border = palette.noteBorder;
   const cx = x + width / 2;
   const cy = y + height / 2;
-  const noteTextY = Number((cy + 4 + (hasRubyOrBouten(note.text) ? 4 : 0)).toFixed(1));
 
   let leaderSvg = '';
   if (anchor) {
@@ -372,8 +378,9 @@ export function renderNote(notePos: PositionedNote, palette: ThemePalette): stri
   <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${width}" height="${height}" rx="6" ry="6" fill="${escapeXml(bg)}" stroke="${escapeXml(border)}" stroke-width="1.2" />
   ${renderRichTextSvg(note.text, {
     x: Number(cx.toFixed(1)),
-    y: noteTextY,
+    y: Number(cy.toFixed(1)),
     textAnchor: 'middle',
+    verticalAlign: 'middle',
     fill: palette.noteText,
     fontSize: 11,
     fontWeight: 600

@@ -16,7 +16,7 @@ import type {
 } from '../types';
 import { hasRubyOrBouten } from '../utils/novel-text';
 import { layoutNotes, type BoxRect } from './note-layout';
-import { estimateTextWidth } from './text-measure';
+import { measureTextBlock } from './text-measure';
 
 const CELL_W = 180;
 const CELL_H = 142;
@@ -211,22 +211,23 @@ function layoutRoomGrid(
  * 家具アイテムの表示サイズを算出する
  */
 function measureItemBox(label: string, shape: string): { width: number; height: number } {
-  const extraH = hasRubyOrBouten(label) ? 10 : 0;
+  const metrics = measureTextBlock(label, 11);
+  const singleExtra = hasRubyOrBouten(label) ? 10 : 0;
+  const extraH = metrics.lines.length > 1
+    ? Math.max(singleExtra, metrics.height - 12)
+    : singleExtra;
+
   if (shape === 'mark') {
-    const lw = estimateTextWidth(label, 11);
-    return { width: Math.max(48, lw + 12), height: 42 + extraH };
+    return { width: Math.max(48, metrics.width + 12), height: 42 + extraH };
   }
   if (shape === 'circle') {
-    const lw = estimateTextWidth(label, 11);
-    const d = Math.max(44, Math.min(72, lw + 18));
+    const d = Math.max(44, Math.min(82, Math.max(metrics.width, metrics.height) + 18));
     return { width: d, height: d };
   }
   if (shape === 'stairs') {
-    const lw = estimateTextWidth(label, 11);
-    return { width: Math.max(76, lw + 20), height: 40 + extraH };
+    return { width: Math.max(76, metrics.width + 20), height: 40 + extraH };
   }
-  const lw = estimateTextWidth(label, 11);
-  return { width: Math.max(74, lw + 22), height: 34 + extraH };
+  return { width: Math.max(74, metrics.width + 22), height: 34 + extraH };
 }
 
 /**
@@ -234,12 +235,20 @@ function measureItemBox(label: string, shape: string): { width: number; height: 
  */
 function measureFloorPersonBox(name: string, role?: string, status?: string): { width: number; height: number } {
   const displayName = status === 'deceased' ? `† ${name}` : name;
-  const nw = estimateTextWidth(displayName, 12);
-  const rw = role ? estimateTextWidth(role, 10) : 0;
-  const nameExtra = hasRubyOrBouten(name) ? 10 : 0;
-  const roleExtra = role && hasRubyOrBouten(role) ? 6 : 0;
+  const nameMetrics = measureTextBlock(displayName, 12);
+  const roleMetrics = role ? measureTextBlock(role, 10) : undefined;
+  const nameHasRuby = hasRubyOrBouten(name);
+  const nameExtra = nameMetrics.lines.length > 1
+    ? Math.max(nameHasRuby ? 10 : 0, nameMetrics.height - 15)
+    : (nameHasRuby ? 10 : 0);
+  const roleHasRuby = Boolean(role && hasRubyOrBouten(role));
+  const roleExtra = roleMetrics
+    ? (roleMetrics.lines.length > 1
+      ? Math.max(roleHasRuby ? 6 : 0, roleMetrics.height - 12)
+      : (roleHasRuby ? 6 : 0))
+    : 0;
   return {
-    width: Math.max(82, Math.max(nw, rw) + 34),
+    width: Math.max(82, Math.max(nameMetrics.width, roleMetrics?.width ?? 0) + 34),
     height: (role ? 40 : 28) + nameExtra + roleExtra
   };
 }
@@ -621,8 +630,9 @@ export function layoutFloorDiagram(
   occupiedBoxes.push(...doorArcBoxes);
   for (const d of doors) {
     if (!d.connection.label) continue;
-    const lw = estimateTextWidth(d.connection.label, 10) + 12;
-    const lh = 18;
+    const doorLblMetrics = measureTextBlock(d.connection.label, 10);
+    const lw = doorLblMetrics.width + 12;
+    const lh = Math.max(18, doorLblMetrics.height + 6);
     const cands: BoxRect[] =
       d.orientation === 'H'
         ? d.swingDir === 'N'
@@ -697,8 +707,9 @@ export function layoutFloorDiagram(
 
     let labelPos: PositionedEdge['label'];
     if (edge.label) {
-      const lw = estimateTextWidth(edge.label, 12) + 16;
-      const lh = 22;
+      const edgeLblMetrics = measureTextBlock(edge.label, 12);
+      const lw = edgeLblMetrics.width + 16;
+      const lh = Math.max(22, edgeLblMetrics.height + 8);
       const labelCands: Point2D[] = viaDoor
         ? [
             { x: (viaDoor.x + adjustedTo.x) / 2, y: (viaDoor.y + adjustedTo.y) / 2 },

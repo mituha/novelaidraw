@@ -46,9 +46,12 @@ import { renderSvgFromLayout } from './renderer/svg-renderer';
 import type { GraphIR, NovelaidrawDiagnostic, PositionedGraph, RenderOptions, RenderResult } from './types';
 
 export { NovelaidrawError, isErrorSvg, renderErrorSvg };
+export { preprocessDsl } from './parser/preprocess';
 export {
+  hasLineBreak,
   hasRubyOrBouten,
   parseNovelRichText,
+  splitDisplayLines,
   stripNovelSyntax,
   type RichTextSegment
 } from './utils/novel-text';

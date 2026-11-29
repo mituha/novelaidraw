@@ -15,17 +15,20 @@ direction: RIGHT
 ---
 relation
 
-group hero_party "勇者一行" {
-  alice "有栖川《ありすがわ》アリス" [role: "|勇者《ブレイブ》", color: "#38bdf8"]
+group hero_party "勇者一行" 勇者チーム {
+  alice "有栖川《ありすがわ》アリス" アリス [role: "|勇者《ブレイブ》", color: "#38bdf8"]
   bob "ボブ" [role: "魔法使い"]
 }
 
 carol "キャロル" [role: "魔王", color: "#ef4444"]
+wanta "猫乃《ねこの》わん太","わん太" [role: "|相棒《バディ》"]
 
-alice --> bob : "信頼" [type: ally]
-bob ==> alice : "片想い" [type: love]
-alice <--> carol : "《《宿敵》》" [type: rival]
-bob -.-> carol : "かつての師弟"`
+アリス --> bob : "信頼" [type: ally]
+bob ==> アリス : "片想い" [type: love]
+アリス <--> carol : "《《宿敵》》" [type: rival]
+bob -.-> carol : "かつての師弟"
+アリス --> わん太 : "協力" [ally]
+note for わん太 : "魚に目がない/n《《特にマグロ》》が大好物"`
   },
   {
     id: 'family',

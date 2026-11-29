@@ -211,12 +211,35 @@ export function translateParserError(
   if (
     rawMessage.includes("']'") ||
     rawMessage.includes('AttributeBlock') ||
-    (lineText.includes('[') && !lineText.includes(']')) ||
-    (lineText.includes('[') && !lineText.includes(':'))
+    (lineText.includes('[') && !lineText.includes(']'))
   ) {
     return {
       message: '属性 [...] の書き方に誤りがあります。',
-      hint: '[role: "探偵", color: "#38bdf8"] のように「キー: 値」を [ ] で囲んで記述してください。'
+      hint: '[role: "探偵", color: "#38bdf8"] のように「キー: 値」や省略キーワードを [ ] で囲んで記述してください。'
+    };
+  }
+
+  if (hasUnclosedQuote(lineText, '"') || hasUnclosedQuote(lineText, '\'')) {
+    return {
+      message: '文字列を囲む引用符（" または \'）が閉じられていません。',
+      hint: '表示名やラベルを "アリス" のように対になる引用符で閉じてください。'
+    };
+  }
+
+  // 前処理で自動挿入された行末 ';' が見つかった＝文が途中で途切れている
+  const isEndSemicolonError =
+    options?.tokenImage === ';' ||
+    /but found\s*(?:-->|:)?\s*';'/.test(rawMessage);
+  if (isEndSemicolonError) {
+    if (/(-->|===>?|==>|<-->|-\.->|---|===|=\.=|->|--|:)\s*$/.test(lineText.trim())) {
+      return {
+        message: '文が途中で終わっています（矢印や記号の後ろに、対象の名前や値が不足しています）。',
+        hint: '矢印（--> 等）やコロン（:）の後ろにつながる対象やラベルを同じ行内に記述してください。'
+      };
+    }
+    return {
+      message: '行の記述が途中で終わっているか、必要な要素が不足しています。',
+      hint: '人物名・ラベル・本文など、この行に必要な項目がすべて書かれているか確認してください。'
     };
   }
 
@@ -231,13 +254,6 @@ export function translateParserError(
     return {
       message: '関係線・接続記号の使い方、またはその前後の記述が正しくありません。',
       hint: '人物相関図は --> / ==> / <--> / -.-> / ---、家系図は === / =.= / ->、間取り図は -- をそれぞれ対象図種内で使用してください。'
-    };
-  }
-
-  if (hasUnclosedQuote(lineText, '"') || hasUnclosedQuote(lineText, '\'')) {
-    return {
-      message: '文字列を囲む引用符（" または \'）が閉じられていません。',
-      hint: '表示名やラベルを "アリス" のように対になる引用符で閉じてください。'
     };
   }
 

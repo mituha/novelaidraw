@@ -29,6 +29,7 @@ import {
   translateParserError
 } from './error-formatter';
 import { extractFrontmatter } from './frontmatter';
+import { preprocessDsl } from './preprocess';
 import {
   isFamilyDiagram,
   isFloorDiagram,
@@ -289,19 +290,64 @@ function parseNoteDecl(
   };
 }
 
+const PLAIN_ASCII_ID_RE = /^[0-9]*[A-Za-z_][A-Za-z0-9_]*$/;
+
+interface DeclaredNames {
+  explicitId?: string;
+  displayName: string;
+  aliases: string[];
+  isFirstQuoted: boolean;
+  isSingleToken: boolean;
+}
+
 /**
- * 人物ノード管理マップに対する登録・ルビ除去名寄せ・マージ用ヘルパー
+ * 宣言文の識別子・表示名・エイリアス列を判別する
+ * - 先頭が引用符なしの半角英数字IDかつ2項目以上: (ID) 表示名 (エイリアス...)
+ * - 先頭が引用符付き または 日本語・ルビ等を含む場合、または1項目のみ: 表示名 (エイリアス...)
+ */
+function resolveDeclaredNames(rawNames: string[]): DeclaredNames {
+  if (rawNames.length === 0) {
+    return { displayName: '', aliases: [], isFirstQuoted: false, isSingleToken: true };
+  }
+  const firstRaw = rawNames[0];
+  const isFirstQuoted = firstRaw.startsWith('"') || firstRaw.startsWith('\'');
+  const unquoted = rawNames.map((r) => normalizeAttrValue(r));
+
+  if (!isFirstQuoted && PLAIN_ASCII_ID_RE.test(unquoted[0]) && unquoted.length >= 2) {
+    return {
+      explicitId: unquoted[0],
+      displayName: unquoted[1],
+      aliases: unquoted.slice(2),
+      isFirstQuoted,
+      isSingleToken: false
+    };
+  }
+
+  return {
+    explicitId: undefined,
+    displayName: unquoted[0],
+    aliases: unquoted.slice(1),
+    isFirstQuoted,
+    isSingleToken: unquoted.length === 1
+  };
+}
+
+/**
+ * 人物ノード管理マップに対する登録・ルビ除去名寄せ・エイリアス解決ヘルパー
  */
 class NodeRegistry {
   private readonly map = new Map<string, PersonNodeIR>();
   private readonly byCanonical = new Map<string, string>();
 
   /**
-   * 生のIDまたは引用符付き/ルビ付き文字列から既存の登録ID（未登録時はルビ除去ID）を解決する
+   * 生のIDまたは引用符付き/ルビ付き文字列/エイリアスから既存の登録ID（未登録時はルビ除去ID）を解決する
    */
   resolveId(rawIdOrName: string): string {
     const unquoted = normalizeAttrValue(rawIdOrName);
     if (this.map.has(unquoted)) return unquoted;
+
+    const byExactAlias = this.byCanonical.get(unquoted);
+    if (byExactAlias) return byExactAlias;
 
     const stripped = stripNovelSyntax(unquoted);
     if (this.map.has(stripped)) return stripped;
@@ -312,6 +358,31 @@ class NodeRegistry {
   has(idOrName: string): boolean {
     const resolved = this.resolveId(idOrName);
     return this.map.has(resolved);
+  }
+
+  get(id: string): PersonNodeIR | undefined {
+    return this.map.get(id);
+  }
+
+  registerAliases(nodeId: string, aliases: string[]): void {
+    const node = this.map.get(nodeId);
+    if (!node || aliases.length === 0) return;
+
+    const current = node.aliases ?? [];
+    for (const alias of aliases) {
+      if (!alias) continue;
+      if (!current.includes(alias)) {
+        current.push(alias);
+      }
+      this.byCanonical.set(alias, nodeId);
+      const strippedAlias = stripNovelSyntax(alias);
+      if (strippedAlias) {
+        this.byCanonical.set(strippedAlias, nodeId);
+      }
+    }
+    if (current.length > 0) {
+      node.aliases = current;
+    }
   }
 
   ensure(rawIdOrName: string): PersonNodeIR {
@@ -329,11 +400,87 @@ class NodeRegistry {
       this.map.set(id, existing);
       this.byCanonical.set(canonical, id);
       this.byCanonical.set(stripNovelSyntax(id), id);
-    } else if (!hasRubyOrBouten(existing.name) && hasRubyOrBouten(unquoted)) {
-      // ルビなしの仮登録後にルビ付き呼称が現れた場合は表示名をルビ付きに昇格
+    } else if (!hasRubyOrBouten(existing.name) && hasRubyOrBouten(unquoted) && stripNovelSyntax(existing.name) === canonical) {
+      // ルビなしの仮登録後に同一人物のルビ付き呼称が現れた場合は表示名をルビ付きに昇格
       existing.name = unquoted;
     }
     return existing;
+  }
+
+  private applyNodeOptions(
+    node: PersonNodeIR,
+    opts: {
+      attrs?: Record<string, string>;
+      groupId?: string;
+      roomId?: string;
+    }
+  ): void {
+    if (opts.groupId !== undefined) {
+      node.groupId = opts.groupId;
+    }
+    if (opts.roomId !== undefined) {
+      node.roomId = opts.roomId;
+    }
+    if (opts.attrs) {
+      Object.assign(node.attributes, opts.attrs);
+      if (opts.attrs.ruby !== undefined) node.ruby = opts.attrs.ruby;
+      if (opts.attrs.role !== undefined) node.role = opts.attrs.role;
+      if (opts.attrs.color !== undefined) node.color = opts.attrs.color;
+      if (opts.attrs.status !== undefined) node.status = opts.attrs.status;
+      if (opts.attrs.in !== undefined) node.roomId = stripNovelSyntax(opts.attrs.in);
+      const at = normalizeCompass(opts.attrs.at);
+      if (at !== undefined) node.at = at;
+    }
+  }
+
+  registerDeclared(
+    rawNames: string[],
+    opts: {
+      attrs?: Record<string, string>;
+      groupId?: string;
+      roomId?: string;
+    }
+  ): PersonNodeIR {
+    const decl = resolveDeclaredNames(rawNames);
+    if (decl.explicitId) {
+      const id = decl.explicitId;
+      let node = this.map.get(id);
+      const canonical = stripNovelSyntax(decl.displayName);
+      if (!node) {
+        node = {
+          id,
+          name: decl.displayName,
+          canonicalName: canonical,
+          attributes: {}
+        };
+        this.map.set(id, node);
+      } else {
+        node.name = decl.displayName;
+        node.canonicalName = canonical;
+      }
+      this.byCanonical.set(id, id);
+      this.byCanonical.set(decl.displayName, id);
+      this.byCanonical.set(canonical, id);
+      this.registerAliases(id, decl.aliases);
+      this.applyNodeOptions(node, opts);
+      return node;
+    }
+
+    // パターンB: 表示名始まり または 1項目宣言
+    if (decl.isSingleToken && this.has(decl.displayName)) {
+      // 既出ノードに対する属性追記等。元の表示名・ルビを壊さずに属性更新（同一名でのルビ昇格のみ許可）
+      const node = this.ensure(decl.displayName);
+      this.applyNodeOptions(node, opts);
+      return node;
+    }
+
+    const node = this.upsert(decl.displayName, {
+      name: decl.displayName,
+      ...opts
+    });
+    this.byCanonical.set(decl.displayName, node.id);
+    this.registerAliases(node.id, decl.aliases);
+    return node;
   }
 
   upsert(
@@ -358,22 +505,7 @@ class NodeRegistry {
       }
       this.byCanonical.set(node.canonicalName ?? nextCanonical, node.id);
     }
-    if (opts.groupId !== undefined) {
-      node.groupId = opts.groupId;
-    }
-    if (opts.roomId !== undefined) {
-      node.roomId = opts.roomId;
-    }
-    if (opts.attrs) {
-      Object.assign(node.attributes, opts.attrs);
-      if (opts.attrs.ruby !== undefined) node.ruby = opts.attrs.ruby;
-      if (opts.attrs.role !== undefined) node.role = opts.attrs.role;
-      if (opts.attrs.color !== undefined) node.color = opts.attrs.color;
-      if (opts.attrs.status !== undefined) node.status = opts.attrs.status;
-      if (opts.attrs.in !== undefined) node.roomId = stripNovelSyntax(opts.attrs.in);
-      const at = normalizeCompass(opts.attrs.at);
-      if (at !== undefined) node.at = at;
-    }
+    this.applyNodeOptions(node, opts);
     return node;
   }
 
@@ -442,7 +574,8 @@ function analyzeNovelaidraw(input: string): {
   const missingDiagramKind = firstStmt !== undefined && !DIAGRAM_KIND_RE.test(firstStmt.text);
 
   const services = getParserServices();
-  const parseResult = services.parser.LangiumParser.parse<Diagram>(body);
+  const preprocessedBody = preprocessDsl(body);
+  const parseResult = services.parser.LangiumParser.parse<Diagram>(preprocessedBody);
   const diagnostics: NovelaidrawDiagnostic[] = [];
   const seenPos = new Set<string>();
 
@@ -560,64 +693,84 @@ function buildRelationIR(statements: RelationStatement[], metadata: DiagramMetad
   let edgeSeq = 1;
   let noteSeq = 1;
 
-  const walk = (stmts: RelationStatement[], currentGroupId?: string) => {
+  // 第1パス：グループ・人物宣言・エイリアスを先にすべて登録（宣言順非依存の名寄せ）
+  const walkDeclarations = (stmts: RelationStatement[], currentGroupId?: string) => {
     for (const stmt of stmts) {
       if (isGroupDecl(stmt)) {
-        const unquotedGroupId = normalizeAttrValue(stmt.id);
-        const groupId = stripNovelSyntax(unquotedGroupId);
+        const decl = resolveDeclaredNames(stmt.names);
+        const rawId = decl.explicitId ?? decl.displayName;
+        const groupId = stripNovelSyntax(rawId);
+        const attrs = extractAttributes(stmt.attrs, 'group');
+        const label = decl.explicitId
+          ? decl.displayName
+          : (attrs.label ?? decl.displayName);
+
         let group = groupMap.get(groupId);
         if (!group) {
           group = {
             id: groupId,
-            label: stmt.label ?? (unquotedGroupId !== groupId ? unquotedGroupId : groupId),
+            label,
+            aliases: decl.aliases.length > 0 ? [...decl.aliases] : undefined,
+            color: attrs.color,
             nodeIds: []
           };
           groupMap.set(groupId, group);
           groups.push(group);
-        } else if (stmt.label !== undefined) {
-          group.label = stmt.label;
-        }
-        walk(stmt.statements, groupId);
-      } else if (isNoteDecl(stmt)) {
-        notes.push(parseNoteDecl(stmt, () => noteSeq++, undefined, (t) => registry.resolveId(t)));
-      } else {
-        // RelationIdentifierStatement / RelationStringStatement
-        if (stmt.arrow && stmt.target) {
-          const fromNode = registry.ensure(stmt.id);
-          const toNode = registry.ensure(stmt.target);
-          const edgeAttrs = extractAttributes(stmt.edgeAttrs, 'edge');
-          const rawEdgeLabel = stmt.edgeLabel !== undefined ? normalizeAttrValue(stmt.edgeLabel) : undefined;
-          edges.push({
-            id: `e_${edgeSeq++}`,
-            from: fromNode.id,
-            to: toNode.id,
-            arrow: stmt.arrow as RelationArrowKind,
-            label: rawEdgeLabel ?? edgeAttrs.label,
-            type: edgeAttrs.type,
-            color: edgeAttrs.color,
-            attributes: edgeAttrs
-          });
         } else {
-          const rawDisplayName = 'displayName' in stmt ? stmt.displayName : undefined;
-          const rawAttrs = 'attrs' in stmt ? stmt.attrs : undefined;
-          const attrs = extractAttributes(rawAttrs, 'person');
-          const node = registry.upsert(stmt.id, {
-            name: rawDisplayName,
-            attrs,
-            groupId: currentGroupId
-          });
-          if (currentGroupId) {
-            const group = groupMap.get(currentGroupId);
-            if (group && !group.nodeIds.includes(node.id)) {
-              group.nodeIds.push(node.id);
-            }
+          if (decl.explicitId || decl.aliases.length > 0 || attrs.label !== undefined) {
+            group.label = label;
+          }
+          if (attrs.color !== undefined) group.color = attrs.color;
+          if (decl.aliases.length > 0) {
+            const merged = new Set([...(group.aliases ?? []), ...decl.aliases]);
+            group.aliases = Array.from(merged);
+          }
+        }
+        walkDeclarations(stmt.statements, groupId);
+      } else if (!isNoteDecl(stmt) && !stmt.arrow) {
+        const attrs = extractAttributes(stmt.attrs, 'person');
+        const node = registry.registerDeclared(stmt.names, {
+          attrs,
+          groupId: currentGroupId
+        });
+        if (currentGroupId) {
+          const group = groupMap.get(currentGroupId);
+          if (group && !group.nodeIds.includes(node.id)) {
+            group.nodeIds.push(node.id);
           }
         }
       }
     }
   };
 
-  walk(statements, undefined);
+  // 第2パス：関係矢印（エッジ）および注釈（note）を登録済みエイリアスを用いて解決
+  const walkRelationsAndNotes = (stmts: RelationStatement[]) => {
+    for (const stmt of stmts) {
+      if (isGroupDecl(stmt)) {
+        walkRelationsAndNotes(stmt.statements);
+      } else if (isNoteDecl(stmt)) {
+        notes.push(parseNoteDecl(stmt, () => noteSeq++, undefined, (t) => registry.resolveId(t)));
+      } else if (stmt.arrow && stmt.target) {
+        const fromNode = registry.ensure(stmt.names[0]);
+        const toNode = registry.ensure(stmt.target);
+        const edgeAttrs = extractAttributes(stmt.edgeAttrs, 'edge');
+        const rawEdgeLabel = stmt.edgeLabel !== undefined ? normalizeAttrValue(stmt.edgeLabel) : undefined;
+        edges.push({
+          id: `e_${edgeSeq++}`,
+          from: fromNode.id,
+          to: toNode.id,
+          arrow: stmt.arrow as RelationArrowKind,
+          label: rawEdgeLabel ?? edgeAttrs.label,
+          type: edgeAttrs.type,
+          color: edgeAttrs.color,
+          attributes: edgeAttrs
+        });
+      }
+    }
+  };
+
+  walkDeclarations(statements, undefined);
+  walkRelationsAndNotes(statements);
 
   return {
     kind: 'relation',
@@ -642,6 +795,16 @@ function buildFamilyIR(
   let unionSeq = 1;
   let noteSeq = 1;
 
+  // 第1パス：人物宣言とエイリアスを先に登録
+  for (const stmt of statements) {
+    if (isNoteDecl(stmt)) continue;
+    if (!stmt.marriage && !stmt.childOp) {
+      const attrs = extractAttributes(stmt.attrs, 'person');
+      registry.registerDeclared(stmt.names, { attrs });
+    }
+  }
+
+  // 第2パス：婚姻・親子関係・注釈を解決
   for (const stmt of statements) {
     if (isNoteDecl(stmt)) {
       notes.push(parseNoteDecl(stmt, () => noteSeq++, undefined, (t) => registry.resolveId(t)));
@@ -649,7 +812,7 @@ function buildFamilyIR(
     }
 
     if (stmt.marriage && stmt.partner) {
-      const p1 = registry.ensure(stmt.id).id;
+      const p1 = registry.ensure(stmt.names[0]).id;
       const p2 = registry.ensure(stmt.partner).id;
       const children = stmt.children.map((c) => registry.ensure(c).id);
       unions.push({
@@ -660,21 +823,13 @@ function buildFamilyIR(
         children
       });
     } else if (stmt.childOp && stmt.children.length > 0) {
-      const p1 = registry.ensure(stmt.id).id;
+      const p1 = registry.ensure(stmt.names[0]).id;
       const children = stmt.children.map((c) => registry.ensure(c).id);
       unions.push({
         id: `u_${unionSeq++}`,
         partners: [p1],
         childKind: stmt.childOp as ParentChildKind,
         children
-      });
-    } else {
-      const rawDisplayName = 'displayName' in stmt ? stmt.displayName : undefined;
-      const rawAttrs = 'attrs' in stmt ? stmt.attrs : undefined;
-      const attrs = extractAttributes(rawAttrs, 'person');
-      registry.upsert(stmt.id, {
-        name: rawDisplayName,
-        attrs
       });
     }
   }
@@ -715,6 +870,8 @@ function buildFloorIR(
   const resolveRoomId = (rawIdOrName: string): string => {
     const unquoted = normalizeAttrValue(rawIdOrName);
     if (roomMap.has(unquoted)) return unquoted;
+    const byExact = roomByCanonical.get(unquoted);
+    if (byExact) return byExact;
     const stripped = stripNovelSyntax(unquoted);
     if (roomMap.has(stripped)) return stripped;
     return roomByCanonical.get(stripped) ?? stripped;
@@ -724,12 +881,21 @@ function buildFloorIR(
     const unquoted = normalizeAttrValue(rawTarget);
     const stripped = stripNovelSyntax(unquoted);
     if (registry.has(unquoted)) return registry.resolveId(unquoted);
-    if (roomMap.has(stripped) || roomByCanonical.has(stripped)) return resolveRoomId(unquoted);
-    if (itemIds.has(stripped) || itemByCanonical.has(stripped)) return itemByCanonical.get(stripped) ?? stripped;
+    if (roomMap.has(stripped) || roomByCanonical.has(unquoted) || roomByCanonical.has(stripped)) {
+      return resolveRoomId(unquoted);
+    }
+    if (itemIds.has(stripped) || itemByCanonical.has(unquoted) || itemByCanonical.has(stripped)) {
+      return itemByCanonical.get(unquoted) ?? itemByCanonical.get(stripped) ?? stripped;
+    }
     return registry.resolveId(unquoted);
   };
 
-  const ensureRoom = (rawId: string, label?: string, attrs?: Record<string, string>): FloorRoomIR => {
+  const ensureRoom = (
+    rawId: string,
+    label?: string,
+    attrs?: Record<string, string>,
+    aliases?: string[]
+  ): FloorRoomIR => {
     const unquotedRaw = normalizeAttrValue(rawId);
     const id = resolveRoomId(unquotedRaw);
     let room = roomMap.get(id);
@@ -737,6 +903,7 @@ function buildFloorIR(
       room = {
         id,
         label: label ?? attrs?.label ?? (unquotedRaw !== id ? unquotedRaw : id),
+        aliases: aliases && aliases.length > 0 ? [...aliases] : undefined,
         gridW: 2,
         gridH: 2,
         windows: [],
@@ -745,18 +912,33 @@ function buildFloorIR(
         attributes: {}
       };
       roomMap.set(id, room);
+      roomByCanonical.set(unquotedRaw, id);
       roomByCanonical.set(stripNovelSyntax(id), id);
       rooms.push(room);
-    } else if (label !== undefined) {
-      room.label = label;
-    } else if (attrs?.label !== undefined) {
-      room.label = attrs.label;
-    } else if (!hasRubyOrBouten(room.label) && hasRubyOrBouten(unquotedRaw)) {
-      room.label = unquotedRaw;
+    } else {
+      if (label !== undefined) {
+        room.label = label;
+      } else if (attrs?.label !== undefined) {
+        room.label = attrs.label;
+      } else if (!hasRubyOrBouten(room.label) && hasRubyOrBouten(unquotedRaw)) {
+        room.label = unquotedRaw;
+      }
+      if (aliases && aliases.length > 0) {
+        const merged = new Set([...(room.aliases ?? []), ...aliases]);
+        room.aliases = Array.from(merged);
+      }
     }
 
     if (room.label) {
+      roomByCanonical.set(room.label, id);
       roomByCanonical.set(stripNovelSyntax(room.label), id);
+    }
+    if (aliases) {
+      for (const alias of aliases) {
+        if (!alias) continue;
+        roomByCanonical.set(alias, id);
+        roomByCanonical.set(stripNovelSyntax(alias), id);
+      }
     }
 
     if (attrs) {
@@ -774,21 +956,40 @@ function buildFloorIR(
 
   const attachWindow = (
     roomId: string | undefined,
-    id: string | undefined,
-    label: string | undefined,
+    rawNames: string[],
     attrs: Record<string, string>
   ) => {
     const targetRoomId = attrs.in ?? roomId;
     if (!targetRoomId) return;
     const room = ensureRoom(targetRoomId);
     const wall = normalizeCardinal(attrs.at ?? attrs.wall) ?? 'N';
-    const winId = id ? stripNovelSyntax(normalizeAttrValue(id)) : undefined;
-    const rawWinText = id ? normalizeAttrValue(id) : undefined;
-    const finalLabel = label ?? attrs.label ?? rawWinText;
+
+    let winId: string | undefined;
+    let finalLabel: string | undefined = attrs.label;
+    let aliases: string[] = [];
+
+    if (rawNames.length > 0) {
+      const decl = resolveDeclaredNames(rawNames);
+      if (decl.explicitId) {
+        winId = decl.explicitId;
+        finalLabel = decl.displayName;
+        aliases = decl.aliases;
+      } else if (decl.isFirstQuoted && decl.isSingleToken) {
+        // 引用符付き単独名（window "北窓"）はラベルとして扱い、ID は自動採番する
+        winId = undefined;
+        finalLabel = decl.displayName;
+      } else {
+        winId = stripNovelSyntax(decl.displayName);
+        finalLabel = attrs.label ?? decl.displayName;
+        aliases = decl.aliases;
+      }
+    }
+
     const win: FloorWindowIR = {
       id: winId ?? `win_${windowSeq++}`,
       roomId: room.id,
       label: finalLabel,
+      aliases: aliases.length > 0 ? aliases : undefined,
       wall,
       status: attrs.status,
       attributes: attrs
@@ -798,23 +999,28 @@ function buildFloorIR(
 
   const attachItem = (
     roomId: string | undefined,
-    rawId: string,
-    label: string | undefined,
+    rawNames: string[],
     attrs: Record<string, string>
   ) => {
     const targetRoomId = attrs.in ?? roomId;
-    if (!targetRoomId) return;
+    if (!targetRoomId || rawNames.length === 0) return;
     const room = ensureRoom(targetRoomId);
-    const unquotedId = normalizeAttrValue(rawId);
-    const id = stripNovelSyntax(unquotedId);
+    const decl = resolveDeclaredNames(rawNames);
+    const rawId = decl.explicitId ?? decl.displayName;
+    const id = stripNovelSyntax(rawId);
+    const finalLabel = decl.explicitId
+      ? decl.displayName
+      : (attrs.label ?? decl.displayName);
+
     const rawShape = (attrs.shape ?? 'rect').toLowerCase();
     const mappedShape = ITEM_SHAPE_MAP[rawShape] ?? ITEM_SHAPE_MAP[attrs.shape ?? ''];
     const shape: FloorItemShape = mappedShape ?? 'rect';
-    const finalLabel = label ?? attrs.label ?? (unquotedId !== id ? unquotedId : id);
+
     const item: FloorItemIR = {
       id,
       roomId: room.id,
       label: finalLabel,
+      aliases: decl.aliases.length > 0 ? decl.aliases : undefined,
       shape,
       at: normalizeCompass(attrs.at),
       color: attrs.color,
@@ -822,60 +1028,106 @@ function buildFloorIR(
     };
     itemIds.add(id);
     itemByCanonical.set(id, id);
+    itemByCanonical.set(finalLabel, id);
     itemByCanonical.set(stripNovelSyntax(finalLabel), id);
+    for (const alias of decl.aliases) {
+      if (!alias) continue;
+      itemByCanonical.set(alias, id);
+      itemByCanonical.set(stripNovelSyntax(alias), id);
+    }
     room.items.push(item);
   };
 
   const attachPerson = (
     roomId: string | undefined,
-    id: string,
-    label: string | undefined,
+    rawNames: string[],
     attrs: Record<string, string>
   ) => {
-    const targetRoomId = attrs.in ?? roomId;
-    const node = registry.upsert(id, {
-      name: label,
+    const rawTargetRoom = attrs.in ?? roomId;
+    const resolvedRoomId = rawTargetRoom ? resolveRoomId(rawTargetRoom) : undefined;
+    const node = registry.registerDeclared(rawNames, {
       attrs,
-      roomId: targetRoomId ? resolveRoomId(targetRoomId) : undefined
+      roomId: resolvedRoomId
     });
-    if (targetRoomId) {
-      const room = ensureRoom(targetRoomId);
+    const effectiveRoomId = node.roomId ? resolveRoomId(node.roomId) : resolvedRoomId;
+    if (effectiveRoomId) {
+      node.roomId = effectiveRoomId;
+      const room = ensureRoom(effectiveRoomId);
       if (!room.personIds.includes(node.id)) {
         room.personIds.push(node.id);
       }
     }
   };
 
+  // 第1パス（前半）：すべての room 宣言とエイリアスを先に登録（他要素の in: 解決のため）
+  for (const stmt of statements) {
+    if (!isRoomDecl(stmt)) continue;
+    const attrs = extractAttributes(stmt.attrs, 'room');
+    const decl = resolveDeclaredNames(stmt.names);
+    const rawRoomId = decl.explicitId ?? decl.displayName;
+    const roomLabel = decl.explicitId
+      ? decl.displayName
+      : (attrs.label ?? decl.displayName);
+    ensureRoom(rawRoomId, roomLabel, attrs, decl.aliases);
+  }
+
+  // 第1パス（後半）：室内要素・トップレベル要素・人物宣言を順番に登録
   for (const stmt of statements) {
     if (isRoomDecl(stmt)) {
-      const attrs = extractAttributes(stmt.attrs, 'room');
-      const room = ensureRoom(stmt.id, stmt.label, attrs);
-
+      const decl = resolveDeclaredNames(stmt.names);
+      const roomId = resolveRoomId(decl.explicitId ?? decl.displayName);
       for (const inner of stmt.statements) {
         if (isWindowDecl(inner)) {
-          attachWindow(room.id, inner.id, inner.label, extractAttributes(inner.attrs, 'window'));
+          attachWindow(roomId, inner.names, extractAttributes(inner.attrs, 'window'));
         } else if (isItemDecl(inner)) {
-          attachItem(room.id, inner.id, inner.label, extractAttributes(inner.attrs, 'item'));
+          attachItem(roomId, inner.names, extractAttributes(inner.attrs, 'item'));
         } else if (isPersonDecl(inner)) {
-          attachPerson(room.id, inner.id, inner.label, extractAttributes(inner.attrs, 'person'));
-        } else if (isNoteDecl(inner)) {
-          notes.push(parseNoteDecl(inner, () => noteSeq++, room.id, resolveFloorTargetId));
+          attachPerson(roomId, inner.names, extractAttributes(inner.attrs, 'person'));
         }
       }
     } else if (isWindowDecl(stmt)) {
-      attachWindow(undefined, stmt.id, stmt.label, extractAttributes(stmt.attrs, 'window'));
+      attachWindow(undefined, stmt.names, extractAttributes(stmt.attrs, 'window'));
     } else if (isItemDecl(stmt)) {
-      attachItem(undefined, stmt.id, stmt.label, extractAttributes(stmt.attrs, 'item'));
+      attachItem(undefined, stmt.names, extractAttributes(stmt.attrs, 'item'));
     } else if (isPersonDecl(stmt)) {
-      attachPerson(undefined, stmt.id, stmt.label, extractAttributes(stmt.attrs, 'person'));
+      attachPerson(undefined, stmt.names, extractAttributes(stmt.attrs, 'person'));
+    } else if (!isNoteDecl(stmt) && !stmt.target && !stmt.arrow) {
+      // 短縮人物宣言
+      attachPerson(undefined, stmt.names, extractAttributes(stmt.attrs, 'person'));
+    }
+  }
+
+  // 第2パス：吹き出し（note）・部屋接続（--）・人物動線（--> 等）を解決
+  for (const stmt of statements) {
+    if (isRoomDecl(stmt)) {
+      const decl = resolveDeclaredNames(stmt.names);
+      const roomId = resolveRoomId(decl.explicitId ?? decl.displayName);
+      for (const inner of stmt.statements) {
+        if (isNoteDecl(inner)) {
+          const note = parseNoteDecl(inner, () => noteSeq++, roomId, resolveFloorTargetId);
+          if (note.roomId) note.roomId = resolveRoomId(note.roomId);
+          notes.push(note);
+        }
+      }
     } else if (isNoteDecl(stmt)) {
-      notes.push(parseNoteDecl(stmt, () => noteSeq++, undefined, resolveFloorTargetId));
-    } else {
-      // FloorIdentifierStatement / FloorStringStatement
+      const note = parseNoteDecl(stmt, () => noteSeq++, undefined, resolveFloorTargetId);
+      if (note.roomId) {
+        note.roomId = resolveRoomId(note.roomId);
+      } else if (note.targetId) {
+        const targetPerson = registry.get(note.targetId);
+        if (targetPerson?.roomId) {
+          note.roomId = targetPerson.roomId;
+        } else {
+          const itemRoom = rooms.find((r) => r.items.some((it) => it.id === note.targetId));
+          if (itemRoom) note.roomId = itemRoom.id;
+        }
+      }
+      notes.push(note);
+    } else if (!isWindowDecl(stmt) && !isItemDecl(stmt) && !isPersonDecl(stmt)) {
       if (stmt.target && !stmt.arrow) {
         // 部屋同士の接続 (--): hall -- study : door [dir: N, open: in-left, status: locked]
         const edgeAttrs = extractAttributes(stmt.edgeAttrs, 'connection');
-        const fromRoom = ensureRoom(stmt.id);
+        const fromRoom = ensureRoom(stmt.names[0]);
         const toRoom = ensureRoom(stmt.target);
 
         let kind: FloorDoorKind = 'door';
@@ -896,6 +1148,7 @@ function buildFloorIR(
           }
         }
 
+        const rawEdgeLabel = stmt.edgeLabel !== undefined ? normalizeAttrValue(stmt.edgeLabel) : undefined;
         connections.push({
           id: `c_${connSeq++}`,
           from: fromRoom.id,
@@ -904,13 +1157,13 @@ function buildFloorIR(
           dir: normalizeCardinal(edgeAttrs.dir),
           open: edgeAttrs.open,
           status: edgeAttrs.status,
-          label: stmt.edgeLabel ?? edgeAttrs.label ?? fallbackConnLabel,
+          label: rawEdgeLabel ?? edgeAttrs.label ?? fallbackConnLabel,
           attributes: edgeAttrs
         });
       } else if (stmt.arrow && stmt.target) {
         // 動線・視線矢印
         const edgeAttrs = extractAttributes(stmt.edgeAttrs, 'edge');
-        const fromId = resolveFloorTargetId(stmt.id);
+        const fromId = resolveFloorTargetId(stmt.names[0]);
         const toId = resolveFloorTargetId(stmt.target);
         const rawEdgeLabel = stmt.edgeLabel !== undefined ? normalizeAttrValue(stmt.edgeLabel) : undefined;
         edges.push({
@@ -923,11 +1176,6 @@ function buildFloorIR(
           color: edgeAttrs.color,
           attributes: edgeAttrs
         });
-      } else {
-        // 短縮人物宣言
-        const rawDisplayName = 'displayName' in stmt ? stmt.displayName : undefined;
-        const rawAttrs = 'attrs' in stmt ? stmt.attrs : undefined;
-        attachPerson(undefined, stmt.id, rawDisplayName, extractAttributes(rawAttrs, 'person'));
       }
     }
   }

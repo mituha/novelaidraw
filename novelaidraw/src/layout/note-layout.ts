@@ -1,6 +1,6 @@
 import type { GraphIR, Point2D, PositionedNote, PositionedRoom } from '../types';
 import { hasRubyOrBouten } from '../utils/novel-text';
-import { estimateTextWidth } from './text-measure';
+import { measureTextBlock } from './text-measure';
 
 export interface BoxRect {
   x: number;
@@ -66,9 +66,12 @@ export function layoutNotes(
   let fallbackCursorY = padding;
 
   for (const noteIr of ir.notes) {
-    const textWidth = estimateTextWidth(noteIr.text, 11);
-    const width = Math.max(88, Math.min(220, textWidth + 24));
-    const height = hasRubyOrBouten(noteIr.text) ? 38 : 28;
+    const metrics = measureTextBlock(noteIr.text, 11);
+    const width = Math.max(88, Math.min(260, metrics.width + 24));
+    const singleHeight = hasRubyOrBouten(noteIr.text) ? 38 : 28;
+    const height = metrics.lines.length > 1
+      ? Math.max(singleHeight, metrics.height + 14)
+      : singleHeight;
 
     let anchor: Point2D | undefined;
     let placed: BoxRect | undefined;

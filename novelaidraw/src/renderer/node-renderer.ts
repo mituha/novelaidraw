@@ -1,3 +1,4 @@
+import { measureTextBlock } from '../layout/text-measure';
 import type { PositionedGroup, PositionedPersonNode, PositionedUnionNode } from '../types';
 import { hasRubyOrBouten } from '../utils/novel-text';
 import { renderRichTextSvg } from './rich-text';
@@ -38,10 +39,12 @@ export function renderPersonNode(nodePos: PositionedPersonNode, palette: ThemePa
 
   const centerX = x + width / 2;
   const displayName = isDeceased ? `† ${node.name}` : node.name;
+  const nameMetrics = measureTextBlock(displayName, 15);
+  const hasMultiLineName = nameMetrics.lines.length > 1;
   const hasInlineNameRuby = hasRubyOrBouten(node.name);
   const hasRoleRuby = Boolean(node.role && hasRubyOrBouten(node.role));
 
-  // 各行の縦位置をルビ・肩書の有無に応じてバランスよく配置
+  // 各行の縦位置をルビ・肩書・複数行の有無に応じてバランスよく配置
   let cursorY = y + 14;
   const parts: string[] = [];
 
@@ -54,9 +57,11 @@ export function renderPersonNode(nodePos: PositionedPersonNode, palette: ThemePa
 
   const nameY = node.ruby
     ? cursorY + 13
-    : hasInlineNameRuby
-      ? (node.role ? y + 34 : y + height / 2 + 8)
-      : (node.role ? y + 25 : y + height / 2 + 5);
+    : hasMultiLineName
+      ? Number((node.role ? y + 14 + (nameMetrics.lineBaselines[0] ?? 15) : y + (height - nameMetrics.height) / 2 + (nameMetrics.lineBaselines[0] ?? 15)).toFixed(1))
+      : hasInlineNameRuby
+        ? (node.role ? y + 34 : y + height / 2 + 8)
+        : (node.role ? y + 25 : y + height / 2 + 5);
 
   parts.push(
     renderRichTextSvg(displayName, {
@@ -71,17 +76,22 @@ export function renderPersonNode(nodePos: PositionedPersonNode, palette: ThemePa
   );
 
   if (node.role) {
-    const roleY = nameY + 13;
-    const badgeHeight = hasRoleRuby ? 26 : 18;
+    const roleMetrics = measureTextBlock(node.role, 11);
+    const nameBlockTop = nameY - (nameMetrics.lineBaselines[0] ?? 15);
+    const roleY = hasMultiLineName
+      ? Number((nameBlockTop + nameMetrics.height + 6).toFixed(1))
+      : nameY + 13;
+    const badgeHeight = Math.max(hasRoleRuby ? 26 : 18, roleMetrics.height + 6);
     const badgeWidth = Math.min(width - 16, Math.max(46, width - 22));
     const badgeX = centerX - badgeWidth / 2;
-    const roleTextY = hasRoleRuby ? roleY + 20 : roleY + 13;
+    const roleCenterY = Number((roleY + badgeHeight / 2).toFixed(1));
     parts.push(
       `<rect x="${badgeX}" y="${roleY}" width="${badgeWidth}" height="${badgeHeight}" rx="9" ry="9" fill="${palette.badgeBg}" />`,
       renderRichTextSvg(node.role, {
         x: centerX,
-        y: roleTextY,
+        y: roleCenterY,
         textAnchor: 'middle',
+        verticalAlign: 'middle',
         fill: palette.badgeText,
         fontSize: 11,
         rubyFill: palette.textSecondary

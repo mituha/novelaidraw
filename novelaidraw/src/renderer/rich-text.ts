@@ -1,5 +1,5 @@
-import { estimatePlainTextWidth } from '../layout/text-measure';
-import { parseNovelRichText } from '../utils/novel-text';
+import { estimatePlainTextWidth, measureTextBlock } from '../layout/text-measure';
+import { parseNovelRichText, splitDisplayLines } from '../utils/novel-text';
 import { escapeXml } from './themes';
 
 export interface RichTextSvgOptions {
@@ -11,13 +11,14 @@ export interface RichTextSvgOptions {
   textAnchor?: 'start' | 'middle' | 'end';
   rubyFill?: string;
   className?: string;
+  /** 'baseline': y は1行目のベースライン (既定) / 'middle': y はテキストブロック全体の上下中央 */
+  verticalAlign?: 'baseline' | 'middle';
 }
 
 /**
- * インラインのカクヨム式ルビ・傍点（《《...》》）を解析し、
- * 自己完結した純粋 SVG 要素（またはプレーンな単一 <text>）として描画する
+ * 1行分のカクヨム式ルビ・傍点（《《...》》）を解析して純粋 SVG 要素として描画する
  */
-export function renderRichTextSvg(text: string, opts: RichTextSvgOptions): string {
+function renderSingleLineRichTextSvg(text: string, opts: RichTextSvgOptions): string {
   const {
     x,
     y,
@@ -104,4 +105,38 @@ export function renderRichTextSvg(text: string, opts: RichTextSvgOptions): strin
 
   const groupClass = className ? `nd-rich-text ${escapeXml(className)}` : 'nd-rich-text';
   return `<g class="${groupClass}">\n  ${innerParts.join('\n  ')}\n</g>`;
+}
+
+/**
+ * インラインのカクヨム式ルビ・傍点および `/n` 複数行を解析し、
+ * 自己完結した純粋 SVG 要素として描画する
+ */
+export function renderRichTextSvg(text: string, opts: RichTextSvgOptions): string {
+  const lines = splitDisplayLines(text);
+  const verticalAlign = opts.verticalAlign ?? 'baseline';
+
+  if (lines.length <= 1 && verticalAlign === 'baseline') {
+    return renderSingleLineRichTextSvg(lines[0] ?? '', opts);
+  }
+
+  const metrics = measureTextBlock(text, opts.fontSize);
+  const topY =
+    verticalAlign === 'middle'
+      ? opts.y - metrics.height / 2
+      : opts.y - (metrics.lineBaselines[0] ?? opts.fontSize);
+
+  if (lines.length <= 1) {
+    const lineY = Number((topY + (metrics.lineBaselines[0] ?? opts.fontSize)).toFixed(1));
+    return renderSingleLineRichTextSvg(lines[0] ?? '', { ...opts, y: lineY });
+  }
+
+  const renderedLines = lines.map((line, i) => {
+    const lineY = Number((topY + (metrics.lineBaselines[i] ?? opts.fontSize)).toFixed(1));
+    return renderSingleLineRichTextSvg(line, { ...opts, y: lineY, className: undefined });
+  });
+
+  const groupClass = opts.className
+    ? `nd-rich-text nd-multiline ${escapeXml(opts.className)}`
+    : 'nd-rich-text nd-multiline';
+  return `<g class="${groupClass}">\n  ${renderedLines.join('\n  ')}\n</g>`;
 }

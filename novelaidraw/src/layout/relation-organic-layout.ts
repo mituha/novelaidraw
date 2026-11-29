@@ -307,14 +307,14 @@ export async function layoutGroupMembers(
   if (memberSizes.length >= 2 && intraEdges.length > 0) {
     const avgDiag =
       memberSizes.reduce((sum, m) => sum + Math.hypot(m.width, m.height), 0) / memberSizes.length;
-    const desired = Math.round(Math.max(165, avgDiag * 1.15));
+    const desired = Math.round(Math.max(215, avgDiag * 1.42));
     const subGraph: ElkNode = {
       id: `sub_${group.id}`,
       layoutOptions: {
         'elk.algorithm': 'stress',
         'elk.stress.desiredEdgeLength': String(desired),
         'elk.separateConnectedComponents': 'true',
-        'elk.spacing.nodeNode': '40',
+        'elk.spacing.nodeNode': '56',
         'elk.padding': '[top=0,left=0,bottom=0,right=0]'
       },
       children: memberSizes.map((m) => ({ id: m.id, width: m.width, height: m.height })),
@@ -328,9 +328,9 @@ export async function layoutGroupMembers(
       width: c.width ?? 126,
       height: c.height ?? 50
     }));
-    arranged = resolveRectOverlaps(rawMembers, 36);
+    arranged = resolveRectOverlaps(rawMembers, 68);
   } else {
-    arranged = layoutCompactGrid(memberSizes, 36, 32).map((m) => ({
+    arranged = layoutCompactGrid(memberSizes, 56, 40).map((m) => ({
       id: m.id,
       x: m.x,
       y: m.y,
@@ -716,7 +716,7 @@ function routeOrganicEdges(
           clipRayToRect(fromBase, toBase, efb),
           clipRayToRect(toBase, fromBase, etb)
         ],
-        arcOffset: centeredIdx * 36,
+        arcOffset: centeredIdx * 42,
         refNormal
       });
     }
@@ -797,15 +797,19 @@ function placeOrganicEdgeLabels(
     height: 36
   }));
 
-  // 先にすべての軌道サンプル点を事前計算し、他エッジ中心線近接ペナルティに利用
-  const routeSplines = routes.map((r) => ({
-    route: r,
-    spline: buildRelationSpline(r.points, {
+  // 先にすべての軌道サンプル点を事前計算し、他エッジ線との交差・近接ペナルティに利用
+  const routeSplines = routes.map((r) => {
+    const spline = buildRelationSpline(r.points, {
       curveStyle: 'organic',
       arcOffset: r.arcOffset,
       refNormal: r.refNormal
-    })
-  }));
+    });
+    const curvePts: Point2D[] = [];
+    for (let s = 1; s <= 15; s++) {
+      curvePts.push(spline.sampleAt(s / 16));
+    }
+    return { route: r, spline, curvePts };
+  });
 
   const tCandidates = [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74];
   const nCandidates = [0, 14, -14, 24, -24];
@@ -846,31 +850,34 @@ function placeOrganicEdgeLabels(
 
           let penalty = Math.abs(t - 0.5) * 4 + Math.abs(nOff) * 0.08;
           for (const pb of personBoxes) {
-            const area = intersectionArea(box, inflateRect(pb, 4));
-            if (area > 0) penalty += area * 100;
+            const area = intersectionArea(box, inflateRect(pb, 6));
+            if (area > 0) penalty += area * 120;
           }
           for (const lb of placedLabels) {
-            const area = intersectionArea(box, inflateRect(lb, 4));
-            if (area > 0) penalty += area * 80;
+            const area = intersectionArea(box, inflateRect(lb, 6));
+            if (area > 0) penalty += area * 90;
           }
           for (const gh of groupHeadingBoxes) {
-            const area = intersectionArea(box, inflateRect(gh, 2));
-            if (area > 0) penalty += area * 50;
+            const area = intersectionArea(box, inflateRect(gh, 4));
+            if (area > 0) penalty += area * 60;
           }
-          // 他エッジとの交差・近接ペナルティ
+          // 他エッジ線上のサンプル点との交差・近接ペナルティ
+          const infBox = inflateRect(box, 5);
           for (let j = 0; j < routeSplines.length; j++) {
             if (j === idx) continue;
-            const otherPts = routeSplines[j].route.points;
-            if (otherPts.length >= 2) {
-              const otherMid = routeSplines[j].spline.midpoint;
+            let hitCount = 0;
+            for (const sp of routeSplines[j].curvePts) {
               if (
-                otherMid.x >= box.x - 4 &&
-                otherMid.x <= box.x + box.width + 4 &&
-                otherMid.y >= box.y - 4 &&
-                otherMid.y <= box.y + box.height + 4
+                sp.x >= infBox.x &&
+                sp.x <= infBox.x + infBox.width &&
+                sp.y >= infBox.y &&
+                sp.y <= infBox.y + infBox.height
               ) {
-                penalty += 250;
+                hitCount++;
               }
+            }
+            if (hitCount > 0) {
+              penalty += 180 + hitCount * 40;
             }
           }
 
@@ -1002,7 +1009,7 @@ export async function layoutRelationOrganic(
   if (macroItems.length >= 2 && macroEdges.length > 0) {
     const avgDiag =
       macroItems.reduce((sum, m) => sum + Math.hypot(m.width, m.height), 0) / macroItems.length;
-    const desired = Math.round(Math.max(210, avgDiag * 1.18));
+    const desired = Math.round(Math.max(195, avgDiag * 1.05));
 
     const macroGraph: ElkNode = {
       id: 'root',
@@ -1010,7 +1017,7 @@ export async function layoutRelationOrganic(
         'elk.algorithm': 'stress',
         'elk.stress.desiredEdgeLength': String(desired),
         'elk.separateConnectedComponents': 'true',
-        'elk.spacing.nodeNode': '56',
+        'elk.spacing.nodeNode': '48',
         'elk.padding': '[top=0,left=0,bottom=0,right=0]'
       },
       children: macroItems.map((m) => ({ id: m.id, width: m.width, height: m.height })),
@@ -1025,6 +1032,33 @@ export async function layoutRelationOrganic(
       width: c.width ?? 140,
       height: c.height ?? 60
     }));
+
+    // 縦長に広がった場合は中心座標をX/Y転置し、横長画面・1ビューポートへ自然に収める
+    if (rawMacros.length >= 2) {
+      let bx0 = Infinity;
+      let by0 = Infinity;
+      let bx1 = -Infinity;
+      let by1 = -Infinity;
+      for (const m of rawMacros) {
+        bx0 = Math.min(bx0, m.x);
+        by0 = Math.min(by0, m.y);
+        bx1 = Math.max(bx1, m.x + m.width);
+        by1 = Math.max(by1, m.y + m.height);
+      }
+      const spanW = bx1 - bx0;
+      const spanH = by1 - by0;
+      if (spanH > spanW * 1.05) {
+        rawMacros = rawMacros.map((m) => {
+          const cx = m.x + m.width / 2;
+          const cy = m.y + m.height / 2;
+          return {
+            ...m,
+            x: cy - m.width / 2,
+            y: cx - m.height / 2
+          };
+        });
+      }
+    }
   } else {
     rawMacros = layoutCompactGrid(macroItems, 48, 40).map((m) => ({
       id: m.id,
@@ -1035,8 +1069,8 @@ export async function layoutRelationOrganic(
     }));
   }
 
-  // 矩形重なり解消（余白 56px 保証）＋ padding 適用
-  const separatedMacros = resolveRectOverlaps(rawMacros, 56);
+  // 矩形重なり解消（余白 48px 保証）＋ padding 適用
+  const separatedMacros = resolveRectOverlaps(rawMacros, 48);
   const macroBoxes = new Map<string, BoxRect>();
   for (const m of separatedMacros) {
     macroBoxes.set(m.id, {

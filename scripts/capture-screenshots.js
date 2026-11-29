@@ -71,8 +71,9 @@ async function capture() {
   const note05ImgDir = path.join(rootDir, 'making', 'notes', 'images', '05');
   const note06ImgDir = path.join(rootDir, 'making', 'notes', 'images', '06');
   const note07ImgDir = path.join(rootDir, 'making', 'notes', 'images', '07');
+  const note08ImgDir = path.join(rootDir, 'making', 'notes', 'images', '08');
 
-  for (const dir of [manualImgDir, note02ImgDir, note03ImgDir, note05ImgDir, note06ImgDir, note07ImgDir]) {
+  for (const dir of [manualImgDir, note02ImgDir, note03ImgDir, note05ImgDir, note06ImgDir, note07ImgDir, note08ImgDir]) {
     fs.mkdirSync(dir, { recursive: true });
   }
 
@@ -210,6 +211,38 @@ alice --> bob : "信頼"`;
     await page.screenshot({ path: editorErrorOut });
     fs.copyFileSync(editorErrorOut, path.join(note06ImgDir, '10_Webエディター_文法エラー.png'));
     console.log(`Saved: ${editorErrorOut}`);
+
+    // 11. Phase 3 簡略記法（ID未定義・引用符省略・属性キー省略・日本語値）プレビュー
+    const shorthandDsl = `---
+title: 簡略記法の現場見取り図
+theme: sepia
+---
+floor
+
+room 書斎 [2x2] {
+  window 北窓 [N, 施錠]
+  item 丸テーブル [E, circle]
+  item 燭台 [C, mark]
+  person 館の主人 [C, 被害者, 故人]
+  note for 館の主人 : 後頭部に打撲痕
+}
+
+room 2階廊下 [4x1] {
+  person 有栖川《ありすがわ》アリス [W, 探偵]
+}
+
+2階廊下 -- 書斎 : door [N, in-left, 施錠, 内側から施錠]
+有栖川アリス -.-> 書斎 : 扉の隙間から確認`;
+
+    await page.fill('.code-textarea', shorthandDsl);
+    const shorthandSvg = page.locator('.novelaidraw-svg.nd-theme-sepia');
+    await shorthandSvg.locator('.nd-ruby').first().waitFor({ state: 'visible', timeout: 10000 });
+    await page.waitForTimeout(300);
+
+    const shorthandOut = path.join(manualImgDir, '11_簡略記法_プレビュー.png');
+    await shorthandSvg.screenshot({ path: shorthandOut });
+    fs.copyFileSync(shorthandOut, path.join(note08ImgDir, '11_簡略記法_プレビュー.png'));
+    console.log(`Saved: ${shorthandOut}`);
 
     await context.close();
   } finally {

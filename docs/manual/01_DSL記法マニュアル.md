@@ -378,6 +378,10 @@ relation
 note for 猫乃わん太 : 主人公の相棒
 ```
 
+**簡略記法での現場見取り図（`floor`）出力例:**
+
+![簡略記法での現場見取り図出力例](./images/11_簡略記法_プレビュー.png)
+
 ---
 
 [← マニュアル一覧に戻る](./index.md) ｜ [🏠 ドキュメントトップ](../index.md) ｜ [🎨 Web ライブエディターで試す](https://mituha.github.io/novelaidraw/)

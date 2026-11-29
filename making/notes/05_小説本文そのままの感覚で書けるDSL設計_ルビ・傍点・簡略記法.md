@@ -35,10 +35,10 @@ theme: sepia
 floor
 
 room 書斎 [2x2] {
-  window 北窓 [N, 施錠]
+  window 北窓 [N, locked]
   item 丸テーブル [E, circle]
   item 燭台 [C, mark]
-  person 館の主人 [C, 被害者, 故人]
+  person 館の主人 [C, 被害者, deceased]
   note for 館の主人 : 後頭部に打撲痕
 }
 
@@ -46,28 +46,28 @@ room 2階廊下 [4x1] {
   person 有栖川《ありすがわ》アリス [W, 探偵]
 }
 
-2階廊下 -- 書斎 : door [N, in-left, 施錠, 内側から施錠]
+2階廊下 -- 書斎 : door [N, in-left, locked, 内側から施錠]
 有栖川アリス -.-> 書斎 : 扉の隙間から確認
 ```
 
 ![簡略記法の現場見取り図プレビュー](./images/11_簡略記法_プレビュー.png)
 
-`[N, 施錠]` や `[W, 探偵]`、`note for 館の主人 : 後頭部に打撲痕` を見てもわかる通り、英数字 ID も `"` も `role:` や `at:` すらほとんど書いていません。それでいて内部では `書斎` や `館の主人` がそのまま識別子として扱われ、ドアや動線もバッチリ繋がります！
+`[N, locked]` や `[W, 探偵]`、`note for 館の主人 : 後頭部に打撲痕` を見てもわかる通り、英数字 ID も `"` も `role:` や `at:` すらほとんど書いていません。それでいて内部では `書斎` や `館の主人` がそのまま識別子として扱われ、ドアや動線もバッチリ繋がります！（図形 `circle`・状態 `locked` / `deceased`・方位 `N`・開き方 `in-left` のような定数キーワードのみ英字表記をベースとしています）。
 
 #### 属性キー省略時の自動判定ルール
 
-`[...]` の中にキーワードなし（値のみ）を書いた場合、システム側が次の優先ルールでどの属性のことかを自動で推測します。
+`[...]` の中にキーワードなし（値のみ）を書いた場合、システム側が次の優先ルールでどの属性のことかを自動で推測します（なお、パーサー内部では互換用に日本語エイリアスも受理しますが、記法としては英字定数を標準としています）。
 
 | 書き方の特徴・パターン | 自動解釈される意味 | 具体例 |
 | :--- | :--- | :--- |
 | `#` から始まるカラーコード等（要引用符） | `color`（テーマ色） | `["#38bdf8"]` |
 | `数字x数字` | `size`（部屋の大きさ） | `[2x2]`、`[4x1]` |
 | `N`, `S`, `E`, `W`, `NE`, `NW`, `SE`, `SW`, `C` | `at` または `dir`（方角・位置） | `[N]`、`[C]`、`[E]` |
-| `in`, `out`, `in-left` 等 | `open`（ドアの開き方） | `[in-left]`、`[out-right]` |
+| `in`, `out`, `in-left`, `in-right`, `out-left`, `out-right` | `open`（ドアの開き方） | `[in-left]`、`[out-right]` |
 | `rect`, `rounded`, `circle`, `diamond`, `mark`, `stairs` | `shape`（家具・物の形） | `[circle]`、`[mark]` |
-| `alive`, `deceased`, `故人`, `死亡` | `status`（生死状態） | `[故人]` |
-| `open`, `locked`, `施錠`, `施錠中` | `status`（鍵の状態） | `[施錠]` |
-| `ally`, `rival`, `love`, `family`, `normal` | `type`（関係線の種類） | `[ally]`、`[love]` |
+| `deceased` | `status`（故人・没状態） | `[deceased]` |
+| `open`, `locked`, `broken` | `status`（鍵・窓の状態） | `[locked]` |
+| `ally`, `rival`, `love`, `family`, `trust`, `hostile` | `type`（関係線の種類） | `[ally]`、`[love]` |
 | 上記以外の日本語テキスト | 人物なら `role`（役割）、線なら `label`（ラベル） | `[探偵]`、`[内側から施錠]` |
 
 > [!TIP]
@@ -150,10 +150,10 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    V["キーなし値（例: 施錠 / circle / 被害者）"] --> P1{"定型パターン？<br/>#色 / NxM / 方位 / ドア開き方 / 形状"}
+    V["キーなし値（例: locked / circle / 被害者）"] --> P1{"定型パターン？<br/>#色 / NxM / 方位 / ドア開き方 / 形状"}
     P1 -- Yes --> M1["color / size / at・dir / open / shape に自動振分"]
-    P1 -- No --> P2{"状態・種別の既知値？<br/>故人・死亡 / 施錠・施錠中 / ally・rival・love"}
-    P2 -- Yes --> M2["deceased / locked / エッジ種別 に変換"]
+    P1 -- No --> P2{"状態・種別の定数？<br/>deceased / locked / broken / ally・rival・love"}
+    P2 -- Yes --> M2["status / エッジ種別 として設定"]
     P2 -- No --> CTX{"現在の構文コンテキスト AttrContext"}
     CTX -- "node / person" --> R1["role（役割・肩書）として解釈"]
     CTX -- "edge / door" --> R2["label（表示ラベル）として解釈"]

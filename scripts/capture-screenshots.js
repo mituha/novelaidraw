@@ -207,7 +207,7 @@ alice --> bob : "信頼"`;
     fs.copyFileSync(editorErrorOut, path.join(noteImgDir, '10_Webエディター_文法エラー.png'));
     console.log(`Saved: ${editorErrorOut}`);
 
-    // 11. Phase 3 簡略記法（ID未定義・引用符省略・属性キー省略・日本語値）プレビュー
+    // 11. Phase 3 簡略記法（ID未定義・引用符省略・属性キー省略・英字定数）プレビュー
     const shorthandDsl = `---
 title: 簡略記法の現場見取り図
 theme: sepia
@@ -215,10 +215,10 @@ theme: sepia
 floor
 
 room 書斎 [2x2] {
-  window 北窓 [N, 施錠]
+  window 北窓 [N, locked]
   item 丸テーブル [E, circle]
   item 燭台 [C, mark]
-  person 館の主人 [C, 被害者, 故人]
+  person 館の主人 [C, 被害者, deceased]
   note for 館の主人 : 後頭部に打撲痕
 }
 
@@ -226,7 +226,7 @@ room 2階廊下 [4x1] {
   person 有栖川《ありすがわ》アリス [W, 探偵]
 }
 
-2階廊下 -- 書斎 : door [N, in-left, 施錠, 内側から施錠]
+2階廊下 -- 書斎 : door [N, in-left, locked, 内側から施錠]
 有栖川アリス -.-> 書斎 : 扉の隙間から確認`;
 
     await page.fill('.code-textarea', shorthandDsl);
@@ -305,7 +305,24 @@ note for わん太 : "魚に目がない/n《《特にマグロ》》が大好�
     if (afterInsert === beforeInsert || !afterInsert.includes('アリス -.-> 書斎')) {
       throw new Error('Cheatsheet click insertion did not insert expected snippet.');
     }
-    console.log('Verified: Cheatsheet auto-switching & click insertion.');
+
+    // 英字定数チップ（例: circle）の日本語ツールチップとクリック挿入、日本語チップ非表示を検証
+    const circleChip = page.locator('.cheatsheet-chip', { hasText: /^circle$/ });
+    await circleChip.waitFor({ state: 'visible', timeout: 5000 });
+    const circleTitle = await circleChip.getAttribute('title');
+    if (!circleTitle || !circleTitle.includes('円')) {
+      throw new Error(`Expected Japanese tooltip on circle chip, got: ${circleTitle}`);
+    }
+    const jaCircleCount = await page.locator('.cheatsheet-chip', { hasText: /^円$/ }).count();
+    if (jaCircleCount > 0) {
+      throw new Error('Unexpected Japanese keyword chip "円" found in cheatsheet.');
+    }
+    await circleChip.click();
+    const afterChipInsert = await textarea.inputValue();
+    if (!afterChipInsert.endsWith('circle')) {
+      throw new Error('Clicking circle chip did not insert "circle".');
+    }
+    console.log('Verified: Cheatsheet auto-switching, English keyword chips + Japanese tooltips, and click insertion.');
 
     // サンプル状態に戻し、間取り図での常時表示チートシート全体スクリーンショットを撮影
     await page.locator('.editor-toolbar button.btn', { hasText: '間取り図（現場）' }).click();
@@ -325,8 +342,8 @@ theme: sepia
 ---
 family
 
-"|アルフレッド《あるふれっど》王" 先王 [初代国王, 故人]
-エリザベス王妃 王妃 [正室, 故人]
+"|アルフレッド《あるふれっど》王" 先王 [初代国王, deceased]
+エリザベス王妃 王妃 [正室, deceased]
 ローザ [側室]
 エドワード [第一王子]
 メアリー [第一王女]

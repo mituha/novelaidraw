@@ -215,7 +215,42 @@ wanta 猫乃《ねこの》わん太 わん太 ねこわん [|相棒《バディ
 
 ---
 
-## 7. 関連ドキュメント
+## 7. Phase 5 仕様：Web エディター常時表示チートシートと textarea の Tab インデント
+
+### 7.1 `novelaidraw-editor` に Monaco Editor を導入しない設計判断
+
+将来の小説執筆本体環境（`novelaide`）は既に Monaco Editor を内蔵しており、`novelaidraw` の機能は `novelaid-markdown` 経由で `novelaide` へ統合されます。そのため GitHub Pages で公開する `novelaidraw-editor` には重厚な Monaco Editor（数 MB〜十数 MB）を導入せず、以下の役割分担を採用します。
+
+* **`novelaidraw-editor`（GitHub Pages デモ）**: 軽量な標準 `<textarea>` を維持しつつ、画面内で完結する**常時表示の文法チートシート**と **`Tab` / `Enter` インデント補助**を備え、即座に試用・検証できる体験を提供します。
+* **`novelaidraw`（コア）**: チートシート定義データ（`SYNTAX_CHEATSHEET`）と図種判定関数（`detectDiagramKind`）を純粋 TypeScript で保持し、将来の Phase 6（`novelaide` の Monaco 補完プロバイダ連携）でそのまま再利用できるようにします。
+
+### 7.2 コア提供データと図種自動判定（`novelaidraw/src/cheatsheet.ts`）
+
+* `SYNTAX_CHEATSHEET`: `'common' | 'relation' | 'family' | 'floor'` の 4 セクションを持ち、各項目に挿入用スニペット・説明・キーワードチップ群（方位・図形・状態・ドア種別・開き方など、`ast-to-ir.ts` の正規化表と一致）を定義します。
+* `detectDiagramKind(code)`: 先頭 YAML フロントマター・空行・コメント行（`#` / `//`）を飛ばし、最初の宣言トークンから `'relation' | 'family' | 'floor'` を判定します（未指定時は `undefined`）。
+
+### 7.3 常時表示チートシート UI（`novelaidraw-editor`）
+
+* 左ペインを上下 2 段（上段：DSL 入力 `<textarea>` 約 56%、下段：常時表示チートシート 約 44%）へ分割し、右ペインの SVG プレビュー幅を確保したままページ遷移・タブ切替なしで記法を参照できます。
+* 表示内容は `common`（共通記法）と `detectDiagramKind(code)` で判定された**現在の図種セクションのみ**に絞り、見えている範囲で迷わず完結します。
+* 各サンプル行またはキーワードチップをクリックすると、カーソル行のインデント量を保持したまま `<textarea>` のカーソル位置へスニペットを挿入します（`Ctrl+Z` 取り消し対応）。
+
+### 7.4 `<textarea>` の Tab インデントおよび編集支援仕様（`useIndentKeys.ts`）
+
+標準の `<textarea>` は `Tab` キーで次の UI 要素へフォーカス移動するため、`novelaidraw-editor` 側で以下のキー操作を実装します。なおインデント幅は既存サンプルに合わせて半角スペース 2 つとし、編集時は `document.execCommand('insertText')` を優先してブラウザの Undo 履歴（`Ctrl+Z`）を保持します（未対応環境では `setRangeText` にフォールバック）。IME 変換中（`isComposing`）は介入しません。
+
+| キー操作 | 条件・動作 |
+| :--- | :--- |
+| `Tab`（範囲選択なし） | カーソル位置へ半角スペース 2 つを挿入 |
+| `Tab`（範囲選択あり） | 選択範囲にかかる各行の行頭に半角スペース 2 つを追加（選択範囲維持） |
+| `Shift + Tab` | カーソル行または選択全行の行頭から最大 2 スペース（または先頭 1 タブ `\t`）を削除 |
+| `Enter` | 現在行の行頭インデントを引き継ぎ、コード末尾（コメント除く）が `{` の場合はさらに +2 スペースを挿入 |
+| `}` | 空行の先頭インデント上で入力し、かつ 2 スペース以上字下げされている場合は 1 段（2 スペース）戻してから `}` を挿入 |
+| `Esc` の直後に `Tab` | フォーカス移動の抑制を解除し、キーボード操作によるフォーカス移動（アクセシビリティ）を確保 |
+
+---
+
+## 8. 関連ドキュメント
 
 * [01_novelaidraw基本設計仕様.md](./01_novelaidraw基本設計仕様.md)
 * [01_DSL記法マニュアル.md](../manual/01_DSL記法マニュアル.md)

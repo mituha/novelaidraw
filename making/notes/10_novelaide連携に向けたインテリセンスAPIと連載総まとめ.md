@@ -103,12 +103,13 @@ flowchart LR
 | **基盤構築** | `v0.1.0`〜`v0.2.0` | 相関図・家系図・間取り図・共通 `note`、スプライン曲線・T 字家系図・Web エディター・GitHub Pages / npm 基盤 | `novelaidraw.langium`, `spline.ts`, `family-layout.ts`, `floor-layout.ts` |
 | **Phase 1** | `v0.3.0` | 日本語エラー表示 SVG、`errorMode: 'svg'`、構造化診断 `validate()` / `renderResult()` | `error-formatter.ts`, `error-renderer.ts` |
 | **Phase 2** | `v0.4.0` | カクヨム式ルビ `\|漢字《よみ》`・`漢字《よみ》`・傍点 `《《...》》`、ルビ除去での文法的識別・名寄せ | `novel-text.ts`, `rich-text.ts` |
-| **Phase 3** | `v0.5.0` | ID 未定義の日本語・数字始まり識別、引用符省略、属性キー省略＆日本語値正規化（`AttrContext`） | `novelaidraw.langium`, `ast-to-ir.ts` |
+| **Phase 3** | `v0.5.0` | ID 未定義の日本語・数字始まり識別、引用符省略、属性キー省略＆値正規化（`AttrContext`） | `novelaidraw.langium`, `ast-to-ir.ts` |
 | **Phase 4** | `v0.6.0` | 省略可能 `;` 前処理（1行1文）、`/n` 複数行表示、カンマ・空白両用エイリアス定義と2パス名寄せ | `preprocess.ts`, `text-measure.ts` |
 | **Phase 5** | `v0.7.0` | Web エディター常時表示チートシート（図種自動追従＆クリック挿入）＋ `<textarea>` `Tab` インデント | `cheatsheet.ts`, `Cheatsheet.tsx`, `useIndentKeys.ts` |
 | **Phase 6** | `v0.8.0` | `novelaide`（Monaco）向けインテリセンス・Markdown ブロック診断・ホバー・Monarch 定義 | `intellisense.ts`, `monarch.ts` |
+| **表現・操作磨上げ** | `v0.9.0`〜`v0.10.0` | 360° 全方位相関図（`organic`）、英字定数統一＋日本語ツールチップ、ズーム／パン・2x PNG 保存 | `relation-organic-layout.ts`, `export-png.ts`, `useZoomPan.ts` |
 
-全 4 パッケージ（`novelaidraw`, `novelaidraw-react`, `novelaidraw-cli`, `novelaidraw-editor`）は `v0.8.0` に同期され、4テストファイル・**全 45 件のユニットテスト** およびビルド・CLI チェックにすべて合格しています。
+全 4 パッケージ（`novelaidraw`, `novelaidraw-react`, `novelaidraw-cli`, `novelaidraw-editor`）は `v0.10.0` に同期され、コア側 49 件＋React 側 7 件（**合計 56 件のユニットテスト**）およびビルド・CLI チェック・Playwright E2E 検証にすべて合格しています。
 
 ### これから小説を書いてみたい方・使ってみたい方へ
 

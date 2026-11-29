@@ -63,8 +63,8 @@ graph TD
 ```
 
 * **`novelaidraw`（コア）**: ブラウザ DOM や React に依存しない Pure TypeScript 実装。Node.js（CLI/テスト）とブラウザ（React/Editor）の双方で同一の SVG 文字列を返します。
-* **`novelaidraw-react`**: `novelaidraw` の非同期 `render()` をラップし、React コンポーネントとして提供する薄い UI ラッパー。
-* **`novelaidraw-editor`**: Vite の `base: './'` を設定し、バックエンド不要で GitHub Pages 上でそのまま実行可能な静的 Web アプリ（SPA）。
+* **`novelaidraw-react`**: `novelaidraw` の非同期 `renderResult()` をラップした React コンポーネント（`<NovelaidrawDiagram />`）、ブラウザ標準 Canvas API による高解像度 PNG 変換・書き出し API、および `PointerEvent` / `WheelEvent` による `interactive` ズーム／パン基盤を提供します（追加外部依存ゼロ、React 18 / 19 互換）。将来の `novelaid-markdown` / `novelaide` でもそのまま拡大表示・PNG 出力を再利用できるよう、UI 枠のないロジック層をここに集約しています。
+* **`novelaidraw-editor`**: Vite の `base: './'` を設定し、バックエンド不要で GitHub Pages 上でそのまま実行可能な静的 Web アプリ（SPA）。`novelaidraw-react` の PNG 保存およびズーム／パン操作をヘッダー・プレビューバーへ統合しています。
 * **`novelaidraw-cli`**: ローカルの `.ndraw` ファイルを読み込み、`.svg` ファイルとして書き出すコマンドラインツール。
 
 ---
@@ -137,8 +137,12 @@ export function renderSvgFromLayout(graph: PositionedGraph): string;
 
 ### ラッパー・アプリ利用形態
 
-* **React (`novelaidraw-react`)**: `<NovelaidrawDiagram code={dsl} theme="dark" />`
+* **React (`novelaidraw-react`)**:
+  - 基本埋め込み（既定 `interactive={false}`）：`<NovelaidrawDiagram code={dsl} theme="dark" />`
+  - ズーム／パン有効化：`interactive`・`wheelZoom`（`'ctrl'` 既定 / `'always'` / `'none'`）・`showControls`（既定 `true`）・`minScale` / `maxScale`・`initialFit` / `fitPadding`・`fitResetKey`・`onTransformChange` に対応。`forwardRef<NovelaidrawDiagramHandle>` 経由で `zoomIn()` / `zoomOut()` / `setZoom()` / `resetZoom()` / `fitToView()` / `getSvg()` / `toPngBlob()` / `downloadPng()` を操作可能。
+  - プレビュー視点の保護：`fitResetKey` 変化時やエラー状態切替時のみ自動フィットを再実行し、通常のライブ編集中は現在の拡大率・パン位置を保持します。
+  - PNG 出力 API（DOM 完結・高解像度 `scale: 2` 既定・`maxDimension: 8192` 上限ガード付き）：`svgToPngBlob(svg, options?)`, `svgToPngDataUrl(svg, options?)`, `downloadPng(svg, filename?, options?)`, `copyPngToClipboard(svg, options?)`, `parseSvgDimensions(svg)`。エラー表示用 SVG（`isErrorSvg`）は誤出力を防止します。
 * **CLI (`novelaidraw-cli`)**: `novelaidraw input.ndraw -o output.svg`（`-` で標準入力読み込み対応）
-* **Web エディター (`novelaidraw-editor`)**: `vite build` による静的ファイルをそのまま GitHub Pages 等へ配信可能（`base: './'`）
+* **Web エディター (`novelaidraw-editor`)**: `vite build` による静的ファイルをそのまま GitHub Pages 等へ配信可能（`base: './'`）。ヘッダーに `SVGコピー` / `SVG保存` / `PNG保存`（2x 高解像度・エラー時無効化）、プレビューバーに `−` / `100%` / `+` / `全体表示` ズームコントロールを搭載。
 
 * 詳細はユーザー向けマニュアル [01_DSL記法マニュアル.md](../manual/01_DSL記法マニュアル.md) を参照してください。

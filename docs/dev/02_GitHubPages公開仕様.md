@@ -109,10 +109,9 @@ npm run build -w novelaidraw-editor
 npm run capture:screenshots
 ```
 
-* **`scripts/capture-screenshots.js`**: `novelaidraw-editor/dist` をローカル静的サーバーで起動し、ヘッドレス Chrome/Edge（`deviceScaleFactor: 2`）で以下の5枚を撮影・配置します。
-  - `docs/manual/images/01_人物相関図_プレビュー.png`（`making/notes/images/02/` にもコピー）
-  - `docs/manual/images/02_家系図_プレビュー.png`（`making/notes/images/02/` にもコピー）
-  - `docs/manual/images/03_Webエディター_人物相関図.png`（`making/notes/images/03/` にもコピー）
-  - `docs/manual/images/04_Webエディター_家系図.png`（`making/notes/images/03/` にもコピー）
-  - `docs/manual/images/05_人物相関図_ライトテーマ.png`
+* **`scripts/capture-screenshots.js`**: `novelaidraw-editor/dist` をローカル静的サーバーで起動し、ヘッドレス Chrome/Edge（`deviceScaleFactor: 2`）で全 14 枚のスクリーンショット（`01_人物相関図_プレビュー.png` 〜 `14_家系図_簡略記法_プレビュー.png`）を `docs/manual/images/` に撮影し、`making/notes/images/` へもフラット構成でコピー配置します。
+* あわせて Playwright 上で以下の自動動作検証（E2E）も実施します：
+  - `<textarea>` の `Tab` / `Shift+Tab` / `Enter` インデントおよびチートシート図種自動切替・英字チップ＋日本語ツールチップ・クリック挿入の検証
+  - プレビュー領域のズームボタン（`+` / `−` / `100%` / `全体表示`）・ドラッグパン・ホイールズームの検証
+  - `PNG保存` ボタンによる 2x 高解像度 PNG ダウンロード（PNG シグネチャ・IHDR ピクセル寸法・文法エラー時のボタン無効化）の検証
 * GitHub Actions のビルド時には `docs/manual/images/` および `making/notes/images/` がそのまま `public_site/docs/` 配下にコピーされるため、GitHub Pages 上でも追加設定なしで画像が表示されます。

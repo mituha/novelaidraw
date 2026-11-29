@@ -91,6 +91,14 @@ SVG 文字列のみを扱うケースでもエラー表示用か通常の図か�
 * `validate()` が正常な DSL で空配列を返し、図種漏れ・引用符閉じ忘れ・全角記号混入・属性 `[` の閉じ忘れ・フロントマターの不正テーマ等で行番号と日本語ヒント付き `NovelaidrawDiagnostic` を返すこと（Vitest `parser.test.ts` 12 件通過）。
 * `render(invalid, { errorMode: 'svg' })` と `renderResult(invalid)` が例外を投げずにテーマ別のエラー表示用 SVG（`isErrorSvg(svg) === true`）を返し、既存の `errorMode: 'throw'`（既定）も `NovelaidrawError` を送出して後方互換を保つこと（Vitest `render.test.ts` 9 件通過）。
 
+以下は全角コロン（`：`）が誤って入力された際に生成されるエラー表示用 SVG と、Web エディター上のリアルタイム表示画面です。
+
+![文法エラー表示用SVGの出力例](./images/06/09_文法エラー_プレビュー.png)
+
+![Webエディターでの文法エラー表示画面](./images/06/10_Webエディター_文法エラー.png)
+
+行番号付きコード抜粋の誤入力位置（8行目・15列目）の直下に赤色の `^` ポインタが表示され、具体的な半角記号の修正ヒントまで1枚のカード内で確認できます。
+
 ---
 
 ## 4. まとめと次回予告

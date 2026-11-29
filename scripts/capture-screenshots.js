@@ -69,8 +69,10 @@ async function capture() {
   const note02ImgDir = path.join(rootDir, 'making', 'notes', 'images', '02');
   const note03ImgDir = path.join(rootDir, 'making', 'notes', 'images', '03');
   const note05ImgDir = path.join(rootDir, 'making', 'notes', 'images', '05');
+  const note06ImgDir = path.join(rootDir, 'making', 'notes', 'images', '06');
+  const note07ImgDir = path.join(rootDir, 'making', 'notes', 'images', '07');
 
-  for (const dir of [manualImgDir, note02ImgDir, note03ImgDir, note05ImgDir]) {
+  for (const dir of [manualImgDir, note02ImgDir, note03ImgDir, note05ImgDir, note06ImgDir, note07ImgDir]) {
     fs.mkdirSync(dir, { recursive: true });
   }
 
@@ -153,6 +155,61 @@ async function capture() {
     await page.screenshot({ path: editorFloorOut });
     fs.copyFileSync(editorFloorOut, path.join(note05ImgDir, '07_Webエディター_間取り図.png'));
     console.log(`Saved: ${editorFloorOut}`);
+
+    // 8. カクヨム式ルビ・傍点＆ルビ除去名寄せプレビュー
+    const rubyDsl = `---
+title: "|小説記述《ノベルスタイル》相関図"
+theme: dark
+direction: RIGHT
+---
+relation
+
+alice "|有栖川《ありすがわ》アリス" [role: "|名探偵《めいたんてい》", color: "#38bdf8"]
+wanta "猫乃《ねこの》わん太" [role: "|相棒《バディ》", color: "#22c55e"]
+kuro "謎《なぞ》の《《黒幕》》" [role: "黒幕", color: "#ef4444"]
+
+alice --> "猫乃わん太" : "|信頼《しんらい》" [type: ally]
+alice <--> kuro : "《《宿敵》》" [type: rival]
+note for "猫乃わん太" "ルビ省略呼称で紐付け"`;
+
+    await page.selectOption('#theme-select', 'auto');
+    await page.locator('.editor-toolbar button.btn', { hasText: '人物相関図' }).click();
+    await page.fill('.code-textarea', rubyDsl);
+    const rubySvg = page.locator('.novelaidraw-svg.nd-theme-dark');
+    await rubySvg.locator('.nd-bouten').first().waitFor({ state: 'visible', timeout: 10000 });
+    await page.waitForTimeout(300);
+
+    const rubyOut = path.join(manualImgDir, '08_カクヨムルビ_傍点_プレビュー.png');
+    await rubySvg.screenshot({ path: rubyOut });
+    fs.copyFileSync(rubyOut, path.join(note07ImgDir, '08_カクヨムルビ_傍点_プレビュー.png'));
+    console.log(`Saved: ${rubyOut}`);
+
+    // 9. 文法エラー表示用 SVG（全角記号混入例）
+    const errorDsl = `---
+title: 勇者一行と魔王軍の相関図
+theme: dark
+---
+relation
+
+alice "有栖川アリス" [role: "勇者"]
+bob "ボブ" [role： "魔法使い"]
+alice --> bob : "信頼"`;
+
+    await page.fill('.code-textarea', errorDsl);
+    const errorSvg = page.locator('.novelaidraw-svg.nd-error-svg');
+    await errorSvg.waitFor({ state: 'visible', timeout: 10000 });
+    await page.waitForTimeout(300);
+
+    const errorOut = path.join(manualImgDir, '09_文法エラー_プレビュー.png');
+    await errorSvg.screenshot({ path: errorOut });
+    fs.copyFileSync(errorOut, path.join(note06ImgDir, '09_文法エラー_プレビュー.png'));
+    console.log(`Saved: ${errorOut}`);
+
+    // 10. Webエディター全体画面（文法エラー時）
+    const editorErrorOut = path.join(manualImgDir, '10_Webエディター_文法エラー.png');
+    await page.screenshot({ path: editorErrorOut });
+    fs.copyFileSync(editorErrorOut, path.join(note06ImgDir, '10_Webエディター_文法エラー.png'));
+    console.log(`Saved: ${editorErrorOut}`);
 
     await context.close();
   } finally {

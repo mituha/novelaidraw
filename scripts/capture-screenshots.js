@@ -66,16 +66,9 @@ async function capture() {
   }
 
   const manualImgDir = path.join(rootDir, 'docs', 'manual', 'images');
-  const note02ImgDir = path.join(rootDir, 'making', 'notes', 'images', '02');
-  const note03ImgDir = path.join(rootDir, 'making', 'notes', 'images', '03');
-  const note05ImgDir = path.join(rootDir, 'making', 'notes', 'images', '05');
-  const note06ImgDir = path.join(rootDir, 'making', 'notes', 'images', '06');
-  const note07ImgDir = path.join(rootDir, 'making', 'notes', 'images', '07');
-  const note08ImgDir = path.join(rootDir, 'making', 'notes', 'images', '08');
-  const note09ImgDir = path.join(rootDir, 'making', 'notes', 'images', '09');
-  const note11ImgDir = path.join(rootDir, 'making', 'notes', 'images', '11');
+  const noteImgDir = path.join(rootDir, 'making', 'notes', 'images');
 
-  for (const dir of [manualImgDir, note02ImgDir, note03ImgDir, note05ImgDir, note06ImgDir, note07ImgDir, note08ImgDir, note09ImgDir, note11ImgDir]) {
+  for (const dir of [manualImgDir, noteImgDir]) {
     fs.mkdirSync(dir, { recursive: true });
   }
 
@@ -104,13 +97,13 @@ async function capture() {
 
     const relationOut = path.join(manualImgDir, '01_人物相関図_プレビュー.png');
     await relationSvg.screenshot({ path: relationOut });
-    fs.copyFileSync(relationOut, path.join(note02ImgDir, '01_人物相関図_プレビュー.png'));
+    fs.copyFileSync(relationOut, path.join(noteImgDir, '01_人物相関図_プレビュー.png'));
     console.log(`Saved: ${relationOut}`);
 
     // 2. Webエディター全体画面（人物相関図）
     const editorRelationOut = path.join(manualImgDir, '03_Webエディター_人物相関図.png');
     await page.screenshot({ path: editorRelationOut });
-    fs.copyFileSync(editorRelationOut, path.join(note03ImgDir, '03_Webエディター_人物相関図.png'));
+    fs.copyFileSync(editorRelationOut, path.join(noteImgDir, '03_Webエディター_人物相関図.png'));
     console.log(`Saved: ${editorRelationOut}`);
 
     // 3. 人物相関図（light テーマ切り替え）
@@ -121,6 +114,7 @@ async function capture() {
 
     const relationLightOut = path.join(manualImgDir, '05_人物相関図_ライトテーマ.png');
     await relationLightSvg.screenshot({ path: relationLightOut });
+    fs.copyFileSync(relationLightOut, path.join(noteImgDir, '05_人物相関図_ライトテーマ.png'));
     console.log(`Saved: ${relationLightOut}`);
 
     // 4. 家系図（DSL既定 sepia テーマ）への切り替え・撮影
@@ -132,13 +126,13 @@ async function capture() {
 
     const familyOut = path.join(manualImgDir, '02_家系図_プレビュー.png');
     await familySvg.screenshot({ path: familyOut });
-    fs.copyFileSync(familyOut, path.join(note02ImgDir, '02_家系図_プレビュー.png'));
+    fs.copyFileSync(familyOut, path.join(noteImgDir, '02_家系図_プレビュー.png'));
     console.log(`Saved: ${familyOut}`);
 
     // 5. Webエディター全体画面（家系図）
     const editorFamilyOut = path.join(manualImgDir, '04_Webエディター_家系図.png');
     await page.screenshot({ path: editorFamilyOut });
-    fs.copyFileSync(editorFamilyOut, path.join(note03ImgDir, '04_Webエディター_家系図.png'));
+    fs.copyFileSync(editorFamilyOut, path.join(noteImgDir, '04_Webエディター_家系図.png'));
     console.log(`Saved: ${editorFamilyOut}`);
 
     // 6. 間取り図（DSL既定 sepia テーマ）への切り替え・撮影
@@ -150,13 +144,13 @@ async function capture() {
 
     const floorOut = path.join(manualImgDir, '06_間取り図_プレビュー.png');
     await floorSvg.screenshot({ path: floorOut });
-    fs.copyFileSync(floorOut, path.join(note05ImgDir, '06_間取り図_プレビュー.png'));
+    fs.copyFileSync(floorOut, path.join(noteImgDir, '06_間取り図_プレビュー.png'));
     console.log(`Saved: ${floorOut}`);
 
     // 7. Webエディター全体画面（間取り図）
     const editorFloorOut = path.join(manualImgDir, '07_Webエディター_間取り図.png');
     await page.screenshot({ path: editorFloorOut });
-    fs.copyFileSync(editorFloorOut, path.join(note05ImgDir, '07_Webエディター_間取り図.png'));
+    fs.copyFileSync(editorFloorOut, path.join(noteImgDir, '07_Webエディター_間取り図.png'));
     console.log(`Saved: ${editorFloorOut}`);
 
     // 8. カクヨム式ルビ・傍点＆ルビ除去名寄せプレビュー
@@ -184,7 +178,7 @@ note for "猫乃わん太" "ルビ省略呼称で紐付け"`;
 
     const rubyOut = path.join(manualImgDir, '08_カクヨムルビ_傍点_プレビュー.png');
     await rubySvg.screenshot({ path: rubyOut });
-    fs.copyFileSync(rubyOut, path.join(note07ImgDir, '08_カクヨムルビ_傍点_プレビュー.png'));
+    fs.copyFileSync(rubyOut, path.join(noteImgDir, '08_カクヨムルビ_傍点_プレビュー.png'));
     console.log(`Saved: ${rubyOut}`);
 
     // 9. 文法エラー表示用 SVG（全角記号混入例）
@@ -205,13 +199,13 @@ alice --> bob : "信頼"`;
 
     const errorOut = path.join(manualImgDir, '09_文法エラー_プレビュー.png');
     await errorSvg.screenshot({ path: errorOut });
-    fs.copyFileSync(errorOut, path.join(note06ImgDir, '09_文法エラー_プレビュー.png'));
+    fs.copyFileSync(errorOut, path.join(noteImgDir, '09_文法エラー_プレビュー.png'));
     console.log(`Saved: ${errorOut}`);
 
     // 10. Webエディター全体画面（文法エラー時）
     const editorErrorOut = path.join(manualImgDir, '10_Webエディター_文法エラー.png');
     await page.screenshot({ path: editorErrorOut });
-    fs.copyFileSync(editorErrorOut, path.join(note06ImgDir, '10_Webエディター_文法エラー.png'));
+    fs.copyFileSync(editorErrorOut, path.join(noteImgDir, '10_Webエディター_文法エラー.png'));
     console.log(`Saved: ${editorErrorOut}`);
 
     // 11. Phase 3 簡略記法（ID未定義・引用符省略・属性キー省略・日本語値）プレビュー
@@ -243,7 +237,7 @@ room 2階廊下 [4x1] {
 
     const shorthandOut = path.join(manualImgDir, '11_簡略記法_プレビュー.png');
     await shorthandSvg.screenshot({ path: shorthandOut });
-    fs.copyFileSync(shorthandOut, path.join(note08ImgDir, '11_簡略記法_プレビュー.png'));
+    fs.copyFileSync(shorthandOut, path.join(noteImgDir, '11_簡略記法_プレビュー.png'));
     console.log(`Saved: ${shorthandOut}`);
 
     // 12. Phase 4 エイリアス（別呼称）と /n 複数行テキストプレビュー
@@ -273,7 +267,7 @@ note for わん太 : "魚に目がない/n《《特にマグロ》》が大好�
 
     const aliasOut = path.join(manualImgDir, '12_エイリアスと改行_プレビュー.png');
     await aliasSvg.screenshot({ path: aliasOut });
-    fs.copyFileSync(aliasOut, path.join(note09ImgDir, '12_エイリアスと改行_プレビュー.png'));
+    fs.copyFileSync(aliasOut, path.join(noteImgDir, '12_エイリアスと改行_プレビュー.png'));
     console.log(`Saved: ${aliasOut}`);
 
     // 13. Phase 5 textarea Tab インデント & 常時表示チートシート動作確認＋撮影
@@ -323,8 +317,42 @@ note for わん太 : "魚に目がない/n《《特にマグロ》》が大好�
 
     const cheatsheetOut = path.join(manualImgDir, '13_Webエディター_文法チートシート.png');
     await page.screenshot({ path: cheatsheetOut });
-    fs.copyFileSync(cheatsheetOut, path.join(note11ImgDir, '13_Webエディター_文法チートシート.png'));
+    fs.copyFileSync(cheatsheetOut, path.join(noteImgDir, '13_Webエディター_文法チートシート.png'));
     console.log(`Saved: ${cheatsheetOut}`);
+
+    // 14. 家系図（簡略・ルビ・エイリアス・複数行メモ記法）プレビュー
+    const familyShorthandDsl = `---
+title: 紅蓮王家 家系図（簡略・ルビ・エイリアス記法）
+theme: sepia
+---
+family
+
+"|アルフレッド《あるふれっど》王" 先王 [初代国王, 故人]
+エリザベス王妃 王妃 [正室, 故人]
+ローザ [側室]
+エドワード [第一王子]
+メアリー [第一王女]
+リチャード [第二王子]
+ソフィア [公爵令嬢]
+ジョージ [王太孫]
+
+先王 === 王妃 -> エドワード, メアリー
+先王 =.= ローザ -> リチャード
+エドワード === ソフィア -> ジョージ
+リチャード -.-> ルーカス
+note for ルーカス : "養子縁組により/n王家へ迎え入れ"`;
+
+    await page.selectOption('#theme-select', 'auto');
+    await page.fill('.code-textarea', familyShorthandDsl);
+    const familyShorthandSvg = page.locator('.novelaidraw-svg.nd-theme-sepia');
+    await familyShorthandSvg.locator('.nd-ruby').first().waitFor({ state: 'visible', timeout: 10000 });
+    await familyShorthandSvg.locator('.nd-note').first().waitFor({ state: 'visible', timeout: 10000 });
+    await page.waitForTimeout(300);
+
+    const familyShorthandOut = path.join(manualImgDir, '14_家系図_簡略記法_プレビュー.png');
+    await familyShorthandSvg.screenshot({ path: familyShorthandOut });
+    fs.copyFileSync(familyShorthandOut, path.join(noteImgDir, '14_家系図_簡略記法_プレビュー.png'));
+    console.log(`Saved: ${familyShorthandOut}`);
 
     await context.close();
   } finally {

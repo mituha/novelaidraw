@@ -2,7 +2,7 @@
 
 [← 開発仕様書一覧に戻る](./index.md) ｜ [ドキュメントトップ](../index.md)
 
-本書では、`novelaidraw`（`v0.6.0`）においてユーザーが記述した **テキスト形式の DSL（Domain Specific Language：ドメイン固有言語）** が、前処理・Langium による字句解析／構文解析を経て、レイアウトエンジンが扱えるプログラムデータ構造（**AST** → **Graph IR**）へ変換されるまでの仕組みと実装仕様を解説します。
+本書では、`novelaidraw`（`v0.6.0` 以降）においてユーザーが記述した **テキスト形式の DSL（Domain Specific Language：ドメイン固有言語）** が、前処理・Langium による字句解析／構文解析を経て、レイアウトエンジンが扱えるプログラムデータ構造（**AST** → **Graph IR**）へ変換されるまでの仕組みと実装仕様を解説します。
 
 > [!NOTE]
 > DSL やコンパイラの専門知識がない方でも全体像を追えるよう、各工程の役割を図解とともに順番に説明しています。
@@ -132,7 +132,7 @@ Langium に文字列を渡す直前に、2つの軽量な前処理（`frontmatte
 [frontmatter.ts](../../novelaidraw/src/parser/frontmatter.ts) の `extractFrontmatter(input)` は、入力全体から先頭の `--- ... ---` ブロックを `yaml` ライブラリで抽出します。
 
 1. **改行正規化**: `\r\n` を `\n` に統一します。
-2. **日英キー正規化**: `title` / `タイトル`、`theme` / `テーマ`、`direction` / `向き` の双方を受け付け、`VALID_THEMES`（`light`, `dark`, `sepia`）・`VALID_DIRECTIONS`（`DOWN`, `RIGHT`, `UP`, `LEFT`）で検証します。
+2. **日英キー正規化**: `title` / `タイトル`、`theme` / `テーマ`、`direction` / `向き`、`layout` / `レイアウト` の双方を受け付け、`VALID_THEMES`（`light`, `dark`, `sepia`）・`VALID_DIRECTIONS`（`DOWN`, `RIGHT`, `UP`, `LEFT`）・`VALID_LAYOUTS`（`organic`［互換: `全方位`］, `layered`［互換: `階層`］）で検証します。
 3. **`bodyStartLine` の保持**: フロントマターを取り除いた後の DSL 本体が**元テキストの何行目から始まるか**（`bodyStartLine`）を返します。後段のエラー報告時に `(errLine + bodyStartLine - 1)` を計算することで、ユーザーが見ているエディター行番号と完全に一致するエラー位置を報告できます。
 
 ### 3.2 Stage 2：行末 `;` 自動補完前処理（`preprocess.ts`）

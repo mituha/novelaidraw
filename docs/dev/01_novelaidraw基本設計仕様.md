@@ -2,17 +2,21 @@
 
 ## 1. 概要・目的
 
-`novelaidraw` は、小説執筆エディター `novelaide`（および `novelaid-editor`）のマークダウン表示ライブラリ [`novelaid-markdown`](../../novelaid-markdown/README.md) における図表表現を補完・拡張するために設計された、**小説執筆特化型ダイアグラム描画ライブラリ** です。
+`novelaidraw` は、小説執筆エディター `novelaide`（および `novelaid-editor`）のマークダウン表示ライブラリ [`novelaid-markdown`](../../../novelaid-markdown/README.md) における図表表現を補完・拡張するために設計された、**小説執筆特化型ダイアグラム描画ライブラリ** です。
 
-Mermaid.js や D2 のような汎用ダイアグラムツールはソフトウェア設計図向けであり、小説執筆で頻出する **人物相関図** や **家系図** の表現に課題がありました。`novelaidraw` は簡易的なテキスト（DSL）から、小説固有のメタデータ（ルビ、肩書、故人ステータス、婚姻関係、出生関係など）を美しく構造化した SVG 文字列を生成します。
+Mermaid.js や D2 のような汎用ダイアグラムツールはソフトウェア設計図向けであり、小説執筆で頻出する **人物相関図**・**家系図**・**間取り図** の表現に課題がありました。`novelaidraw` は簡易的なテキスト（DSL）から、小説固有のメタデータ（ルビ、傍点、肩書、故人ステータス、婚姻関係、出生関係、部屋やドアの開閉など）を美しく構造化した SVG 文字列を生成します。
 
-### 対象ダイアグラム（MVP）
+### 対象ダイアグラム
 1. **人物相関図（`relation`）**:
-   - キャラクターカード（名前、ルビ、肩書、色）およびグループ（勢力・所属組織）の階層表現。
-   - 単方向・双方向・破線・強調などの多様な関係矢印とラベル配置。
+   - キャラクターカード（名前、ルビ、傍点、肩書、色）およびグループ（勢力・所属組織）の階層表現。
+   - 360° 全方位配置（`organic` 既定）／階層固定配置（`layered`）と、単方向・双方向・破線・強調などの関係矢印および衝突回避ラベル配置。
 2. **家系図（`family`）**:
    - 婚姻関係（`===`：婚姻、`=.=`：事実婚・側室・離婚等）と親子分岐（`->`：実子、`-.->`：養子）の記述。
    - 夫婦の同世代横並び固定と、婚姻結合点を介した T 字型の世代別階層レイアウト。
+3. **間取り図・フロアプラン（`floor`）**:
+   - ミステリー小説の密室検証や舞台構造整理向けの建築見取り図。部屋（`room`）・窓（`window`）・家具（`item`）・人物配置（`person`）・ドア開閉軌跡（`open: in-left` 等）と施錠状態・動線矢印を 2 段階専用レイアウトで描画（詳細は [04_間取り図および人物配置機能仕様.md](./04_間取り図および人物配置機能仕様.md)）。
+4. **共通機能：吹き出し注釈（`note`）と日本語エラー表示**:
+   - 全 3 図種で利用できる引き出し線付き吹き出し（`note for <target>`）および、執筆者向けの日本語エラー案内用 SVG（`error-renderer.ts`）。
 
 ---
 
@@ -103,7 +107,7 @@ graph TD
 
 * **DOM 非依存 SVG 生成**: `document.createElementNS` を使わず文字列テンプレートで組み立てることで、CLI とブラウザで完全同一の出力を保証します。
 * **East Asian Width ベースの文字幅推定**: DOM の `getBBox()` に頼らず、全角文字・半角文字の幅比率から人物カード・ラベルサイズを算出します。
-* **3テーマ標準対応**: `novelaide` シリーズ設計理念に合わせ、`light` / `dark` / `sepia` の3テーマを `<svg>` 内 `<style>` の CSS 変数として出力します。
+* **3テーマ標準対応**: `novelaide` シリーズ設計理念に合わせ、`light` / `dark` / `sepia` の3テーマを `THEME_PALETTES` に基づくインライン属性（`fill` / `stroke` 等）として自己完結出力します（外部 CSS 非依存のため単体 SVG 閲覧およびブラウザ Canvas での PNG 変換でも色崩れしません）。
 
 ---
 
@@ -122,8 +126,14 @@ flowchart LR
 ### コアライブラリ公開 API（`novelaidraw`）
 
 ```typescript
-// 基本レンダリング（SVG文字列を返す）
+// 基本レンダリング（SVG文字列を返す。errorMode: 'svg' でエラー表示SVG返却にも対応）
 export function render(code: string, options?: RenderOptions): Promise<string>;
+
+// 例外を投げず { svg, hasError, diagnostics } を返す（React / エディター統合推奨）
+export function renderResult(code: string, options?: RenderOptions): Promise<RenderResult>;
+
+// レイアウトせず高速に構文診断情報配列を返す
+export function validate(code: string): NovelaidrawDiagnostic[];
 
 // 構文解析のみ（AST → Graph IR）
 export function parse(code: string): GraphIR;
@@ -133,7 +143,13 @@ export function layout(ir: GraphIR, options?: RenderOptions): Promise<Positioned
 
 // 座標確定済みグラフから SVG 文字列を生成
 export function renderSvgFromLayout(graph: PositionedGraph): string;
+
+// エラー表示用 SVG の判定・直接描画
+export function isErrorSvg(svg: string): boolean;
+export function renderErrorSvg(input: string, diagnostics: NovelaidrawDiagnostic[], options?: RenderOptions): string;
 ```
+
+* このほか、コアからはチートシート・図種判定（`SYNTAX_CHEATSHEET`, `detectDiagramKind`）、テキスト整形（`preprocessDsl`, `parseNovelRichText`, `stripNovelSyntax`, `splitDisplayLines`）、および `novelaide`（Monaco Editor）向けインテリセンス・Monarch 定義 API も公開しています（詳細は [05_小説執筆者向けDSL改善計画とエラー表示仕様.md](./05_小説執筆者向けDSL改善計画とエラー表示仕様.md) および [07_novelaide向けインテリセンス連携仕様.md](./07_novelaide向けインテリセンス連携仕様.md) を参照）。
 
 ### ラッパー・アプリ利用形態
 

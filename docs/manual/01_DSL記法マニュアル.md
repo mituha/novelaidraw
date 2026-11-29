@@ -2,7 +2,7 @@
 
 [← マニュアル一覧に戻る](./index.md) ｜ [🏠 ドキュメントトップ](../index.md) ｜ [🎨 Web ライブエディターで試す](https://mituha.github.io/novelaidraw/)
 
-`novelaidraw` は、小説執筆向けの **人物相関図（`relation`）** および **家系図（`family`）** をシンプルなテキストから SVG 図表として描画するための記法です。
+`novelaidraw` は、小説執筆向けの **人物相関図（`relation`）**・**家系図（`family`）**・**間取り図（`floor`）** および共通吹き出し注釈（`note`）を、シンプルなテキストから SVG 図表として描画するための記法です。
 
 ### Web ライブエディターでの試用
 
@@ -119,7 +119,7 @@ group hero_party "勇者一行" {
 | `---` | 矢印なしの無向実線 |
 
 * **関係属性 `[type: "..."]`（任意）**:
-  - `love`（恋愛・好意系カラー）、`rival`（敵対・ライバル系カラー）、`ally`（協力・同盟系カラー）、`family`（血縁・家族系カラー）等を指定できます。
+  - `love`（恋愛・好意系カラー）、`rival`（敵対・ライバル系カラー）、`hostile`（敵意系カラー）、`ally`（協力・同盟系カラー）、`trust`（信頼系カラー）、`family`（血縁・家族系カラー）等を指定できます。
 
 ### 3.4 人物相関図の記述例
 
@@ -132,17 +132,28 @@ theme: dark
 ---
 relation
 
-group hero_party "勇者一行" {
-  alice "アリス" [ruby: "ありす", role: "勇者", color: "#38bdf8"]
+group hero_party "勇者一行" 勇者チーム {
+  alice "有栖川《ありすがわ》アリス" アリス [role: "|勇者《ブレイブ》", color: "#38bdf8"]
   bob "ボブ" [role: "魔法使い"]
 }
 
-carol "キャロル" [role: "魔王", color: "#ef4444"]
+group demon_army "魔王軍" ["#ef4444"] {
+  carol "キャロル" [role: "魔王", color: "#ef4444"]
+  garnet "ガーネット" [role: "黒騎士", color: "#f97316"]
+}
 
-alice --> bob : "信頼" [type: ally]
-bob ==> alice : "片想い" [type: love]
-alice <--> carol : "宿敵" [type: rival]
+wanta "猫乃《ねこの》わん太","わん太" [role: "|相棒《バディ》", color: "#22c55e"]
+rei "神崎《かんざき》レイ" レイ [role: "情報屋"]
+
+アリス --> bob : "信頼" [type: ally]
+bob ==> アリス : "片想い" [type: love]
+アリス <--> carol : "《《宿敵》》" [type: rival]
 bob -.-> carol : "かつての師弟"
+アリス --> わん太 : "協力" [ally]
+レイ -.-> アリス : "裏取引"
+レイ -.-> garnet : "内通" [rival]
+carol --> garnet : "勅命"
+note for わん太 : "魚に目がない/n《《特にマグロ》》が大好物"
 ```
 
 #### 出力イメージ
@@ -226,7 +237,7 @@ edward === sophia -> george
 
 ![家系図の出力イメージ](./images/02_家系図_プレビュー.png)
 
-#### 簡略・ルビ・エイリアス・養子・複数行メモの活用例（`v0.8.0`）
+#### 簡略・ルビ・エイリアス・養子・複数行メモの活用例
 
 ID や属性キーを省略し、カタカナルビ（`|アルフレッド《あるふれっど》王`）・エイリアス（`先王`, `王妃`）・`deceased` キーワード・養子破線（`-.->`）・`/n` 改行メモを組み合わせた記述例です。
 

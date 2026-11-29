@@ -6,7 +6,7 @@
 
 本仕様書は、`novelaidraw` リポジトリにおける **GitHub Pages を用いた Web エディター（`novelaidraw-editor`）および公式ドキュメントの統合公開アーキテクチャ** を定義します。
 
-本リポジトリでは、Web 上からすぐに人物相関図・家系図を試せる体験を優先する **パターン A-2（ルート直下に Web エディター、`/docs/` 配下にドキュメント一式を併設）** を採用します。
+本リポジトリでは、Web 上からすぐに人物相関図・家系図・間取り図を試せる体験を優先する **パターン A-2（ルート直下に Web エディター、`/docs/` 配下にドキュメント一式を併設）** を採用します。
 
 ---
 
@@ -17,7 +17,7 @@
 
 | URL パス | 配信元・ビルド方式 | 内容 |
 | :--- | :--- | :--- |
-| `/` | `novelaidraw-editor/dist/*`（Vite SPA） | **`novelaidraw-editor`（人物相関図・家系図ライブプレビュー）** |
+| `/` | `novelaidraw-editor/dist/*`（Vite SPA） | **`novelaidraw-editor`（人物相関図・家系図・間取り図ライブプレビュー）** |
 | `/docs/` | `docs/index.md`（Jekyll） | ドキュメントポータルトップ |
 | `/docs/manual/` | `docs/manual/`（Jekyll） | DSL 記法マニュアル一覧・各マニュアル |
 | `/docs/dev/` | `docs/dev/`（Jekyll） | 開発仕様書一覧・設計仕様 |

@@ -12,8 +12,8 @@
 
 | パッケージ名 | ディレクトリ | 公開区分 | 説明 |
 | :--- | :--- | :--- | :--- |
-| **`novelaidraw`** | `novelaidraw/` | **公開（Public）** | コアライブラリ（Langium + ELKjs + SVG 出力） |
-| **`novelaidraw-react`** | `novelaidraw-react/` | **公開（Public）** | React コンポーネントラッパー（`<NovelaidrawDiagram />`） |
+| **`novelaidraw`** | `novelaidraw/` | **公開（Public）** | コアライブラリ（Langium + ELKjs + Pure TS Layout + SVG 出力 + インテリセンス API） |
+| **`novelaidraw-react`** | `novelaidraw-react/` | **公開（Public）** | React コンポーネントラッパー（`<NovelaidrawDiagram />`、ズーム／パン操作、PNG 出力 API） |
 | **`novelaidraw-cli`** | `novelaidraw-cli/` | **公開（Public）** | Node.js 用 CLI ラッパー（`novelaidraw` コマンド） |
 | `novelaidraw-editor` | `novelaidraw-editor/` | 非公開（`"private": true`） | GitHub Pages 向け Web ライブエディター SPA |
 | `novelaidraw-workspace` | `.`（ルート） | 非公開（`"private": true`） | npm workspaces 管理ルート |
@@ -111,5 +111,8 @@ npm view novelaidraw-cli version
 ```powershell
 npm version patch --no-git-tag-version -w novelaidraw
 ```
+
+> [!NOTE]
+> `0.x` 系のマイナーバージョンアップ（例：`0.9.x` → `0.10.0`）では SemVer 仕様上 `^0.9.1` が `0.10.0` と一致しません。そのため全ワークスペースへ `npm version minor --no-git-tag-version -w novelaidraw -w novelaidraw-react -w novelaidraw-cli -w novelaidraw-editor` を適用し、各依存パッケージの `"novelaidraw"` / `"novelaidraw-react"` レンジ表記および `package-lock.json` もあわせて新バージョンへ同期してください。
 
 ※将来的に GitHub Actions からの自動 publish を導入する場合は、npmjs.com で発行した Granular Access Token（`Bypass 2FA` 有効）を GitHub リポジトリの **Settings → Secrets and variables → Actions** に `NPM_TOKEN` として登録してください。

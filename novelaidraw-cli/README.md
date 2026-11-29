@@ -1,6 +1,6 @@
 # novelaidraw-cli
 
-小説向け人物相関図・家系図描画ライブラリ `novelaidraw` をコマンドラインから利用し、DSL テキストから SVG ファイルを生成するための **CLI ラッパー** です。
+小説向け人物相関図・家系図・間取り図描画ライブラリ `novelaidraw` をコマンドラインから利用し、DSL テキストから SVG ファイルを生成するための **CLI ラッパー** です。
 
 * 🎨 **[Web ライブエディター (GitHub Pages)](https://mituha.github.io/novelaidraw/)**
 * 📚 **[公式ドキュメントポータル](https://mituha.github.io/novelaidraw/docs/)**
@@ -44,6 +44,7 @@ cat diagram.ndraw | novelaidraw - --theme sepia --direction DOWN -o out.svg
 | :--- | :--- |
 | `-o, --out <file>` | 出力 SVG ファイルパス（省略時は標準出力へ出力） |
 | `-t, --theme <theme>` | テーマを上書き（`light` \| `dark` \| `sepia`） |
+| `-l, --layout <mode>` | 相関図レイアウト方式を上書き（`organic` \| `layered`） |
 | `-d, --direction <dir>` | 展開方向を上書き（`DOWN` \| `RIGHT` \| `UP` \| `LEFT`） |
 | `-h, --help` | ヘルプメッセージを表示 |
 

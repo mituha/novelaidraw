@@ -26,6 +26,8 @@
   - Frontmatter 分離から行末 `;` 補完、`novelaidraw.langium` の字句・構文解析、2パス名寄せ・属性推論による Graph IR 構築まで、現在のパーサー全体の仕組みを図解で解説。
 * [第11回：常時表示の文法チートシートと textarea の Tab インデント実装（Phase 5）](./11_常時表示の文法チートシートとtextareaのTabインデント実装.md)
   - Web エディターへの Monaco 非導入判断（`novelaide` 連携との役割分担）、編集中の図種に応じた常時表示・クリック挿入チートシート、および Undo 維持付き `Tab` / `Shift+Tab` / `Enter` インデント実装（`v0.7.0`）。
+* [第12回：novelaide 連携に向けたインテリセンス補助 API と全 6 フェーズの総まとめ（Phase 6）](./12_novelaide連携に向けたインテリセンス補助APIと全6フェーズの総まとめ.md)
+  - Markdown 内 `novelaidraw` ブロック抽出、入力途中エラー耐性付きシンボル抽出・コンテキスト補完・エイリアスホバー・Monaco マーカー変換・Monarch 定義（`v0.8.0`）と Phase 1〜6 の総括。
 
 ## 関連ドキュメント
 
@@ -35,4 +37,5 @@
 * [間取り図および人物配置機能仕様書](../../docs/dev/04_間取り図および人物配置機能仕様.md)
 * [小説執筆者向け DSL 改善計画・エラー表示仕様書](../../docs/dev/05_小説執筆者向けDSL改善計画とエラー表示仕様.md)
 * [DSL パーサーと Langium 構文解析技術仕様書](../../docs/dev/06_DSLパーサーとLangium構文解析技術仕様.md)
+* [novelaide 向けインテリセンス連携仕様書](../../docs/dev/07_novelaide向けインテリセンス連携仕様.md)
 * [DSL 記法マニュアル](../../docs/manual/01_DSL記法マニュアル.md)

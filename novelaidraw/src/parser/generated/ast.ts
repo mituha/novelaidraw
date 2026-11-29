@@ -52,7 +52,7 @@ export type NovelaidrawKeywordNames =
 export type NovelaidrawTokenNames = NovelaidrawTerminalNames | NovelaidrawKeywordNames;
 
 export interface AttributeBlock extends langium.AstNode {
-    readonly $container: FamilyIdentifierStatement | FloorIdentifierStatement | ItemDecl | NoteDecl | PersonDecl | RelationIdentifierStatement | RoomDecl | WindowDecl;
+    readonly $container: FamilyIdentifierStatement | FloorIdentifierStatement | FloorStringStatement | ItemDecl | NoteDecl | PersonDecl | RelationIdentifierStatement | RelationStringStatement | RoomDecl | WindowDecl;
     readonly $type: 'AttributeBlock';
     entries: Array<AttributeEntry>;
 }
@@ -118,11 +118,11 @@ export interface FamilyIdentifierStatement extends langium.AstNode {
     readonly $type: 'FamilyIdentifierStatement';
     attrs?: AttributeBlock;
     childOp?: ParentChildOp;
-    children: Array<string>;
+    children: Array<NodeRef>;
     displayName?: string;
     id: string;
     marriage?: MarriageOp;
-    partner?: string;
+    partner?: NodeRef;
 }
 
 export const FamilyIdentifierStatement = {
@@ -140,7 +140,7 @@ export function isFamilyIdentifierStatement(item: unknown): item is FamilyIdenti
     return reflection.isInstance(item, FamilyIdentifierStatement.$type);
 }
 
-export type FamilyStatement = FamilyIdentifierStatement | NoteDecl;
+export type FamilyStatement = FamilyIdentifierStatement | FamilyStringStatement | NoteDecl;
 
 export const FamilyStatement = {
     $type: 'FamilyStatement'
@@ -148,6 +148,29 @@ export const FamilyStatement = {
 
 export function isFamilyStatement(item: unknown): item is FamilyStatement {
     return reflection.isInstance(item, FamilyStatement.$type);
+}
+
+export interface FamilyStringStatement extends langium.AstNode {
+    readonly $container: FamilyDiagram;
+    readonly $type: 'FamilyStringStatement';
+    childOp?: ParentChildOp;
+    children: Array<NodeRef>;
+    id: string;
+    marriage?: MarriageOp;
+    partner?: NodeRef;
+}
+
+export const FamilyStringStatement = {
+    $type: 'FamilyStringStatement',
+    childOp: 'childOp',
+    children: 'children',
+    id: 'id',
+    marriage: 'marriage',
+    partner: 'partner'
+} as const;
+
+export function isFamilyStringStatement(item: unknown): item is FamilyStringStatement {
+    return reflection.isInstance(item, FamilyStringStatement.$type);
 }
 
 export interface FloorDiagram extends langium.AstNode {
@@ -174,7 +197,7 @@ export interface FloorIdentifierStatement extends langium.AstNode {
     edgeAttrs?: AttributeBlock;
     edgeLabel?: string;
     id: string;
-    target?: string;
+    target?: NodeRef;
 }
 
 export const FloorIdentifierStatement = {
@@ -193,7 +216,7 @@ export function isFloorIdentifierStatement(item: unknown): item is FloorIdentifi
     return reflection.isInstance(item, FloorIdentifierStatement.$type);
 }
 
-export type FloorStatement = FloorIdentifierStatement | ItemDecl | NoteDecl | PersonDecl | RoomDecl | WindowDecl;
+export type FloorStatement = FloorIdentifierStatement | FloorStringStatement | ItemDecl | NoteDecl | PersonDecl | RoomDecl | WindowDecl;
 
 export const FloorStatement = {
     $type: 'FloorStatement'
@@ -201,6 +224,31 @@ export const FloorStatement = {
 
 export function isFloorStatement(item: unknown): item is FloorStatement {
     return reflection.isInstance(item, FloorStatement.$type);
+}
+
+export interface FloorStringStatement extends langium.AstNode {
+    readonly $container: FloorDiagram;
+    readonly $type: 'FloorStringStatement';
+    arrow?: RelationArrow;
+    connType?: IdentifierOrKeyword;
+    edgeAttrs?: AttributeBlock;
+    edgeLabel?: string;
+    id: string;
+    target: NodeRef;
+}
+
+export const FloorStringStatement = {
+    $type: 'FloorStringStatement',
+    arrow: 'arrow',
+    connType: 'connType',
+    edgeAttrs: 'edgeAttrs',
+    edgeLabel: 'edgeLabel',
+    id: 'id',
+    target: 'target'
+} as const;
+
+export function isFloorStringStatement(item: unknown): item is FloorStringStatement {
+    return reflection.isInstance(item, FloorStringStatement.$type);
 }
 
 export interface GroupDecl extends langium.AstNode {
@@ -253,12 +301,18 @@ export function isMarriageOp(item: unknown): item is MarriageOp {
     return item === '===' || item === '=.=';
 }
 
+export type NodeRef = string;
+
+export function isNodeRef(item: unknown): item is NodeRef {
+    return (typeof item === 'string' && (/[a-zA-Z_][a-zA-Z0-9_]*/.test(item) || /"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/.test(item)));
+}
+
 export interface NoteDecl extends langium.AstNode {
     readonly $container: FamilyDiagram | FloorDiagram | GroupDecl | RelationDiagram | RoomDecl;
     readonly $type: 'NoteDecl';
     attrs?: AttributeBlock;
     id?: string;
-    target?: string;
+    target?: NodeRef;
     text: string;
 }
 
@@ -334,7 +388,7 @@ export interface RelationIdentifierStatement extends langium.AstNode {
     edgeAttrs?: AttributeBlock;
     edgeLabel?: string;
     id: string;
-    target?: string;
+    target?: NodeRef;
 }
 
 export const RelationIdentifierStatement = {
@@ -352,7 +406,7 @@ export function isRelationIdentifierStatement(item: unknown): item is RelationId
     return reflection.isInstance(item, RelationIdentifierStatement.$type);
 }
 
-export type RelationStatement = GroupDecl | NoteDecl | RelationIdentifierStatement;
+export type RelationStatement = GroupDecl | NoteDecl | RelationIdentifierStatement | RelationStringStatement;
 
 export const RelationStatement = {
     $type: 'RelationStatement'
@@ -360,6 +414,29 @@ export const RelationStatement = {
 
 export function isRelationStatement(item: unknown): item is RelationStatement {
     return reflection.isInstance(item, RelationStatement.$type);
+}
+
+export interface RelationStringStatement extends langium.AstNode {
+    readonly $container: GroupDecl | RelationDiagram;
+    readonly $type: 'RelationStringStatement';
+    arrow: RelationArrow;
+    edgeAttrs?: AttributeBlock;
+    edgeLabel?: string;
+    id: string;
+    target: NodeRef;
+}
+
+export const RelationStringStatement = {
+    $type: 'RelationStringStatement',
+    arrow: 'arrow',
+    edgeAttrs: 'edgeAttrs',
+    edgeLabel: 'edgeLabel',
+    id: 'id',
+    target: 'target'
+} as const;
+
+export function isRelationStringStatement(item: unknown): item is RelationStringStatement {
+    return reflection.isInstance(item, RelationStringStatement.$type);
 }
 
 export interface RoomDecl extends langium.AstNode {
@@ -419,9 +496,11 @@ export type NovelaidrawAstType = {
     FamilyDiagram: FamilyDiagram
     FamilyIdentifierStatement: FamilyIdentifierStatement
     FamilyStatement: FamilyStatement
+    FamilyStringStatement: FamilyStringStatement
     FloorDiagram: FloorDiagram
     FloorIdentifierStatement: FloorIdentifierStatement
     FloorStatement: FloorStatement
+    FloorStringStatement: FloorStringStatement
     GroupDecl: GroupDecl
     ItemDecl: ItemDecl
     NoteDecl: NoteDecl
@@ -429,6 +508,7 @@ export type NovelaidrawAstType = {
     RelationDiagram: RelationDiagram
     RelationIdentifierStatement: RelationIdentifierStatement
     RelationStatement: RelationStatement
+    RelationStringStatement: RelationStringStatement
     RoomDecl: RoomDecl
     RoomInnerStatement: RoomInnerStatement
     WindowDecl: WindowDecl
@@ -515,6 +595,32 @@ export class NovelaidrawAstReflection extends langium.AbstractAstReflection {
             },
             superTypes: []
         },
+        FamilyStringStatement: {
+            name: FamilyStringStatement.$type,
+            properties: {
+                childOp: {
+                    name: FamilyStringStatement.childOp,
+                    optional: true
+                },
+                children: {
+                    name: FamilyStringStatement.children,
+                    defaultValue: [],
+                    optional: true
+                },
+                id: {
+                    name: FamilyStringStatement.id
+                },
+                marriage: {
+                    name: FamilyStringStatement.marriage,
+                    optional: true
+                },
+                partner: {
+                    name: FamilyStringStatement.partner,
+                    optional: true
+                }
+            },
+            superTypes: [FamilyStatement.$type]
+        },
         FloorDiagram: {
             name: FloorDiagram.$type,
             properties: {
@@ -568,6 +674,34 @@ export class NovelaidrawAstReflection extends langium.AbstractAstReflection {
             properties: {
             },
             superTypes: []
+        },
+        FloorStringStatement: {
+            name: FloorStringStatement.$type,
+            properties: {
+                arrow: {
+                    name: FloorStringStatement.arrow,
+                    optional: true
+                },
+                connType: {
+                    name: FloorStringStatement.connType,
+                    optional: true
+                },
+                edgeAttrs: {
+                    name: FloorStringStatement.edgeAttrs,
+                    optional: true
+                },
+                edgeLabel: {
+                    name: FloorStringStatement.edgeLabel,
+                    optional: true
+                },
+                id: {
+                    name: FloorStringStatement.id
+                },
+                target: {
+                    name: FloorStringStatement.target
+                }
+            },
+            superTypes: [FloorStatement.$type]
         },
         GroupDecl: {
             name: GroupDecl.$type,
@@ -691,6 +825,29 @@ export class NovelaidrawAstReflection extends langium.AbstractAstReflection {
             properties: {
             },
             superTypes: []
+        },
+        RelationStringStatement: {
+            name: RelationStringStatement.$type,
+            properties: {
+                arrow: {
+                    name: RelationStringStatement.arrow
+                },
+                edgeAttrs: {
+                    name: RelationStringStatement.edgeAttrs,
+                    optional: true
+                },
+                edgeLabel: {
+                    name: RelationStringStatement.edgeLabel,
+                    optional: true
+                },
+                id: {
+                    name: RelationStringStatement.id
+                },
+                target: {
+                    name: RelationStringStatement.target
+                }
+            },
+            superTypes: [RelationStatement.$type]
         },
         RoomDecl: {
             name: RoomDecl.$type,

@@ -46,6 +46,12 @@ import { renderSvgFromLayout } from './renderer/svg-renderer';
 import type { GraphIR, NovelaidrawDiagnostic, PositionedGraph, RenderOptions, RenderResult } from './types';
 
 export { NovelaidrawError, isErrorSvg, renderErrorSvg };
+export {
+  hasRubyOrBouten,
+  parseNovelRichText,
+  stripNovelSyntax,
+  type RichTextSegment
+} from './utils/novel-text';
 
 /**
  * novelaidraw DSL 文字列を構文検証し、構造化診断情報配列を返す

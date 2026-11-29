@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { NovelaidrawError, validate } from '../index';
+import {
+  NovelaidrawError,
+  hasRubyOrBouten,
+  parseNovelRichText,
+  stripNovelSyntax,
+  validate
+} from '../index';
 import { parseNovelaidraw } from '../parser/ast-to-ir';
 import { extractFrontmatter } from '../parser/frontmatter';
 
@@ -352,5 +358,68 @@ alice "アリス"`;
     });
     expect(diags[0].message).toContain('未対応のテーマ指定');
     expect(() => parseNovelaidraw(badFrontmatter)).toThrow(NovelaidrawError);
+  });
+});
+
+describe('Kakuyomu ruby & bouten syntax (novel-text & canonical identification)', () => {
+  it('パイプ付き・パイプ省略ルビ・傍点のセグメント分割とルビ除去ができる', () => {
+    expect(parseNovelRichText('|猫乃《ねこの》わん太')).toEqual([
+      { kind: 'ruby', base: '猫乃', ruby: 'ねこの' },
+      { kind: 'text', text: 'わん太' }
+    ]);
+    expect(parseNovelRichText('猫乃《ねこの》わん太')).toEqual([
+      { kind: 'ruby', base: '猫乃', ruby: 'ねこの' },
+      { kind: 'text', text: 'わん太' }
+    ]);
+    expect(parseNovelRichText('｜相棒《バディ》と《《秘密》》')).toEqual([
+      { kind: 'ruby', base: '相棒', ruby: 'バディ' },
+      { kind: 'text', text: 'と' },
+      { kind: 'bouten', text: '秘密' }
+    ]);
+
+    expect(stripNovelSyntax('|猫乃《ねこの》わん太')).toBe('猫乃わん太');
+    expect(stripNovelSyntax('猫乃《ねこの》わん太')).toBe('猫乃わん太');
+    expect(stripNovelSyntax('《《黒幕》》')).toBe('黒幕');
+    expect(hasRubyOrBouten('アリス')).toBe(false);
+    expect(hasRubyOrBouten('猫乃《ねこの》わん太')).toBe(true);
+  });
+
+  it('ルビを除いた正規化名で同一人物を識別し、[ruby] 属性省略でも保持できる', () => {
+    const dsl = `relation
+wanta "猫乃《ねこの》わん太" [role: "|相棒《バディ》"]
+alice "|有栖川《ありすがわ》アリス"
+
+alice --> "猫乃わん太" : "信頼"
+"猫乃《ねこの》わん太" -.-> "有栖川アリス" : "忠誠"
+note for "猫乃わん太" "主人公の仲間"
+`;
+
+    const ir = parseNovelaidraw(dsl);
+    // 名寄せされて wanta と alice の 2 ノードのみになること
+    expect(ir.nodes).toHaveLength(2);
+    const wanta = ir.nodes.find((n) => n.id === 'wanta')!;
+    expect(wanta.name).toBe('猫乃《ねこの》わん太');
+    expect(wanta.canonicalName).toBe('猫乃わん太');
+    expect(wanta.ruby).toBeUndefined();
+
+    expect(ir.edges).toHaveLength(2);
+    expect(ir.edges[0]).toMatchObject({ from: 'alice', to: 'wanta', label: '信頼' });
+    expect(ir.edges[1]).toMatchObject({ from: 'wanta', to: 'alice', label: '忠誠' });
+
+    expect(ir.notes).toHaveLength(1);
+    expect(ir.notes[0]).toMatchObject({ targetId: 'wanta', text: '主人公の仲間' });
+  });
+
+  it('ID未省略の文字列参照がルビ無し先・ルビ付き後の順でも同一ノードに統合・昇格される', () => {
+    const dsl = `relation
+"猫乃わん太" --> alice : "呼びかけ"
+"猫乃《ねこの》わん太" ==> alice : "《《決意》》"
+`;
+    const ir = parseNovelaidraw(dsl);
+    expect(ir.nodes.map((n) => n.id)).toEqual(['猫乃わん太', 'alice']);
+    const wanta = ir.nodes[0];
+    expect(wanta.name).toBe('猫乃《ねこの》わん太');
+    expect(wanta.canonicalName).toBe('猫乃わん太');
+    expect(ir.edges.every((e) => e.from === '猫乃わん太')).toBe(true);
   });
 });

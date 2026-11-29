@@ -63,6 +63,8 @@ export interface DiagramMetadata {
 export interface PersonNodeIR {
   id: string;
   name: string;
+  /** ルビ・傍点等を除いた文法的識別のための正規化名 */
+  canonicalName?: string;
   ruby?: string;
   role?: string;
   color?: string;

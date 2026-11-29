@@ -14,6 +14,7 @@ import type {
   PositionedPersonNode,
   PositionedRoom
 } from '../types';
+import { hasRubyOrBouten } from '../utils/novel-text';
 import { layoutNotes, type BoxRect } from './note-layout';
 import { estimateTextWidth } from './text-measure';
 
@@ -210,9 +211,10 @@ function layoutRoomGrid(
  * 家具アイテムの表示サイズを算出する
  */
 function measureItemBox(label: string, shape: string): { width: number; height: number } {
+  const extraH = hasRubyOrBouten(label) ? 10 : 0;
   if (shape === 'mark') {
     const lw = estimateTextWidth(label, 11);
-    return { width: Math.max(48, lw + 12), height: 42 };
+    return { width: Math.max(48, lw + 12), height: 42 + extraH };
   }
   if (shape === 'circle') {
     const lw = estimateTextWidth(label, 11);
@@ -221,10 +223,10 @@ function measureItemBox(label: string, shape: string): { width: number; height: 
   }
   if (shape === 'stairs') {
     const lw = estimateTextWidth(label, 11);
-    return { width: Math.max(76, lw + 20), height: 40 };
+    return { width: Math.max(76, lw + 20), height: 40 + extraH };
   }
   const lw = estimateTextWidth(label, 11);
-  return { width: Math.max(74, lw + 22), height: 34 };
+  return { width: Math.max(74, lw + 22), height: 34 + extraH };
 }
 
 /**
@@ -234,9 +236,11 @@ function measureFloorPersonBox(name: string, role?: string, status?: string): { 
   const displayName = status === 'deceased' ? `† ${name}` : name;
   const nw = estimateTextWidth(displayName, 12);
   const rw = role ? estimateTextWidth(role, 10) : 0;
+  const nameExtra = hasRubyOrBouten(name) ? 10 : 0;
+  const roleExtra = role && hasRubyOrBouten(role) ? 6 : 0;
   return {
     width: Math.max(82, Math.max(nw, rw) + 34),
-    height: role ? 40 : 28
+    height: (role ? 40 : 28) + nameExtra + roleExtra
   };
 }
 

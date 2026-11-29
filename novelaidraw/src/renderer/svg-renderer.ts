@@ -1,4 +1,5 @@
 import type { PositionedGraph } from '../types';
+import { hasRubyOrBouten } from '../utils/novel-text';
 import { renderEdges } from './edge-renderer';
 import {
   renderCompass,
@@ -10,7 +11,8 @@ import {
   renderWindow
 } from './floor-renderer';
 import { renderGroupNode, renderPersonNode, renderUnionNode } from './node-renderer';
-import { escapeXml, THEME_PALETTES } from './themes';
+import { renderRichTextSvg } from './rich-text';
+import { THEME_PALETTES } from './themes';
 
 /**
  * レイアウト確定済みの PositionedGraph から自己完結した SVG 文字列を生成する
@@ -45,7 +47,16 @@ export function renderSvgFromLayout(graph: PositionedGraph): string {
   }
 
   const titleSvg = graph.title
-    ? `<text class="nd-title" x="${width / 2}" y="30" text-anchor="middle" fill="${palette.titleColor}" font-size="18" font-weight="700">${escapeXml(graph.title)}</text>`
+    ? renderRichTextSvg(graph.title, {
+        x: width / 2,
+        y: hasRubyOrBouten(graph.title) ? 35 : 30,
+        textAnchor: 'middle',
+        fill: palette.titleColor,
+        fontSize: 18,
+        fontWeight: 700,
+        className: 'nd-title',
+        rubyFill: palette.textSecondary
+      })
     : '';
 
   const contentTransform = offsetY > 0 ? ` transform="translate(0, ${offsetY})"` : '';

@@ -1,4 +1,6 @@
 import type { Point2D, PositionedEdge } from '../types';
+import { hasRubyOrBouten } from '../utils/novel-text';
+import { renderRichTextSvg } from './rich-text';
 import { buildRelationSpline, type RelationSplineOptions } from './spline';
 import { escapeXml, type ThemePalette } from './themes';
 
@@ -263,11 +265,19 @@ export function renderEdges(
       const newCy = splineAnchor.y + deltaY;
       const boxX = newCx - lbl.width / 2;
       const boxY = newCy - lbl.height / 2;
+      const lblTextY = Number((newCy + 4 + (hasRubyOrBouten(lbl.text) ? 4 : 0)).toFixed(1));
 
       elements.push(
         `<g class="nd-edge-label" data-edge-id="${escapeXml(edge.id)}">
   <rect x="${boxX.toFixed(1)}" y="${boxY.toFixed(1)}" width="${lbl.width}" height="${lbl.height}" rx="6" ry="6" fill="${palette.edgeLabelBg}" stroke="${palette.edgeLabelBorder}" stroke-width="1" opacity="0.94" />
-  <text x="${newCx.toFixed(1)}" y="${(newCy + 4).toFixed(1)}" text-anchor="middle" fill="${palette.textPrimary}" font-size="12">${escapeXml(lbl.text)}</text>
+  ${renderRichTextSvg(lbl.text, {
+    x: Number(newCx.toFixed(1)),
+    y: lblTextY,
+    textAnchor: 'middle',
+    fill: palette.textPrimary,
+    fontSize: 12,
+    rubyFill: palette.textSecondary
+  })}
 </g>`
       );
     }

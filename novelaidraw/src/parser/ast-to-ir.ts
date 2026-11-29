@@ -20,6 +20,7 @@ import type {
   RelationArrowKind,
   RelationEdgeIR
 } from '../types';
+import { hasRubyOrBouten, stripNovelSyntax } from '../utils/novel-text';
 import {
   createDiagnostic,
   getLineText,
@@ -140,14 +141,21 @@ function parseGridSize(raw?: string): { gridW: number; gridH: number } | undefin
 function parseNoteDecl(
   stmt: NoteDecl,
   noteSeq: () => number,
-  defaultRoomId?: string
+  defaultRoomId?: string,
+  resolveTarget?: (rawTarget: string) => string
 ): NoteIR {
   const attrs = extractAttributes(stmt.attrs);
   const id = stmt.id ?? `note_${noteSeq()}`;
+  const rawTarget = stmt.target !== undefined ? normalizeAttrValue(stmt.target) : undefined;
+  const targetId = rawTarget !== undefined
+    ? (resolveTarget ? resolveTarget(rawTarget) : stripNovelSyntax(rawTarget))
+    : undefined;
+  const roomRef = attrs.in !== undefined ? stripNovelSyntax(attrs.in) : defaultRoomId;
+
   return {
     id,
-    targetId: stmt.target,
-    roomId: attrs.in ?? defaultRoomId,
+    targetId,
+    roomId: roomRef,
     text: stmt.text,
     at: normalizeCompass(attrs.at),
     color: attrs.color,
@@ -156,30 +164,54 @@ function parseNoteDecl(
 }
 
 /**
- * 人物ノード管理マップに対する登録・マージ用ヘルパー
+ * 人物ノード管理マップに対する登録・ルビ除去名寄せ・マージ用ヘルパー
  */
 class NodeRegistry {
   private readonly map = new Map<string, PersonNodeIR>();
+  private readonly byCanonical = new Map<string, string>();
 
-  has(id: string): boolean {
-    return this.map.has(id);
+  /**
+   * 生のIDまたは引用符付き/ルビ付き文字列から既存の登録ID（未登録時はルビ除去ID）を解決する
+   */
+  resolveId(rawIdOrName: string): string {
+    const unquoted = normalizeAttrValue(rawIdOrName);
+    if (this.map.has(unquoted)) return unquoted;
+
+    const stripped = stripNovelSyntax(unquoted);
+    if (this.map.has(stripped)) return stripped;
+
+    return this.byCanonical.get(stripped) ?? stripped;
   }
 
-  ensure(id: string): PersonNodeIR {
+  has(idOrName: string): boolean {
+    const resolved = this.resolveId(idOrName);
+    return this.map.has(resolved);
+  }
+
+  ensure(rawIdOrName: string): PersonNodeIR {
+    const unquoted = normalizeAttrValue(rawIdOrName);
+    const id = this.resolveId(unquoted);
+    const canonical = stripNovelSyntax(unquoted);
     let existing = this.map.get(id);
     if (!existing) {
       existing = {
         id,
-        name: id,
+        name: unquoted,
+        canonicalName: canonical,
         attributes: {}
       };
       this.map.set(id, existing);
+      this.byCanonical.set(canonical, id);
+      this.byCanonical.set(stripNovelSyntax(id), id);
+    } else if (!hasRubyOrBouten(existing.name) && hasRubyOrBouten(unquoted)) {
+      // ルビなしの仮登録後にルビ付き呼称が現れた場合は表示名をルビ付きに昇格
+      existing.name = unquoted;
     }
     return existing;
   }
 
   upsert(
-    id: string,
+    rawIdOrName: string,
     opts: {
       name?: string;
       attrs?: Record<string, string>;
@@ -187,9 +219,18 @@ class NodeRegistry {
       roomId?: string;
     }
   ): PersonNodeIR {
-    const node = this.ensure(id);
+    const node = this.ensure(rawIdOrName);
     if (opts.name !== undefined) {
-      node.name = opts.name;
+      const nextCanonical = stripNovelSyntax(opts.name);
+      const keepExistingRuby =
+        hasRubyOrBouten(node.name) &&
+        !hasRubyOrBouten(opts.name) &&
+        nextCanonical === node.canonicalName;
+      if (!keepExistingRuby) {
+        node.name = opts.name;
+        node.canonicalName = nextCanonical;
+      }
+      this.byCanonical.set(node.canonicalName ?? nextCanonical, node.id);
     }
     if (opts.groupId !== undefined) {
       node.groupId = opts.groupId;
@@ -203,7 +244,7 @@ class NodeRegistry {
       if (opts.attrs.role !== undefined) node.role = opts.attrs.role;
       if (opts.attrs.color !== undefined) node.color = opts.attrs.color;
       if (opts.attrs.status !== undefined) node.status = opts.attrs.status;
-      if (opts.attrs.in !== undefined) node.roomId = opts.attrs.in;
+      if (opts.attrs.in !== undefined) node.roomId = stripNovelSyntax(opts.attrs.in);
       const at = normalizeCompass(opts.attrs.at);
       if (at !== undefined) node.at = at;
     }
@@ -410,17 +451,17 @@ function buildRelationIR(statements: RelationStatement[], metadata: DiagramMetad
         }
         walk(stmt.statements, stmt.id);
       } else if (isNoteDecl(stmt)) {
-        notes.push(parseNoteDecl(stmt, () => noteSeq++));
+        notes.push(parseNoteDecl(stmt, () => noteSeq++, undefined, (t) => registry.resolveId(t)));
       } else {
-        // RelationIdentifierStatement
+        // RelationIdentifierStatement / RelationStringStatement
         if (stmt.arrow && stmt.target) {
-          registry.ensure(stmt.id);
-          registry.ensure(stmt.target);
+          const fromNode = registry.ensure(stmt.id);
+          const toNode = registry.ensure(stmt.target);
           const edgeAttrs = extractAttributes(stmt.edgeAttrs);
           edges.push({
             id: `e_${edgeSeq++}`,
-            from: stmt.id,
-            to: stmt.target,
+            from: fromNode.id,
+            to: toNode.id,
             arrow: stmt.arrow as RelationArrowKind,
             label: stmt.edgeLabel,
             type: edgeAttrs.type,
@@ -428,9 +469,11 @@ function buildRelationIR(statements: RelationStatement[], metadata: DiagramMetad
             attributes: edgeAttrs
           });
         } else {
-          const attrs = extractAttributes(stmt.attrs);
+          const rawDisplayName = 'displayName' in stmt ? stmt.displayName : undefined;
+          const rawAttrs = 'attrs' in stmt ? stmt.attrs : undefined;
+          const attrs = extractAttributes(rawAttrs);
           const node = registry.upsert(stmt.id, {
-            name: stmt.displayName,
+            name: rawDisplayName,
             attrs,
             groupId: currentGroupId
           });
@@ -472,38 +515,36 @@ function buildFamilyIR(
 
   for (const stmt of statements) {
     if (isNoteDecl(stmt)) {
-      notes.push(parseNoteDecl(stmt, () => noteSeq++));
+      notes.push(parseNoteDecl(stmt, () => noteSeq++, undefined, (t) => registry.resolveId(t)));
       continue;
     }
 
     if (stmt.marriage && stmt.partner) {
-      registry.ensure(stmt.id);
-      registry.ensure(stmt.partner);
-      for (const childId of stmt.children) {
-        registry.ensure(childId);
-      }
+      const p1 = registry.ensure(stmt.id).id;
+      const p2 = registry.ensure(stmt.partner).id;
+      const children = stmt.children.map((c) => registry.ensure(c).id);
       unions.push({
         id: `u_${unionSeq++}`,
-        partners: [stmt.id, stmt.partner],
+        partners: [p1, p2],
         marriageKind: stmt.marriage as MarriageKind,
         childKind: stmt.childOp as ParentChildKind | undefined,
-        children: [...stmt.children]
+        children
       });
     } else if (stmt.childOp && stmt.children.length > 0) {
-      registry.ensure(stmt.id);
-      for (const childId of stmt.children) {
-        registry.ensure(childId);
-      }
+      const p1 = registry.ensure(stmt.id).id;
+      const children = stmt.children.map((c) => registry.ensure(c).id);
       unions.push({
         id: `u_${unionSeq++}`,
-        partners: [stmt.id],
+        partners: [p1],
         childKind: stmt.childOp as ParentChildKind,
-        children: [...stmt.children]
+        children
       });
     } else {
-      const attrs = extractAttributes(stmt.attrs);
+      const rawDisplayName = 'displayName' in stmt ? stmt.displayName : undefined;
+      const rawAttrs = 'attrs' in stmt ? stmt.attrs : undefined;
+      const attrs = extractAttributes(rawAttrs);
       registry.upsert(stmt.id, {
-        name: stmt.displayName,
+        name: rawDisplayName,
         attrs
       });
     }
@@ -529,8 +570,10 @@ function buildFloorIR(
   const registry = new NodeRegistry();
   const rooms: FloorRoomIR[] = [];
   const roomMap = new Map<string, FloorRoomIR>();
+  const roomByCanonical = new Map<string, string>();
   const explicitSizeRooms = new Set<string>();
   const itemIds = new Set<string>();
+  const itemByCanonical = new Map<string, string>();
   const connections: FloorConnectionIR[] = [];
   const edges: RelationEdgeIR[] = [];
   const notes: NoteIR[] = [];
@@ -540,7 +583,25 @@ function buildFloorIR(
   let edgeSeq = 1;
   let noteSeq = 1;
 
-  const ensureRoom = (id: string, label?: string, attrs?: Record<string, string>): FloorRoomIR => {
+  const resolveRoomId = (rawIdOrName: string): string => {
+    const unquoted = normalizeAttrValue(rawIdOrName);
+    if (roomMap.has(unquoted)) return unquoted;
+    const stripped = stripNovelSyntax(unquoted);
+    if (roomMap.has(stripped)) return stripped;
+    return roomByCanonical.get(stripped) ?? stripped;
+  };
+
+  const resolveFloorTargetId = (rawTarget: string): string => {
+    const unquoted = normalizeAttrValue(rawTarget);
+    const stripped = stripNovelSyntax(unquoted);
+    if (registry.has(unquoted)) return registry.resolveId(unquoted);
+    if (roomMap.has(stripped) || roomByCanonical.has(stripped)) return resolveRoomId(unquoted);
+    if (itemIds.has(stripped) || itemByCanonical.has(stripped)) return itemByCanonical.get(stripped) ?? stripped;
+    return registry.resolveId(unquoted);
+  };
+
+  const ensureRoom = (rawId: string, label?: string, attrs?: Record<string, string>): FloorRoomIR => {
+    const id = resolveRoomId(rawId);
     let room = roomMap.get(id);
     if (!room) {
       room = {
@@ -554,9 +615,14 @@ function buildFloorIR(
         attributes: {}
       };
       roomMap.set(id, room);
+      roomByCanonical.set(stripNovelSyntax(id), id);
       rooms.push(room);
     } else if (label !== undefined) {
       room.label = label;
+    }
+
+    if (room.label) {
+      roomByCanonical.set(stripNovelSyntax(room.label), id);
     }
 
     if (attrs) {
@@ -606,16 +672,19 @@ function buildFloorIR(
     const shape: FloorItemShape = ITEM_SHAPE_SET.has(rawShape)
       ? (rawShape as FloorItemShape)
       : 'rect';
+    const finalLabel = label ?? id;
     const item: FloorItemIR = {
       id,
       roomId: room.id,
-      label: label ?? id,
+      label: finalLabel,
       shape,
       at: normalizeCompass(attrs.at),
       color: attrs.color,
       attributes: attrs
     };
     itemIds.add(id);
+    itemByCanonical.set(stripNovelSyntax(id), id);
+    itemByCanonical.set(stripNovelSyntax(finalLabel), id);
     room.items.push(item);
   };
 
@@ -629,7 +698,7 @@ function buildFloorIR(
     const node = registry.upsert(id, {
       name: label,
       attrs,
-      roomId: targetRoomId
+      roomId: targetRoomId ? resolveRoomId(targetRoomId) : undefined
     });
     if (targetRoomId) {
       const room = ensureRoom(targetRoomId);
@@ -652,7 +721,7 @@ function buildFloorIR(
         } else if (isPersonDecl(inner)) {
           attachPerson(room.id, inner.id, inner.label, extractAttributes(inner.attrs));
         } else if (isNoteDecl(inner)) {
-          notes.push(parseNoteDecl(inner, () => noteSeq++, room.id));
+          notes.push(parseNoteDecl(inner, () => noteSeq++, room.id, resolveFloorTargetId));
         }
       }
     } else if (isWindowDecl(stmt)) {
@@ -662,14 +731,14 @@ function buildFloorIR(
     } else if (isPersonDecl(stmt)) {
       attachPerson(undefined, stmt.id, stmt.label, extractAttributes(stmt.attrs));
     } else if (isNoteDecl(stmt)) {
-      notes.push(parseNoteDecl(stmt, () => noteSeq++));
+      notes.push(parseNoteDecl(stmt, () => noteSeq++, undefined, resolveFloorTargetId));
     } else {
-      // FloorIdentifierStatement
+      // FloorIdentifierStatement / FloorStringStatement
       if (stmt.target && !stmt.arrow) {
         // 部屋同士の接続 (--): hall -- study : door [dir: N, open: in-left, status: locked]
         const edgeAttrs = extractAttributes(stmt.edgeAttrs);
-        ensureRoom(stmt.id);
-        ensureRoom(stmt.target);
+        const fromRoom = ensureRoom(stmt.id);
+        const toRoom = ensureRoom(stmt.target);
 
         const rawKind = (stmt.connType ?? edgeAttrs.kind ?? edgeAttrs.type ?? 'door').toLowerCase();
         const kind: FloorDoorKind = DOOR_KIND_SET.has(rawKind)
@@ -678,8 +747,8 @@ function buildFloorIR(
 
         connections.push({
           id: `c_${connSeq++}`,
-          from: stmt.id,
-          to: stmt.target,
+          from: fromRoom.id,
+          to: toRoom.id,
           kind,
           dir: normalizeCardinal(edgeAttrs.dir),
           open: edgeAttrs.open,
@@ -690,10 +759,12 @@ function buildFloorIR(
       } else if (stmt.arrow && stmt.target) {
         // 動線・視線矢印
         const edgeAttrs = extractAttributes(stmt.edgeAttrs);
+        const fromId = resolveFloorTargetId(stmt.id);
+        const toId = resolveFloorTargetId(stmt.target);
         edges.push({
           id: `e_${edgeSeq++}`,
-          from: stmt.id,
-          to: stmt.target,
+          from: fromId,
+          to: toId,
           arrow: stmt.arrow as RelationArrowKind,
           label: stmt.edgeLabel,
           type: edgeAttrs.type,
@@ -702,7 +773,9 @@ function buildFloorIR(
         });
       } else {
         // 短縮人物宣言
-        attachPerson(undefined, stmt.id, stmt.displayName, extractAttributes(stmt.attrs));
+        const rawDisplayName = 'displayName' in stmt ? stmt.displayName : undefined;
+        const rawAttrs = 'attrs' in stmt ? stmt.attrs : undefined;
+        attachPerson(undefined, stmt.id, rawDisplayName, extractAttributes(rawAttrs));
       }
     }
   }

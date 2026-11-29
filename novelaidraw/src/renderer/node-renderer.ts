@@ -1,4 +1,6 @@
 import type { PositionedGroup, PositionedPersonNode, PositionedUnionNode } from '../types';
+import { hasRubyOrBouten } from '../utils/novel-text';
+import { renderRichTextSvg } from './rich-text';
 import { escapeXml, type ThemePalette } from './themes';
 
 /**
@@ -7,10 +9,19 @@ import { escapeXml, type ThemePalette } from './themes';
 export function renderGroupNode(groupPos: PositionedGroup, palette: ThemePalette): string {
   const { group, x, y, width, height } = groupPos;
   const stroke = group.color ?? palette.groupBorder;
+  const titleY = hasRubyOrBouten(group.label) ? y + 27 : y + 24;
+  const titleSvg = renderRichTextSvg(group.label, {
+    x: x + 14,
+    y: titleY,
+    fill: palette.groupTitle,
+    fontSize: 13,
+    fontWeight: 700,
+    rubyFill: palette.textSecondary
+  });
 
   return `<g class="nd-group" data-id="${escapeXml(group.id)}">
   <rect x="${x}" y="${y}" width="${width}" height="${height}" rx="12" ry="12" fill="${palette.groupBg}" stroke="${escapeXml(stroke)}" stroke-width="1.5" stroke-dasharray="6 4" />
-  <text x="${x + 14}" y="${y + 24}" fill="${palette.groupTitle}" font-size="13" font-weight="700">${escapeXml(group.label)}</text>
+  ${titleSvg}
 </g>`;
 }
 
@@ -27,6 +38,8 @@ export function renderPersonNode(nodePos: PositionedPersonNode, palette: ThemePa
 
   const centerX = x + width / 2;
   const displayName = isDeceased ? `† ${node.name}` : node.name;
+  const hasInlineNameRuby = hasRubyOrBouten(node.name);
+  const hasRoleRuby = Boolean(node.role && hasRubyOrBouten(node.role));
 
   // 各行の縦位置をルビ・肩書の有無に応じてバランスよく配置
   let cursorY = y + 14;
@@ -41,19 +54,38 @@ export function renderPersonNode(nodePos: PositionedPersonNode, palette: ThemePa
 
   const nameY = node.ruby
     ? cursorY + 13
-    : (node.role ? y + 25 : y + height / 2 + 5);
+    : hasInlineNameRuby
+      ? (node.role ? y + 34 : y + height / 2 + 8)
+      : (node.role ? y + 25 : y + height / 2 + 5);
 
   parts.push(
-    `<text x="${centerX}" y="${nameY}" text-anchor="middle" fill="${palette.textPrimary}" font-size="15" font-weight="700">${escapeXml(displayName)}</text>`
+    renderRichTextSvg(displayName, {
+      x: centerX,
+      y: nameY,
+      textAnchor: 'middle',
+      fill: palette.textPrimary,
+      fontSize: 15,
+      fontWeight: 700,
+      rubyFill: palette.textSecondary
+    })
   );
 
   if (node.role) {
-    const roleY = nameY + 14;
+    const roleY = nameY + 13;
+    const badgeHeight = hasRoleRuby ? 26 : 18;
     const badgeWidth = Math.min(width - 16, Math.max(46, width - 22));
     const badgeX = centerX - badgeWidth / 2;
+    const roleTextY = hasRoleRuby ? roleY + 20 : roleY + 13;
     parts.push(
-      `<rect x="${badgeX}" y="${roleY}" width="${badgeWidth}" height="18" rx="9" ry="9" fill="${palette.badgeBg}" />`,
-      `<text x="${centerX}" y="${roleY + 13}" text-anchor="middle" fill="${palette.badgeText}" font-size="11">${escapeXml(node.role)}</text>`
+      `<rect x="${badgeX}" y="${roleY}" width="${badgeWidth}" height="${badgeHeight}" rx="9" ry="9" fill="${palette.badgeBg}" />`,
+      renderRichTextSvg(node.role, {
+        x: centerX,
+        y: roleTextY,
+        textAnchor: 'middle',
+        fill: palette.badgeText,
+        fontSize: 11,
+        rubyFill: palette.textSecondary
+      })
     );
   }
 

@@ -224,6 +224,27 @@ alice === <bob>`;
     expect(isErrorSvg(ok.svg)).toBe(false);
     expect(ok.svg).toContain('アリス');
   });
+
+  it('カクヨム記法のルビ・傍点を純粋SVG(.nd-ruby/.nd-bouten)として描画でき、生記号を残さない', async () => {
+    const dsl = `---
+title: "|物語《ストーリー》の相関図"
+---
+relation
+wanta "猫乃《ねこの》わん太" [role: "|相棒《バディ》"]
+alice "|有栖川《ありすがわ》アリス" [role: "《《探偵》》"]
+alice --> "猫乃わん太" : "《《信頼》》の絆"
+`;
+    const svg = await render(dsl);
+    expect(svg).toContain('class="nd-ruby"');
+    expect(svg).toContain('class="nd-bouten"');
+    expect(svg).toContain('ねこの');
+    expect(svg).toContain('ありすがわ');
+    expect(svg).toContain('バディ');
+    expect(svg).toContain('ストーリー');
+    expect(svg).toContain('﹅');
+    expect(svg).not.toContain('《');
+    expect(svg).not.toContain('》');
+  });
 });
 
 describe('relation spline helper', () => {

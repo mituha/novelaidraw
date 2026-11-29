@@ -1,4 +1,5 @@
 import type { PersonNodeIR } from '../types';
+import { hasRubyOrBouten, parseNovelRichText } from '../utils/novel-text';
 
 /**
  * 1文字あたりの表示幅係数を判定する（DOM非依存のEast Asian Width簡易推定）
@@ -21,9 +22,9 @@ function getCharWidthFactor(codePoint: number): number {
 }
 
 /**
- * テキストの推定表示幅 (px) を計算する
+ * 装飾記号を含まないプレーンテキストの推定表示幅 (px) を計算する
  */
-export function estimateTextWidth(text: string, fontSize: number): number {
+export function estimatePlainTextWidth(text: string, fontSize: number): number {
   if (!text) return 0;
   let totalFactor = 0;
   for (const ch of text) {
@@ -34,13 +35,37 @@ export function estimateTextWidth(text: string, fontSize: number): number {
 }
 
 /**
+ * テキストの推定表示幅 (px) を計算する（カクヨム式ルビ・傍点が含まれる場合は親文字幅とルビ幅の大きい方を採用）
+ */
+export function estimateTextWidth(text: string, fontSize: number): number {
+  if (!text) return 0;
+  if (!text.includes('《')) {
+    return estimatePlainTextWidth(text, fontSize);
+  }
+
+  const rubyFontSize = Math.max(8, Math.round(fontSize * 0.64));
+  let totalWidth = 0;
+  for (const seg of parseNovelRichText(text)) {
+    if (seg.kind === 'ruby') {
+      const baseW = estimatePlainTextWidth(seg.base, fontSize);
+      const rubyW = estimatePlainTextWidth(seg.ruby, rubyFontSize);
+      totalWidth += Math.max(baseW, rubyW + 2);
+    } else {
+      totalWidth += estimatePlainTextWidth(seg.text, fontSize);
+    }
+  }
+  return Math.ceil(totalWidth);
+}
+
+/**
  * エッジ・グループラベルの推定サイズを算出する
  */
 export function measureLabelSize(text: string, fontSize = 12): { width: number; height: number } {
   const textWidth = estimateTextWidth(text, fontSize);
+  const annotationExtra = hasRubyOrBouten(text) ? 10 : 0;
   return {
     width: Math.max(24, textWidth + 16),
-    height: Math.ceil(fontSize * 1.5) + 6
+    height: Math.ceil(fontSize * 1.5) + 6 + annotationExtra
   };
 }
 
@@ -60,11 +85,11 @@ export function measurePersonCardSize(node: PersonNodeIR): { width: number; heig
   const width = Math.max(minWidth, contentWidth + paddingX);
 
   let height = 42; // 名前行と上下基本余白
-  if (node.ruby) {
+  if (node.ruby || hasRubyOrBouten(node.name)) {
     height += 14;
   }
   if (node.role) {
-    height += 24;
+    height += 24 + (hasRubyOrBouten(node.role) ? 8 : 0);
   }
 
   return { width, height };

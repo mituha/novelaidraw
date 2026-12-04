@@ -45,6 +45,7 @@ export type NovelaidrawKeywordNames =
     | "person"
     | "relation"
     | "room"
+    | "who"
     | "window"
     | "{"
     | "}";
@@ -52,7 +53,7 @@ export type NovelaidrawKeywordNames =
 export type NovelaidrawTokenNames = NovelaidrawTerminalNames | NovelaidrawKeywordNames;
 
 export interface AttributeBlock extends langium.AstNode {
-    readonly $container: FamilyEntityStatement | FloorEntityStatement | GroupDecl | ItemDecl | NoteDecl | PersonDecl | RelationEntityStatement | RoomDecl | WindowDecl;
+    readonly $container: FamilyEntityStatement | FloorEntityStatement | GroupDecl | ItemDecl | NoteDecl | PersonDecl | RelationEntityStatement | RoomDecl | WhoDecl | WindowDecl;
     readonly $type: 'AttributeBlock';
     entries: Array<AttributeEntry>;
 }
@@ -138,7 +139,7 @@ export function isFamilyEntityStatement(item: unknown): item is FamilyEntityStat
     return reflection.isInstance(item, FamilyEntityStatement.$type);
 }
 
-export type FamilyStatement = FamilyEntityStatement | NoteDecl;
+export type FamilyStatement = FamilyEntityStatement | NoteDecl | WhoDecl;
 
 export const FamilyStatement = {
     $type: 'FamilyStatement'
@@ -218,10 +219,10 @@ export function isGroupDecl(item: unknown): item is GroupDecl {
     return reflection.isInstance(item, GroupDecl.$type);
 }
 
-export type IdentifierOrKeyword = 'family' | 'floor' | 'group' | 'item' | 'note' | 'person' | 'relation' | 'room' | 'window' | string;
+export type IdentifierOrKeyword = 'family' | 'floor' | 'group' | 'item' | 'note' | 'person' | 'relation' | 'room' | 'who' | 'window' | string;
 
 export function isIdentifierOrKeyword(item: unknown): item is IdentifierOrKeyword {
-    return item === 'room' || item === 'window' || item === 'item' || item === 'person' || item === 'note' || item === 'group' || item === 'relation' || item === 'family' || item === 'floor' || (typeof item === 'string' && (/[0-9]*[a-zA-Z_|｜《\u3040-\u309f\u30a0-\u30ff\uff65-\uff9f\u4e00-\u9fcf\u3400-\u4dbf々〇][a-zA-Z0-9_|｜《》\u3040-\u309f\u30a0-\u30ff\uff65-\uff9f\u4e00-\u9fcf\u3400-\u4dbf々〇]*/.test(item)));
+    return item === 'room' || item === 'window' || item === 'item' || item === 'person' || item === 'who' || item === 'note' || item === 'group' || item === 'relation' || item === 'family' || item === 'floor' || (typeof item === 'string' && (/[0-9]*[a-zA-Z_|｜《\u3040-\u309f\u30a0-\u30ff\uff65-\uff9f\u4e00-\u9fcf\u3400-\u4dbf々〇][a-zA-Z0-9_|｜《》\u3040-\u309f\u30a0-\u30ff\uff65-\uff9f\u4e00-\u9fcf\u3400-\u4dbf々〇]*/.test(item)));
 }
 
 export interface ItemDecl extends langium.AstNode {
@@ -354,7 +355,7 @@ export function isRelationEntityStatement(item: unknown): item is RelationEntity
     return reflection.isInstance(item, RelationEntityStatement.$type);
 }
 
-export type RelationStatement = GroupDecl | NoteDecl | RelationEntityStatement;
+export type RelationStatement = GroupDecl | NoteDecl | RelationEntityStatement | WhoDecl;
 
 export const RelationStatement = {
     $type: 'RelationStatement'
@@ -393,6 +394,23 @@ export function isRoomInnerStatement(item: unknown): item is RoomInnerStatement 
     return reflection.isInstance(item, RoomInnerStatement.$type);
 }
 
+export interface WhoDecl extends langium.AstNode {
+    readonly $container: FamilyDiagram | GroupDecl | RelationDiagram;
+    readonly $type: 'WhoDecl';
+    attrs?: AttributeBlock;
+    names: Array<NodeRef>;
+}
+
+export const WhoDecl = {
+    $type: 'WhoDecl',
+    attrs: 'attrs',
+    names: 'names'
+} as const;
+
+export function isWhoDecl(item: unknown): item is WhoDecl {
+    return reflection.isInstance(item, WhoDecl.$type);
+}
+
 export interface WindowDecl extends langium.AstNode {
     readonly $container: FloorDiagram | RoomDecl;
     readonly $type: 'WindowDecl';
@@ -429,6 +447,7 @@ export type NovelaidrawAstType = {
     RelationStatement: RelationStatement
     RoomDecl: RoomDecl
     RoomInnerStatement: RoomInnerStatement
+    WhoDecl: WhoDecl
     WindowDecl: WindowDecl
 }
 
@@ -439,7 +458,8 @@ export class NovelaidrawAstReflection extends langium.AbstractAstReflection {
             properties: {
                 entries: {
                     name: AttributeBlock.entries,
-                    defaultValue: []
+                    defaultValue: [],
+                    optional: true
                 }
             },
             superTypes: []
@@ -701,6 +721,20 @@ export class NovelaidrawAstReflection extends langium.AbstractAstReflection {
             properties: {
             },
             superTypes: []
+        },
+        WhoDecl: {
+            name: WhoDecl.$type,
+            properties: {
+                attrs: {
+                    name: WhoDecl.attrs,
+                    optional: true
+                },
+                names: {
+                    name: WhoDecl.names,
+                    defaultValue: []
+                }
+            },
+            superTypes: [FamilyStatement.$type, RelationStatement.$type]
         },
         WindowDecl: {
             name: WindowDecl.$type,

@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { detectDiagramKind, type DiagramTheme } from 'novelaidraw';
+import {
+  detectDiagramKind,
+  type DiagramDirection,
+  type DiagramTheme,
+  type PlotGroupBy,
+  type PlotOrderMode,
+  type PlotWarning
+} from 'novelaidraw';
 import { NovelaidrawDiagram, type NovelaidrawDiagramHandle } from 'novelaidraw-react';
 import { Cheatsheet } from './Cheatsheet';
 import { SAMPLE_PRESETS } from './samples';
@@ -11,6 +18,10 @@ export function App() {
   const [code, setCode] = useState<string>(SAMPLE_PRESETS[0].code);
   const [debouncedCode, setDebouncedCode] = useState<string>(SAMPLE_PRESETS[0].code);
   const [themeOverride, setThemeOverride] = useState<'auto' | DiagramTheme>('auto');
+  const [plotDirection, setPlotDirection] = useState<'auto' | DiagramDirection>('auto');
+  const [plotGroupBy, setPlotGroupBy] = useState<'auto' | PlotGroupBy>('auto');
+  const [plotOrder, setPlotOrder] = useState<'auto' | PlotOrderMode>('auto');
+  const [plotWarnings, setPlotWarnings] = useState<PlotWarning[]>([]);
   const [latestSvg, setLatestSvg] = useState<string>('');
   const [hasError, setHasError] = useState<boolean>(false);
   const [zoomScale, setZoomScale] = useState<number>(1);
@@ -84,7 +95,7 @@ export function App() {
       <header className="editor-header">
         <div className="editor-brand">
           <h1>novelaidraw-editor</h1>
-          <span>人物相関図・家系図・間取り図 ライブプレビュー</span>
+          <span>人物相関図・家系図・間取り図・プロット図 ライブプレビュー</span>
         </div>
 
         <div className="editor-toolbar">
@@ -220,18 +231,88 @@ export function App() {
               </div>
             </div>
           </div>
+          {detectedKind === 'plot' && (
+            <div className="plot-controls-bar" role="toolbar" aria-label="プロット図の表示切替">
+              <div className="plot-control-group">
+                <span className="plot-control-label">時間軸:</span>
+                <button
+                  type="button"
+                  className={`plot-pill${plotDirection === 'auto' || plotDirection === 'RIGHT' ? ' active' : ''}`}
+                  onClick={() => setPlotDirection('RIGHT')}
+                >
+                  横 (→)
+                </button>
+                <button
+                  type="button"
+                  className={`plot-pill${plotDirection === 'DOWN' ? ' active' : ''}`}
+                  onClick={() => setPlotDirection('DOWN')}
+                >
+                  縦 (↓)
+                </button>
+              </div>
+
+              <div className="plot-control-group">
+                <span className="plot-control-label">分類:</span>
+                {(
+                  [
+                    ['who', '人物'],
+                    ['where', '場所'],
+                    ['thread', 'スレッド'],
+                    ['flag', 'フラグ']
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`plot-pill${(plotGroupBy === 'auto' ? 'who' : plotGroupBy) === key ? ' active' : ''}`}
+                    onClick={() => setPlotGroupBy(key)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="plot-control-group">
+                <span className="plot-control-label">並び:</span>
+                <button
+                  type="button"
+                  className={`plot-pill${plotOrder === 'auto' || plotOrder === 'time' ? ' active' : ''}`}
+                  onClick={() => setPlotOrder('time')}
+                >
+                  時系列
+                </button>
+                <button
+                  type="button"
+                  className={`plot-pill${plotOrder === 'appearance' ? ' active' : ''}`}
+                  onClick={() => setPlotOrder('appearance')}
+                >
+                  出現順
+                </button>
+              </div>
+
+              {plotWarnings.length > 0 && (
+                <span className="plot-warning-badge" title={plotWarnings.map((w) => w.message).join('\n')}>
+                  ⚠ 矛盾 {plotWarnings.length}件
+                </span>
+              )}
+            </div>
+          )}
           <div className="preview-canvas">
             <NovelaidrawDiagram
               ref={diagramRef}
               code={debouncedCode}
               theme={themeOverride === 'auto' ? undefined : themeOverride}
+              direction={detectedKind === 'plot' && plotDirection !== 'auto' ? plotDirection : undefined}
+              groupBy={detectedKind === 'plot' && plotGroupBy !== 'auto' ? plotGroupBy : undefined}
+              order={detectedKind === 'plot' && plotOrder !== 'auto' ? plotOrder : undefined}
               width="100%"
               height="100%"
               interactive
               wheelZoom="always"
               showControls={false}
-              fitResetKey={`${activePresetId}:${detectedKind}`}
+              fitResetKey={`${activePresetId}:${detectedKind}:${plotDirection}:${plotGroupBy}:${plotOrder}`}
               onDiagnostics={(diags) => setHasError(diags.length > 0)}
+              onWarnings={setPlotWarnings}
               onRender={setLatestSvg}
               onTransformChange={(t) => setZoomScale(t.scale)}
             />

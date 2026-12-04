@@ -1,7 +1,15 @@
 #!/usr/bin/env node
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { render, type DiagramDirection, type DiagramTheme, type RelationLayoutMode } from 'novelaidraw';
+import {
+  render,
+  type DiagramDirection,
+  type DiagramTheme,
+  type PlotGroupBy,
+  type PlotOrderMode,
+  type PlotViewMode,
+  type RelationLayoutMode
+} from 'novelaidraw';
 
 interface CliArgs {
   inputPath?: string;
@@ -9,11 +17,14 @@ interface CliArgs {
   theme?: DiagramTheme;
   direction?: DiagramDirection;
   layout?: RelationLayoutMode;
+  view?: PlotViewMode;
+  groupBy?: PlotGroupBy;
+  order?: PlotOrderMode;
   help: boolean;
 }
 
 function printHelp(): void {
-  process.stdout.write(`novelaidraw-cli: 小説向け人物相関図・家系図 SVG 生成ツール
+  process.stdout.write(`novelaidraw-cli: 小説向け人物相関図・家系図・間取り図・プロット図 SVG 生成ツール
 
 使い方:
   novelaidraw <input.ndraw> [オプション]
@@ -23,7 +34,10 @@ function printHelp(): void {
   -o, --out <file>         出力SVGファイルパス (省略時は標準出力へ出力)
   -t, --theme <theme>      テーマ上書き (light | dark | sepia)
   -l, --layout <mode>      相関図レイアウト上書き (organic | layered)
-  -d, --direction <dir>    展開方向上書き (DOWN | RIGHT | UP | LEFT)
+  -d, --direction <dir>    展開方向・時間軸向き上書き (DOWN | RIGHT | UP | LEFT)
+      --view <mode>        プロット図表示モード上書き (swimlane | scene)
+      --group-by <key>     プロット図レーン分類軸上書き (who | where | thread | flag)
+      --order <mode>       プロット図並び順上書き (time | appearance)
   -h, --help               このヘルプを表示
 `);
 }
@@ -42,6 +56,12 @@ function parseArgs(argv: string[]): CliArgs {
       result.layout = argv[++i] as RelationLayoutMode;
     } else if (arg === '-d' || arg === '--direction') {
       result.direction = argv[++i] as DiagramDirection;
+    } else if (arg === '--view') {
+      result.view = argv[++i] as PlotViewMode;
+    } else if (arg === '--group-by') {
+      result.groupBy = argv[++i] as PlotGroupBy;
+    } else if (arg === '--order') {
+      result.order = argv[++i] as PlotOrderMode;
     } else if (!result.inputPath) {
       result.inputPath = arg;
     }
@@ -71,7 +91,10 @@ async function main(): Promise<void> {
   const svg = await render(inputText, {
     theme: args.theme,
     direction: args.direction,
-    layout: args.layout
+    layout: args.layout,
+    view: args.view,
+    groupBy: args.groupBy,
+    order: args.order
   });
 
   if (args.outputPath) {

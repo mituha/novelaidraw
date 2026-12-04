@@ -392,6 +392,61 @@ html, body, #root {
   font-variant-numeric: tabular-nums;
 }
 
+.plot-controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  background: #0c1424;
+  border-bottom: 1px solid #1f2937;
+}
+
+.plot-control-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.plot-control-label {
+  font-size: 11px;
+  color: #94a3b8;
+  margin-right: 2px;
+}
+
+.plot-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid #334155;
+  background: #1e293b;
+  color: #cbd5e1;
+  font-size: 11px;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s;
+}
+
+.plot-pill:hover {
+  background: #334155;
+}
+
+.plot-pill.active {
+  background: #0284c7;
+  border-color: #38bdf8;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.plot-warning-badge {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(239, 68, 68, 0.2);
+  border: 1px solid #ef4444;
+  color: #fca5a5;
+  font-size: 11px;
+  font-weight: 600;
+}
+
 .preview-canvas {
   flex: 1;
   min-height: 0;

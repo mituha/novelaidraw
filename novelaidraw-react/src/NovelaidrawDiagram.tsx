@@ -14,6 +14,11 @@ import {
   type DiagramDirection,
   type DiagramTheme,
   type NovelaidrawDiagnostic,
+  type PersonNodeIR,
+  type PlotGroupBy,
+  type PlotOrderMode,
+  type PlotViewMode,
+  type PlotWarning,
   type RelationLayoutMode
 } from 'novelaidraw';
 import { downloadPng, svgToPngBlob, type PngExportOptions } from './export-png';
@@ -49,6 +54,14 @@ export interface NovelaidrawDiagramProps {
   direction?: DiagramDirection;
   /** 相関図レイアウト方式の上書き指定 */
   layout?: RelationLayoutMode;
+  /** プロット図の表示モード上書き指定 ('swimlane' | 'scene') */
+  view?: PlotViewMode;
+  /** プロット図の分類軸上書き指定 ('who' | 'where' | 'thread' | 'flag') */
+  groupBy?: PlotGroupBy;
+  /** プロット図の並び順上書き指定 ('time' | 'appearance') */
+  order?: PlotOrderMode;
+  /** 相関図等で定義済みの人物情報（ID・別名・ルビ・色）をプロット図へ流用 */
+  sharedEntities?: PersonNodeIR[];
   /** タイトルの上書き指定 */
   title?: string;
   /** コンテナ幅 */
@@ -83,6 +96,8 @@ export interface NovelaidrawDiagramProps {
   onError?: (error: Error) => void;
   /** 構文診断情報の更新コールバック */
   onDiagnostics?: (diagnostics: NovelaidrawDiagnostic[]) => void;
+  /** プロット図の矛盾・アリバイ警告コールバック */
+  onWarnings?: (warnings: PlotWarning[]) => void;
   /** 正常SVG描画成功時コールバック */
   onRender?: (svg: string) => void;
 }
@@ -132,6 +147,10 @@ export const NovelaidrawDiagram = forwardRef<
     theme,
     direction,
     layout,
+    view,
+    groupBy,
+    order,
+    sharedEntities,
     title,
     width,
     height,
@@ -149,6 +168,7 @@ export const NovelaidrawDiagram = forwardRef<
     onTransformChange,
     onError,
     onDiagnostics,
+    onWarnings,
     onRender
   },
   ref
@@ -161,11 +181,13 @@ export const NovelaidrawDiagram = forwardRef<
   const latestValidSvgRef = useRef<string>('');
   const onErrorRef = useRef(onError);
   const onDiagnosticsRef = useRef(onDiagnostics);
+  const onWarningsRef = useRef(onWarnings);
   const onRenderRef = useRef(onRender);
 
   svgRef.current = svg;
   onErrorRef.current = onError;
   onDiagnosticsRef.current = onDiagnostics;
+  onWarningsRef.current = onWarnings;
   onRenderRef.current = onRender;
 
   useEffect(() => {
@@ -177,14 +199,25 @@ export const NovelaidrawDiagram = forwardRef<
         setSvg('');
         setError(null);
         onDiagnosticsRef.current?.([]);
+        onWarningsRef.current?.([]);
         return;
       }
 
       try {
-        const result = await renderResult(code, { theme, direction, layout, title });
+        const result = await renderResult(code, {
+          theme,
+          direction,
+          layout,
+          view,
+          groupBy,
+          order,
+          sharedEntities,
+          title
+        });
         if (!active) return;
 
         onDiagnosticsRef.current?.(result.diagnostics);
+        onWarningsRef.current?.(result.warnings ?? []);
 
         if (result.hasError) {
           latestValidSvgRef.current = '';
@@ -219,7 +252,7 @@ export const NovelaidrawDiagram = forwardRef<
     return () => {
       active = false;
     };
-  }, [code, theme, direction, layout, title, errorDisplay]);
+  }, [code, theme, direction, layout, view, groupBy, order, sharedEntities, title, errorDisplay]);
 
   const svgDimensions = useMemo(() => parseSvgDimensions(svg), [svg]);
   const svgIsError = useMemo(() => isErrorSvg(svg), [svg]);

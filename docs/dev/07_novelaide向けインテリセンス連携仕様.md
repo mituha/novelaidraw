@@ -90,8 +90,8 @@ flowchart LR
 
 * `NOVELAIDRAW_LANGUAGE_ID = 'novelaidraw'`
 * `NOVELAIDRAW_FILE_EXTENSIONS = ['.ndraw', '.novelaidraw']`
-* `NOVELAIDRAW_MONARCH_LANGUAGE`: フロントマター `---`、コメント（`#` / `//`）、矢印・婚姻・接続演算子、文字列（`""` / `''`）、カクヨム記法（`|漢字《よみ》`, `漢字《よみ》`, `《《傍点》》`）、サイズ `2x2`、キーワード群のトークナイズ規則。
-* `NOVELAIDRAW_LANGUAGE_CONFIGURATION`: コメントトグル `#`、括弧マッチ（`{}`, `[]`, `《》`）、自動閉じペア設定。
+* `NOVELAIDRAW_MONARCH_LANGUAGE`: フロントマター `---`、コメント（`//`）、矢印・婚姻・接続演算子、文字列（`""` / `''`）、カクヨム記法（`|漢字《よみ》`, `漢字《よみ》`, `《《傍点》》`）、サイズ `2x2`、キーワード群（`plot` 向け `@場所`・`#イベント` 含む）のトークナイズ規則。
+* `NOVELAIDRAW_LANGUAGE_CONFIGURATION`: コメントトグル `//`、括弧マッチ（`{}`, `[]`, `《》`）、自動閉じペア設定。
 
 ---
 

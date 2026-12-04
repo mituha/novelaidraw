@@ -163,7 +163,7 @@ flowchart TD
 小説執筆向け DSL では、1つの宣言や関係記述を改行をまたいでダラダラ書かない（**1行＝1文**を基本とする）ため、文の区切りとして**省略可能なセミコロン `;`** を文法（Langium）に導入します。
 
 * **前処理（`preprocessDsl`）による行末 `;` 自動補完**:
-  - ユーザーが書いた各行について、以下の行を除いて行末（行末コメント `#` / `//` がある場合はその直前）に `;` を自動挿入します。
+  - ユーザーが書いた各行について、以下の行を除いて行末（行末コメント `//` がある場合はその直前）に `;` を自動挿入します。
     1. 空行・コメントのみの行
     2. ダイアグラム宣言行（`relation` / `family` / `floor` 単独）
     3. 行末（コメント除く）が `{`、`[`、`}`、`,`、`;` で終わる行
@@ -227,7 +227,7 @@ wanta 猫乃《ねこの》わん太 わん太 ねこわん [|相棒《バディ
 ### 7.2 コア提供データと図種自動判定（`novelaidraw/src/cheatsheet.ts`）
 
 * `SYNTAX_CHEATSHEET`: `'common' | 'relation' | 'family' | 'floor'` の 4 セクションを持ち、各項目に挿入用スニペット・説明・キーワードチップ群を定義します。定数的なキーワード（方位・図形・状態・ドア種別・開き方・テーマ・配置など）は **すべて英字表記（`circle`, `deceased`, `locked`, `in-left`, `door`, `N` 等）** に統一し、各チップに `CheatsheetKeywordEntry { value, description }` として日本語の説明文を持たせます。
-* `detectDiagramKind(code)`: 先頭 YAML フロントマター・空行・コメント行（`#` / `//`）を飛ばし、最初の宣言トークンから `'relation' | 'family' | 'floor'` を判定します（未指定時は `undefined`）。
+* `detectDiagramKind(code)`: 先頭 YAML フロントマター・空行・コメント行（`//`）を飛ばし、最初の宣言トークンから `'relation' | 'family' | 'floor' | 'plot'` を判定します（未指定時は `undefined`）。
 
 ### 7.3 常時表示チートシート UI（`novelaidraw-editor`）
 

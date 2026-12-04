@@ -487,6 +487,39 @@ note for ルーカス : "養子縁組により/n王家へ迎え入れ"`;
     }
     console.log('Verified: PNG保存 button is disabled during syntax error.');
 
+    // 15. プロット図（plot）プリセットの撮影・表示切替検証
+    await page.selectOption('#theme-select', 'auto');
+    await page.locator('.editor-toolbar button.btn', { hasText: 'プロット図' }).click();
+    await page.locator('.plot-controls-bar').waitFor({ state: 'visible', timeout: 10000 });
+    const plotSvg = page.locator('.novelaidraw-svg.nd-theme-dark');
+    await plotSvg.waitFor({ state: 'visible', timeout: 10000 });
+    await page.waitForTimeout(350);
+
+    const plotText = (await plotSvg.textContent()) || '';
+    if (!plotText.includes('2026/12/04(金)')) {
+      throw new Error('Expected plot SVG to contain auto-appended Japanese weekday "2026/12/04(金)".');
+    }
+
+    const plotOut = path.join(manualImgDir, '15_プロット図_プレビュー.png');
+    await plotSvg.screenshot({ path: plotOut });
+    fs.copyFileSync(plotOut, path.join(noteImgDir, '15_プロット図_プレビュー.png'));
+    console.log(`Saved: ${plotOut}`);
+
+    const editorPlotOut = path.join(manualImgDir, '16_Webエディター_プロット図.png');
+    await page.screenshot({ path: editorPlotOut });
+    fs.copyFileSync(editorPlotOut, path.join(noteImgDir, '16_Webエディター_プロット図.png'));
+    console.log(`Saved: ${editorPlotOut}`);
+
+    // 縦軸 + 場所レーン切替動作の検証
+    await page.locator('.plot-controls-bar button', { hasText: '縦 (↓)' }).click();
+    await page.locator('.plot-controls-bar button', { hasText: '場所' }).click();
+    await page.waitForTimeout(250);
+    const plotWhereText = (await plotSvg.textContent()) || '';
+    if (!plotWhereText.includes('時間 / 場所')) {
+      throw new Error('Expected vertical plot grouped by where to render "時間 / 場所" header.');
+    }
+    console.log('Verified: Plot controls bar (vertical + groupBy=where) and auto-weekday rendering.');
+
     await context.close();
   } finally {
     await browser.close();

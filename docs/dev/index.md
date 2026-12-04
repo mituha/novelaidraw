@@ -25,3 +25,5 @@ description: novelaidraw のアーキテクチャおよび設計仕様書一覧
   - Frontmatter 抽出、行末 `;` 自動補完前処理、`novelaidraw.langium` 文法定義、AST から Graph IR への 2パス名寄せ・属性推論、日本語エラー変換の全体構造
 * [07. novelaide 向けインテリセンス連携仕様](./07_novelaide向けインテリセンス連携仕様.md)
   - 上位 `novelaide`（Monaco Editor）および Markdown ブロック向けの入力補完・ホバー情報・エラーマーカー変換・Monarch シンタックスハイライト補助 API 仕様
+* [08. プロット図機能仕様書（`plot`）](./08_プロット図機能仕様.md)
+  - 視点別断片の `#イベント` 統合、緩い `when` 解析と実日付の曜日自動追記、アリバイ矛盾検出、横／縦スイムレーン描画仕様

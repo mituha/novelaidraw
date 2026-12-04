@@ -2,6 +2,7 @@ import ELK from 'elkjs/lib/elk.bundled.js';
 import type { DiagramDirection, GraphIR, PositionedGraph, RenderOptions } from '../types';
 import { buildFamilyElkGraph, convertFamilyLayoutToPositioned } from './family-layout';
 import { layoutFloorDiagram } from './floor-layout';
+import { layoutPlotDiagram } from './plot-layout';
 import { buildRelationElkGraph, convertRelationLayoutToPositioned } from './relation-layout';
 import { layoutRelationOrganic } from './relation-organic-layout';
 
@@ -18,6 +19,9 @@ export async function layoutGraph(
   const direction = options.direction ?? ir.metadata.direction ?? defaultDirection;
   const theme = options.theme ?? ir.metadata.theme ?? 'dark';
   const layout = options.layout ?? ir.metadata.layout ?? 'organic';
+  const view = options.view ?? ir.metadata.view;
+  const groupBy = options.groupBy ?? ir.metadata.groupBy;
+  const order = options.order ?? ir.metadata.order;
   const title = options.title ?? ir.metadata.title;
   const padding = options.padding ?? 24;
 
@@ -27,9 +31,20 @@ export async function layoutGraph(
       title,
       theme,
       direction,
-      layout
+      layout,
+      view,
+      groupBy,
+      order
     }
   };
+
+  if (effectiveIR.kind === 'plot') {
+    return layoutPlotDiagram(effectiveIR, direction, padding, {
+      view,
+      groupBy,
+      order
+    });
+  }
 
   if (effectiveIR.kind === 'family') {
     const { elkGraph, generations } = buildFamilyElkGraph(effectiveIR, direction);

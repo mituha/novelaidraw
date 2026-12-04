@@ -29,6 +29,7 @@ import {
   translateParserError
 } from './error-formatter';
 import { extractFrontmatter } from './frontmatter';
+import { isPlotBody, parsePlotBody } from './plot-parser';
 import { preprocessDsl } from './preprocess';
 import {
   isFamilyDiagram,
@@ -514,7 +515,7 @@ class NodeRegistry {
   }
 }
 
-const DIAGRAM_KIND_RE = /^(?:relation|family|floor)(?![a-zA-Z0-9_])/;
+const DIAGRAM_KIND_RE = /^(?:relation|family|floor|plot)(?![a-zA-Z0-9_])/;
 
 /**
  * コメントや空行を除いた DSL 本体の先頭ステートメントが図種宣言か判定する
@@ -522,7 +523,7 @@ const DIAGRAM_KIND_RE = /^(?:relation|family|floor)(?![a-zA-Z0-9_])/;
 function findFirstNonCommentLine(body: string): { text: string; offsetLines: number } | undefined {
   const lines = body.split('\n');
   for (let i = 0; i < lines.length; i++) {
-    const stripped = lines[i].replace(/#[^\n\r]*/g, '').replace(/\/\/[^\n\r]*/g, '').trim();
+    const stripped = lines[i].replace(/\/\/[^\n\r]*/g, '').trim();
     if (stripped.length > 0) {
       return { text: stripped, offsetLines: i };
     }
@@ -531,11 +532,15 @@ function findFirstNonCommentLine(body: string): { text: string; offsetLines: num
 }
 
 /**
- * フロントマター抽出＋Langium解析を実行し、ASTと構造化診断情報を返す
+ * フロントマター抽出＋パーサー解析（plot は専用 Pure TS、他は Langium）を実行し、構造化診断情報を返す
  */
-function analyzeNovelaidraw(input: string): {
+function analyzeNovelaidraw(
+  input: string,
+  sharedEntities?: PersonNodeIR[]
+): {
   metadata?: DiagramMetadata;
   ast?: Diagram;
+  plotIR?: GraphIR;
   diagnostics: NovelaidrawDiagnostic[];
 } {
   let frontmatter;
@@ -563,10 +568,25 @@ function analyzeNovelaidraw(input: string): {
           'parser',
           bodyStartLine,
           1,
-          'ダイアグラム本体が空です。"relation"、"family"、または "floor" で開始してください。',
-          '人物相関図なら "relation"、家系図なら "family"、間取り図なら "floor" を記述してください。'
+          'ダイアグラム本体が空です。"relation"、"family"、"floor"、または "plot" で開始してください。',
+          '人物相関図なら "relation"、家系図なら "family"、間取り図なら "floor"、プロット図なら "plot" を記述してください。'
         )
       ]
+    };
+  }
+
+  if (isPlotBody(body)) {
+    const { ir, diagnostics } = parsePlotBody(
+      body,
+      metadata,
+      bodyStartLine,
+      input,
+      sharedEntities
+    );
+    return {
+      metadata,
+      plotIR: ir ?? undefined,
+      diagnostics
     };
   }
 
@@ -646,10 +666,13 @@ export function validateNovelaidraw(input: string): NovelaidrawDiagnostic[] {
 /**
  * novelaidraw DSL テキストを構文解析し、Graph IR (中間表現) を構築する
  */
-export function parseNovelaidraw(input: string): GraphIR {
-  const { metadata, ast, diagnostics } = analyzeNovelaidraw(input);
+export function parseNovelaidraw(input: string, sharedEntities?: PersonNodeIR[]): GraphIR {
+  const { metadata, ast, plotIR, diagnostics } = analyzeNovelaidraw(input, sharedEntities);
   if (diagnostics.length > 0) {
     throw new NovelaidrawError(diagnostics);
+  }
+  if (plotIR) {
+    return plotIR;
   }
   if (!metadata || !ast) {
     throw new NovelaidrawError([
@@ -658,7 +681,7 @@ export function parseNovelaidraw(input: string): GraphIR {
         'parser',
         1,
         1,
-        '未対応のダイアグラム種別です。"relation"、"family"、または "floor" を指定してください。'
+        '未対応のダイアグラム種別です。"relation"、"family"、"floor"、または "plot" を指定してください。'
       )
     ]);
   }

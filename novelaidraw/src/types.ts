@@ -16,7 +16,22 @@ export type RelationLayoutMode = 'organic' | 'layered';
 /**
  * ダイアグラム種別
  */
-export type DiagramKind = 'relation' | 'family' | 'floor';
+export type DiagramKind = 'relation' | 'family' | 'floor' | 'plot';
+
+/**
+ * プロット図の表示モード ('swimlane': スイムレーン [既定], 'scene': シーン図)
+ */
+export type PlotViewMode = 'swimlane' | 'scene';
+
+/**
+ * プロット図のスイムレーン分類軸 ('who': 人物 [既定], 'where': 場所, 'thread': スレッド, 'flag': フラグ)
+ */
+export type PlotGroupBy = 'who' | 'where' | 'thread' | 'flag';
+
+/**
+ * プロット図の並び順 ('time': 時系列順 [既定], 'appearance': 出現順)
+ */
+export type PlotOrderMode = 'time' | 'appearance';
 
 /**
  * 相関図の矢印演算子種別
@@ -61,6 +76,9 @@ export interface DiagramMetadata {
   theme?: DiagramTheme;
   direction?: DiagramDirection;
   layout?: RelationLayoutMode;
+  view?: PlotViewMode;
+  groupBy?: PlotGroupBy;
+  order?: PlotOrderMode;
 }
 
 /**
@@ -194,6 +212,152 @@ export interface NoteIR {
 }
 
 /**
+ * プロット図の時間粒度
+ */
+export type PlotTimeGranularity =
+  | 'year'
+  | 'month'
+  | 'day'
+  | 'datetime'
+  | 'relative-week'
+  | 'relative-day'
+  | 'relative-time'
+  | 'time-only'
+  | 'label';
+
+/**
+ * プロット図の時間カレンダー系
+ */
+export type PlotTimeCalendar =
+  | 'gregorian'
+  | 'month-day'
+  | 'relative'
+  | 'time-only'
+  | 'custom';
+
+/**
+ * プロット図の単一時点／粒度区間
+ */
+export interface PlotTimePoint {
+  raw: string;
+  granularity: PlotTimeGranularity;
+  calendar: PlotTimeCalendar;
+  startValue?: number;
+  endValue?: number;
+  /** 年月日が揃った実日付のときのみ算出される曜日（'日'〜'土'） */
+  weekday?: string;
+  /** 曜日自動追記済みの表示ラベル */
+  displayLabel: string;
+  /** 子要素の時刻のみ指定へ引き継ぐ日付/Day プレフィックス */
+  datePrefix?: string;
+  /** 実在しない日付（例: 2026/02/30）を検出した場合 true */
+  isInvalidDate?: boolean;
+}
+
+/**
+ * プロット図の時間指定（単一時点または開始〜終了区間）
+ */
+export interface PlotTimeRange {
+  raw: string;
+  start: PlotTimePoint;
+  end?: PlotTimePoint;
+  displayLabel: string;
+}
+
+/**
+ * プロット図のエンティティ定義（人物・フラグ・スレッド・場所）
+ */
+export interface PlotEntityIR {
+  id: string;
+  kind: 'who' | 'flag' | 'thread' | 'where';
+  name: string;
+  canonicalName: string;
+  aliases: string[];
+  ruby?: string;
+  color?: string;
+}
+
+/**
+ * プロット図のシーン定義（継承デフォルトのまとまり）
+ */
+export interface PlotSceneIR {
+  id: string;
+  name: string;
+  when?: PlotTimeRange;
+  who: string[];
+  where: string[];
+  thread: string[];
+  flag: string[];
+  why?: string;
+  how?: string;
+  line: number;
+  orderIndex: number;
+}
+
+/**
+ * プロット図の入力断片（マージ前）
+ */
+export interface PlotFragmentIR {
+  id: string;
+  eventKey?: string;
+  sceneId?: string;
+  when?: PlotTimeRange;
+  who: string[];
+  where: string[];
+  what?: string;
+  why?: string;
+  how?: string;
+  thread: string[];
+  flag: string[];
+  line: number;
+  orderIndex: number;
+}
+
+/**
+ * プロット図の矛盾・アリバイ警告情報
+ */
+export interface PlotWarning {
+  kind: 'time-conflict' | 'where-conflict' | 'alibi-conflict' | 'invalid-date';
+  message: string;
+  eventIds: string[];
+  lines: number[];
+}
+
+/**
+ * マージ済みのプロットイベント
+ */
+export interface MergedPlotEvent {
+  id: string;
+  eventKey?: string;
+  sceneIds: string[];
+  when?: PlotTimeRange;
+  conflictingWhens: PlotTimeRange[];
+  who: string[];
+  where: string[];
+  whats: string[];
+  whys: string[];
+  hows: string[];
+  threads: string[];
+  flags: string[];
+  lines: number[];
+  orderIndex: number;
+  hasConflict: boolean;
+  warningMessages: string[];
+}
+
+/**
+ * プロット図専用の中間表現 (Plot IR)
+ */
+export interface PlotIR {
+  entities: PlotEntityIR[];
+  scenes: PlotSceneIR[];
+  fragments: PlotFragmentIR[];
+  threadAssignments: Array<{ threadId: string; eventKey: string; line: number }>;
+  mergedEvents: MergedPlotEvent[];
+  warnings: PlotWarning[];
+}
+
+/**
  * パーサーが出力するグラフ中間表現 (Graph IR)
  */
 export interface GraphIR {
@@ -206,6 +370,7 @@ export interface GraphIR {
   rooms: FloorRoomIR[];
   connections: FloorConnectionIR[];
   notes: NoteIR[];
+  plot?: PlotIR;
 }
 
 /**
@@ -215,6 +380,11 @@ export interface RenderOptions {
   theme?: DiagramTheme;
   direction?: DiagramDirection;
   layout?: RelationLayoutMode;
+  view?: PlotViewMode;
+  groupBy?: PlotGroupBy;
+  order?: PlotOrderMode;
+  /** 相関図等で定義済みの人物情報（ID・別名・ルビ・色）をプロット図へ流用する */
+  sharedEntities?: PersonNodeIR[];
   title?: string;
   padding?: number;
   /** 文法エラー発生時の挙動 ('throw': 例外送出 [既定], 'svg': エラー表示用SVGを返却) */
@@ -253,6 +423,8 @@ export interface RenderResult {
   hasError: boolean;
   /** 構造化診断情報の配列（正常時は空配列） */
   diagnostics: NovelaidrawDiagnostic[];
+  /** プロット図の矛盾・アリバイ等の非致命的警告 */
+  warnings?: PlotWarning[];
 }
 
 /**
@@ -416,6 +588,98 @@ export interface PositionedEdge {
 }
 
 /**
+ * レイアウト後のプロット図時間軸スロット
+ */
+export interface PositionedPlotSlot {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * レイアウト後のプロット図レーン（人物・フラグ・場所・スレッド）
+ */
+export interface PositionedPlotLane {
+  id: string;
+  kind: 'who' | 'flag' | 'thread' | 'where';
+  label: string;
+  color?: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * レイアウト後のプロット図シーン背景枠
+ */
+export interface PositionedPlotSceneBand {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * レイアウト後のプロット図イベントカード
+ */
+export interface PositionedPlotEventCard {
+  id: string;
+  eventId: string;
+  laneId: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  title: string;
+  extraLines: string[];
+  timeLabel?: string;
+  whereLabels: string[];
+  eventKey?: string;
+  threadLabels: string[];
+  flagLabels: string[];
+  accentColor?: string;
+  hasConflict: boolean;
+  warningMessages: string[];
+}
+
+/**
+ * 同一イベントが複数レーンに跨る場合の接続線
+ */
+export interface PositionedPlotConnector {
+  eventId: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  color?: string;
+  hasConflict: boolean;
+}
+
+/**
+ * レイアウト確定済みのプロット図データ
+ */
+export interface PositionedPlot {
+  view: PlotViewMode;
+  groupBy: PlotGroupBy;
+  order: PlotOrderMode;
+  orientation: 'horizontal' | 'vertical';
+  headerRect: { x: number; y: number; width: number; height: number };
+  slots: PositionedPlotSlot[];
+  lanes: PositionedPlotLane[];
+  sceneBands: PositionedPlotSceneBand[];
+  cards: PositionedPlotEventCard[];
+  connectors: PositionedPlotConnector[];
+  warnings: PlotWarning[];
+  warningBox?: { x: number; y: number; width: number; height: number; lines: string[] };
+}
+
+/**
  * レイアウト結果から変換された SVG 描画用の確定グラフ構造
  */
 export interface PositionedGraph {
@@ -436,4 +700,5 @@ export interface PositionedGraph {
   doors: PositionedFloorDoor[];
   items: PositionedFloorItem[];
   notes: PositionedNote[];
+  plot?: PositionedPlot;
 }

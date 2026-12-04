@@ -1,5 +1,13 @@
 import { parse as parseYaml } from 'yaml';
-import type { DiagramDirection, DiagramMetadata, DiagramTheme, RelationLayoutMode } from '../types';
+import type {
+  DiagramDirection,
+  DiagramMetadata,
+  DiagramTheme,
+  PlotGroupBy,
+  PlotOrderMode,
+  PlotViewMode,
+  RelationLayoutMode
+} from '../types';
 import { createDiagnostic, NovelaidrawError } from './error-formatter';
 
 export interface FrontmatterResult {
@@ -24,6 +32,38 @@ const LAYOUT_ALIAS_MAP: Record<string, RelationLayoutMode> = {
   hierarchical: 'layered',
   '階層': 'layered',
   '固定': 'layered'
+};
+const VIEW_ALIAS_MAP: Record<string, PlotViewMode> = {
+  swimlane: 'swimlane',
+  lane: 'swimlane',
+  timeline: 'swimlane',
+  'スイムレーン': 'swimlane',
+  scene: 'scene',
+  'シーン': 'scene',
+  'シーン図': 'scene'
+};
+const GROUP_BY_ALIAS_MAP: Record<string, PlotGroupBy> = {
+  who: 'who',
+  person: 'who',
+  character: 'who',
+  '人物': 'who',
+  where: 'where',
+  place: 'where',
+  location: 'where',
+  '場所': 'where',
+  thread: 'thread',
+  'スレッド': 'thread',
+  flag: 'flag',
+  item: 'flag',
+  'フラグ': 'flag'
+};
+const ORDER_ALIAS_MAP: Record<string, PlotOrderMode> = {
+  time: 'time',
+  chronological: 'time',
+  '時系列': 'time',
+  appearance: 'appearance',
+  order: 'appearance',
+  '出現順': 'appearance'
 };
 
 /**
@@ -165,6 +205,69 @@ export function extractFrontmatter(input: string): FrontmatterResult {
           1,
           `未対応のレイアウト指定です: "${String(rawLayout)}"`,
           'layout には organic（全方位）または layered（階層）を指定してください。'
+        )
+      ]);
+    }
+  }
+
+  const rawView = record.view ?? record['表示'];
+  if (rawView !== undefined && rawView !== null) {
+    const viewKey = String(rawView).trim().toLowerCase();
+    const resolvedView = VIEW_ALIAS_MAP[viewKey];
+    if (resolvedView) {
+      metadata.view = resolvedView;
+    } else {
+      const viewLine = findYamlKeyLine(yamlText, ['view', '表示'], yamlStartLine);
+      throw new NovelaidrawError([
+        createDiagnostic(
+          input,
+          'frontmatter',
+          viewLine,
+          1,
+          `未対応の view 指定です: "${String(rawView)}"`,
+          'view には swimlane または scene を指定してください。'
+        )
+      ]);
+    }
+  }
+
+  const rawGroupBy = record.groupBy ?? record.group_by ?? record['分類'];
+  if (rawGroupBy !== undefined && rawGroupBy !== null) {
+    const groupKey = String(rawGroupBy).trim().toLowerCase();
+    const resolvedGroupBy = GROUP_BY_ALIAS_MAP[groupKey];
+    if (resolvedGroupBy) {
+      metadata.groupBy = resolvedGroupBy;
+    } else {
+      const groupLine = findYamlKeyLine(yamlText, ['groupBy', 'group_by', '分類'], yamlStartLine);
+      throw new NovelaidrawError([
+        createDiagnostic(
+          input,
+          'frontmatter',
+          groupLine,
+          1,
+          `未対応の groupBy 指定です: "${String(rawGroupBy)}"`,
+          'groupBy には who / where / thread / flag のいずれかを指定してください。'
+        )
+      ]);
+    }
+  }
+
+  const rawOrder = record.order ?? record['並び順'];
+  if (rawOrder !== undefined && rawOrder !== null) {
+    const orderKey = String(rawOrder).trim().toLowerCase();
+    const resolvedOrder = ORDER_ALIAS_MAP[orderKey];
+    if (resolvedOrder) {
+      metadata.order = resolvedOrder;
+    } else {
+      const orderLine = findYamlKeyLine(yamlText, ['order', '並び順'], yamlStartLine);
+      throw new NovelaidrawError([
+        createDiagnostic(
+          input,
+          'frontmatter',
+          orderLine,
+          1,
+          `未対応の order 指定です: "${String(rawOrder)}"`,
+          'order には time（時系列順）または appearance（出現順）を指定してください。'
         )
       ]);
     }

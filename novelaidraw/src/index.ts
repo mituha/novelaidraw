@@ -15,10 +15,23 @@ export type {
   GraphIR,
   GroupNodeIR,
   MarriageKind,
+  MergedPlotEvent,
   NoteIR,
   NovelaidrawDiagnostic,
   ParentChildKind,
   PersonNodeIR,
+  PlotEntityIR,
+  PlotFragmentIR,
+  PlotGroupBy,
+  PlotIR,
+  PlotOrderMode,
+  PlotSceneIR,
+  PlotTimeCalendar,
+  PlotTimeGranularity,
+  PlotTimePoint,
+  PlotTimeRange,
+  PlotViewMode,
+  PlotWarning,
   Point2D,
   PositionedEdge,
   PositionedEdgeRole,
@@ -30,6 +43,12 @@ export type {
   PositionedLabel,
   PositionedNote,
   PositionedPersonNode,
+  PositionedPlot,
+  PositionedPlotConnector,
+  PositionedPlotEventCard,
+  PositionedPlotLane,
+  PositionedPlotSceneBand,
+  PositionedPlotSlot,
   PositionedRoom,
   PositionedUnionNode,
   RelationArrowKind,
@@ -42,11 +61,19 @@ export type {
 import { layoutGraph } from './layout/index';
 import { parseNovelaidraw, validateNovelaidraw } from './parser/ast-to-ir';
 import { createDiagnostic, NovelaidrawError } from './parser/error-formatter';
+import { parsePlotTimePoint, parsePlotTimeRange } from './parser/plot-time';
 import { isErrorSvg, renderErrorSvg } from './renderer/error-renderer';
 import { renderSvgFromLayout } from './renderer/svg-renderer';
-import type { GraphIR, NovelaidrawDiagnostic, PositionedGraph, RenderOptions, RenderResult } from './types';
+import type {
+  GraphIR,
+  NovelaidrawDiagnostic,
+  PersonNodeIR,
+  PositionedGraph,
+  RenderOptions,
+  RenderResult
+} from './types';
 
-export { NovelaidrawError, isErrorSvg, renderErrorSvg };
+export { NovelaidrawError, isErrorSvg, parsePlotTimePoint, parsePlotTimeRange, renderErrorSvg };
 export {
   SYNTAX_CHEATSHEET,
   detectDiagramKind,
@@ -104,8 +131,8 @@ export function validate(code: string): NovelaidrawDiagnostic[] {
 /**
  * novelaidraw DSL 文字列を構文解析し、Graph IR (中間表現) を返す
  */
-export function parse(code: string): GraphIR {
-  return parseNovelaidraw(code);
+export function parse(code: string, sharedEntities?: PersonNodeIR[]): GraphIR {
+  return parseNovelaidraw(code, sharedEntities);
 }
 
 /**
@@ -131,12 +158,13 @@ export async function renderResult(
   options?: RenderOptions
 ): Promise<RenderResult> {
   try {
-    const ir = parse(code);
+    const ir = parse(code, options?.sharedEntities);
     const positioned = await layout(ir, options);
     return {
       svg: renderSvgFromLayout(positioned),
       hasError: false,
-      diagnostics: []
+      diagnostics: [],
+      warnings: ir.plot?.warnings
     };
   } catch (err) {
     const diagnostics: NovelaidrawDiagnostic[] =
@@ -170,7 +198,7 @@ export async function render(
     const result = await renderResult(code, options);
     return result.svg;
   }
-  const ir = parse(code);
+  const ir = parse(code, options?.sharedEntities);
   const positioned = await layout(ir, options);
   return renderSvgFromLayout(positioned);
 }

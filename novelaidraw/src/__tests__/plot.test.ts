@@ -1,0 +1,275 @@
+import { describe, expect, it } from 'vitest';
+import {
+  detectDiagramKind,
+  isErrorSvg,
+  layout,
+  parse,
+  parsePlotTimePoint,
+  parsePlotTimeRange,
+  render,
+  renderResult,
+  validate
+} from '../index';
+
+describe('plot-time: 緩い日時解析と曜日自動付与', () => {
+  it('年月日が揃った実日付には自動で曜日を追記し、年なし・月のみ・独自暦には追記しない', () => {
+    const d1 = parsePlotTimePoint('2026/12/04');
+    expect(d1.granularity).toBe('day');
+    expect(d1.weekday).toBe('金');
+    expect(d1.displayLabel).toBe('2026/12/04(金)');
+
+    const d2 = parsePlotTimePoint('2027/12/04 18:41');
+    expect(d2.granularity).toBe('datetime');
+    expect(d2.weekday).toBe('土');
+    expect(d2.displayLabel).toBe('2027/12/04(土) 18:41');
+
+    // すでに曜日が書かれている場合は二重付与しない
+    const d3 = parsePlotTimePoint('2026/12/04(金)');
+    expect(d3.displayLabel).toBe('2026/12/04(金)');
+
+    // 年なし・月のみは粒度そのまま保持し、曜日を付けない
+    const md = parsePlotTimePoint('12/03');
+    expect(md.calendar).toBe('month-day');
+    expect(md.weekday).toBeUndefined();
+    expect(md.displayLabel).toBe('12/03');
+
+    const ym = parsePlotTimePoint('2027/12');
+    expect(ym.granularity).toBe('month');
+    expect(ym.weekday).toBeUndefined();
+    expect(ym.displayLabel).toBe('2027/12');
+
+    // 相対表現・独自暦
+    const day = parsePlotTimePoint('Day1 21:00');
+    expect(day.granularity).toBe('relative-time');
+    expect(day.datePrefix).toBe('Day1');
+
+    const week = parsePlotTimePoint('Week1');
+    expect(week.granularity).toBe('relative-week');
+
+    const custom = parsePlotTimePoint('帝国暦302年・霜月');
+    expect(custom.granularity).toBe('label');
+    expect(custom.calendar).toBe('custom');
+    expect(custom.displayLabel).toBe('帝国暦302年・霜月');
+  });
+
+  it('実在しない日付（2026/02/30）を自動繰上せず不正日付として検出する', () => {
+    const invalid = parsePlotTimePoint('2026/02/30');
+    expect(invalid.isInvalidDate).toBe(true);
+    expect(invalid.calendar).toBe('custom');
+  });
+
+  it('親シーンの日付/Day を子イベントの時刻のみ指定へ引き継げる', () => {
+    const parent = parsePlotTimeRange('Day1 21:00-23:00');
+    const child = parsePlotTimeRange('22:30', parent);
+    expect(child.displayLabel).toBe('Day1 22:30');
+    expect(child.start.calendar).toBe('relative');
+    expect(child.start.startValue).toBe(22 * 60 + 30);
+  });
+});
+
+describe('plot-parser & plot-merger: パース・統合・矛盾チェック', () => {
+  const sampleDsl = `---
+title: 館の事件・プロット
+theme: dark
+---
+
+plot
+
+// シーン定義（共通項目を継承）
+scene 書斎の夜 {
+  when: Day1 21:00-23:00
+  who: carol
+  where: @書斎
+  thread: 謎
+
+  "手紙を読む" #手紙
+  "鍵が消えている" when: 22:30 flag: 鍵
+}
+
+carol {
+  Day1 21:00 @書斎 "手紙を読む" #手紙
+}
+
+bob {
+  Day1 21:05 @港 "アリスと会う" #合流
+  Day1 22:00 @書斎 "手紙を隠す"
+}
+
+thread 謎 {
+  #手紙
+  #合流
+}
+`;
+
+  it('detectDiagramKind と validate が plot 図種を正しく判定・検証できる', () => {
+    expect(detectDiagramKind(sampleDsl)).toBe('plot');
+    expect(validate(sampleDsl)).toEqual([]);
+  });
+
+  it('同一 #イベント を和集合マージし、親シーン区間＋具体時刻の精緻化と thread 付与を行う', () => {
+    const ir = parse(sampleDsl);
+    expect(ir.kind).toBe('plot');
+    expect(ir.plot).toBeDefined();
+
+    const plot = ir.plot!;
+    // 断片は 5 件だが #手紙 が統合されるため 4 イベントになる
+    expect(plot.fragments).toHaveLength(5);
+    expect(plot.mergedEvents).toHaveLength(4);
+    expect(plot.warnings).toHaveLength(0);
+
+    const letter = plot.mergedEvents.find((e) => e.eventKey === '手紙')!;
+    expect(letter).toBeDefined();
+    expect(letter.who).toEqual(['carol']);
+    expect(letter.where).toEqual(['書斎']);
+    expect(letter.threads).toContain('謎');
+    // Day1 21:00-23:00 のシーン内断片と carol の Day1 21:00 が矛盾せず Day1 21:00 に精緻化される
+    expect(letter.when?.displayLabel).toBe('Day1 21:00');
+    expect(letter.hasConflict).toBe(false);
+
+    const missingKey = plot.mergedEvents.find((e) => e.whats.includes('鍵が消えている'))!;
+    expect(missingKey.when?.displayLabel).toBe('Day1 22:30');
+    expect(missingKey.flags).toContain('鍵');
+
+    const meeting = plot.mergedEvents.find((e) => e.eventKey === '合流')!;
+    expect(meeting.threads).toContain('謎');
+  });
+
+  it('同一 #イベント の時刻・場所の食い違いを上書きせず矛盾警告し、アリバイ破綻も検出する', () => {
+    const conflictDsl = `plot
+carol {
+  Day1 21:00 @書斎 "手紙を読む" #手紙
+  Day1 21:00 @港 "密談する" #密談
+}
+bob {
+  Day1 22:30 @応接間 "手紙を目撃" #手紙
+}
+`;
+    const ir = parse(conflictDsl);
+    const plot = ir.plot!;
+
+    const kinds = plot.warnings.map((w) => w.kind);
+    expect(kinds).toContain('time-conflict');
+    expect(kinds).toContain('where-conflict');
+    expect(kinds).toContain('alibi-conflict');
+
+    const letter = plot.mergedEvents.find((e) => e.eventKey === '手紙')!;
+    expect(letter.hasConflict).toBe(true);
+    expect(letter.where).toEqual(['書斎', '応接間']);
+    expect(letter.conflictingWhens.length).toBe(1);
+  });
+
+  it('[] を使わない複数値列挙と、相関図の sharedEntities（別名・ルビ・色）流用ができる', () => {
+    const relIr = parse(`relation
+alice "有栖川《ありすがわ》アリス" アリス [role: "探偵", color: "#38bdf8"]
+`);
+    const plotDsl = `plot
+2026/12/04 18:41 @駅前 "待ち合わせ" who: アリス, ボブ #合流
+`;
+    const plotIr = parse(plotDsl, relIr.nodes);
+    const alice = plotIr.plot!.entities.find((e) => e.id === 'alice')!;
+    expect(alice).toBeDefined();
+    expect(alice.name).toBe('有栖川《ありすがわ》アリス');
+    expect(alice.color).toBe('#38bdf8');
+
+    const ev = plotIr.plot!.mergedEvents[0];
+    expect(ev.who).toEqual(['alice', 'ボブ']);
+    expect(ev.when?.displayLabel).toBe('2026/12/04(金) 18:41');
+  });
+
+  it('閉じ括弧不足などの構文エラーで日本語診断およびエラー表示SVGを返す', async () => {
+    const brokenDsl = `plot
+scene 未閉鎖 {
+  "テスト"
+`;
+    const diags = validate(brokenDsl);
+    expect(diags.length).toBeGreaterThan(0);
+    expect(diags[0].message).toContain('閉じ括弧');
+
+    const res = await renderResult(brokenDsl);
+    expect(res.hasError).toBe(true);
+    expect(isErrorSvg(res.svg)).toBe(true);
+  });
+});
+
+describe('plot-layout & plot-renderer: 横軸・縦軸スイムレーン SVG 描画', () => {
+  const multiViewDsl = `---
+title: 館の事件・プロット
+theme: dark
+---
+plot
+
+who carol "キャロル" color: "#ef4444"
+who bob "ボブ" color: "#38bdf8"
+
+scene 書斎の夜 {
+  when: Day1 21:00-23:00
+  who: carol
+  where: @書斎
+  thread: 謎
+
+  "手紙を読む" #手紙
+  "鍵が消えている" when: 22:30 flag: 鍵
+}
+
+carol {
+  Day1 21:00 @書斎 "手紙を読む" #手紙
+}
+
+bob {
+  Day1 21:05 @港 "アリスと会う" #合流
+  Day1 22:00 @書斎 "手紙を隠す"
+}
+
+thread 謎 {
+  #手紙
+  #合流
+}
+`;
+
+  it('横時間軸 (direction: RIGHT) と縦時間軸 (direction: DOWN) の両方で有効な SVG を生成できる', async () => {
+    const ir = parse(multiViewDsl);
+
+    const horizPos = await layout(ir, { direction: 'RIGHT' });
+    expect(horizPos.plot?.orientation).toBe('horizontal');
+    expect(horizPos.plot?.slots.length).toBe(4);
+    expect(horizPos.plot?.lanes.map((l) => l.id)).toEqual(['carol', 'bob', '鍵']);
+
+    const vertPos = await layout(ir, { direction: 'DOWN' });
+    expect(vertPos.plot?.orientation).toBe('vertical');
+    expect(vertPos.plot?.slots.length).toBe(4);
+    expect(vertPos.plot?.lanes.map((l) => l.id)).toEqual(['carol', 'bob', '鍵']);
+    // 縦軸モードではスロットが Y 方向に増え、レーンが X 方向に並ぶ
+    expect(vertPos.plot!.slots[1].y).toBeGreaterThan(vertPos.plot!.slots[0].y);
+    expect(vertPos.plot!.lanes[1].x).toBeGreaterThan(vertPos.plot!.lanes[0].x);
+
+    const svgHoriz = await render(multiViewDsl, { direction: 'RIGHT', theme: 'dark' });
+    expect(svgHoriz).toContain('<svg');
+    expect(svgHoriz).toContain('nd-plot-card');
+    expect(svgHoriz).toContain('Scene: 書斎の夜');
+    expect(svgHoriz).toContain('#手紙');
+    expect(svgHoriz).toContain('@書斎');
+
+    const svgVert = await render(multiViewDsl, { direction: 'DOWN', theme: 'sepia' });
+    expect(svgVert).toContain('nd-theme-sepia');
+    expect(svgVert).toContain('nd-plot-card');
+  });
+
+  it('矛盾がある場合は図を壊さずに警告フッター付き SVG と warnings を返す', async () => {
+    const dsl = `---
+title: アリバイ検証
+theme: light
+---
+plot
+carol {
+  2026/12/04 21:00 @書斎 "手紙を読む" #手紙
+  2026/12/04 21:00 @港 "密談する" #密談
+}
+`;
+    const res = await renderResult(dsl);
+    expect(res.hasError).toBe(false);
+    expect(res.warnings && res.warnings.length).toBeGreaterThan(0);
+    expect(res.svg).toContain('2026/12/04(金) 21:00');
+    expect(res.svg).toContain('nd-plot-warnings');
+    expect(res.svg).toContain('アリバイ矛盾');
+  });
+});

@@ -31,6 +31,18 @@ export interface ThemePalette {
   noteBg: string;
   noteBorder: string;
   noteText: string;
+  plotGridLine: string;
+  plotHeaderBg: string;
+  plotLaneAltBg: string;
+  plotSceneBg: string;
+  plotSceneBorder: string;
+  plotEventTagBg: string;
+  plotEventTagText: string;
+  plotPlaceTagBg: string;
+  plotPlaceTagText: string;
+  plotWarningBg: string;
+  plotWarningBorder: string;
+  plotWarningText: string;
 }
 
 export const THEME_PALETTES: Record<DiagramTheme, ThemePalette> = {
@@ -71,7 +83,19 @@ export const THEME_PALETTES: Record<DiagramTheme, ThemePalette> = {
     floorWindowColor: '#7dd3fc',
     noteBg: '#fef3c7',
     noteBorder: '#f59e0b',
-    noteText: '#451a03'
+    noteText: '#451a03',
+    plotGridLine: '#1e293b',
+    plotHeaderBg: '#162032',
+    plotLaneAltBg: 'rgba(30, 41, 59, 0.32)',
+    plotSceneBg: 'rgba(56, 189, 248, 0.08)',
+    plotSceneBorder: '#38bdf8',
+    plotEventTagBg: '#312e81',
+    plotEventTagText: '#c7d2fe',
+    plotPlaceTagBg: '#1e3a5f',
+    plotPlaceTagText: '#bae6fd',
+    plotWarningBg: '#3b151c',
+    plotWarningBorder: '#ef4444',
+    plotWarningText: '#fca5a5'
   },
   light: {
     background: '#ffffff',
@@ -110,7 +134,19 @@ export const THEME_PALETTES: Record<DiagramTheme, ThemePalette> = {
     floorWindowColor: '#0ea5e9',
     noteBg: '#fef9c3',
     noteBorder: '#ca8a04',
-    noteText: '#422006'
+    noteText: '#422006',
+    plotGridLine: '#e2e8f0',
+    plotHeaderBg: '#f1f5f9',
+    plotLaneAltBg: 'rgba(241, 245, 249, 0.65)',
+    plotSceneBg: 'rgba(2, 132, 199, 0.06)',
+    plotSceneBorder: '#0284c7',
+    plotEventTagBg: '#e0e7ff',
+    plotEventTagText: '#3730a3',
+    plotPlaceTagBg: '#e0f2fe',
+    plotPlaceTagText: '#075985',
+    plotWarningBg: '#fef2f2',
+    plotWarningBorder: '#dc2626',
+    plotWarningText: '#b91c1c'
   },
   sepia: {
     background: '#f5efe6',
@@ -149,7 +185,19 @@ export const THEME_PALETTES: Record<DiagramTheme, ThemePalette> = {
     floorWindowColor: '#5c7c89',
     noteBg: '#fff8db',
     noteBorder: '#b45309',
-    noteText: '#451a03'
+    noteText: '#451a03',
+    plotGridLine: '#dfd3c3',
+    plotHeaderBg: '#eadfd0',
+    plotLaneAltBg: 'rgba(234, 223, 208, 0.45)',
+    plotSceneBg: 'rgba(141, 91, 76, 0.08)',
+    plotSceneBorder: '#8d5b4c',
+    plotEventTagBg: '#e8dccb',
+    plotEventTagText: '#5c3409',
+    plotPlaceTagBg: '#e2e8e4',
+    plotPlaceTagText: '#2f4f4f',
+    plotWarningBg: '#f9e6e2',
+    plotWarningBorder: '#b91c1c',
+    plotWarningText: '#991b1b'
   }
 };
 

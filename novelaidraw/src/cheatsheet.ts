@@ -274,10 +274,65 @@ export const SYNTAX_CHEATSHEET: CheatsheetSection[] = [
         { value: 'out-right', description: '外右開き' }
       ])
     ]
+  },
+  {
+    kind: 'plot',
+    title: 'プロット図 (plot)',
+    items: [
+      {
+        label: 'シーン',
+        snippet: 'scene シーン名 {\n  when: Day1 21:00-23:00\n  who: アリス\n  where: @書斎\n  "手紙を読む" #手紙\n}',
+        description: '共通の時刻・人物・場所を継承するシーン枠'
+      },
+      {
+        label: '人物視点',
+        snippet: 'アリス {\n  Day1 21:00 @書斎 "手紙を読む" #手紙\n}',
+        description: '人物ごとの断片記述（同一 #イベント は自動統合）'
+      },
+      {
+        label: 'スレッド',
+        snippet: 'thread 謎 {\n  #手紙\n  #合流\n}',
+        description: '#イベント に話の糸（分類）を付与'
+      },
+      {
+        label: 'フラグ',
+        snippet: 'flag 鍵 color: "#f59e0b"',
+        description: 'アイテム・伏線など人物以外の追跡対象を定義'
+      },
+      {
+        label: '実日付',
+        snippet: '2026/12/04 18:41 @駅前 "合流する" #合流',
+        description: '年月日が揃う実日付には自動で曜日(金)を追記'
+      }
+    ],
+    keywords: [
+      kwGroup('5W1H・分類', [
+        { value: 'when:', description: 'いつ（緩い日時・区間・独自暦）' },
+        { value: 'who:', description: '誰が（カンマ区切り、[]不要）' },
+        { value: 'where:', description: 'どこで（@場所 省略可）' },
+        { value: 'what:', description: '何をした' },
+        { value: 'why:', description: 'なぜ（動機・原因）' },
+        { value: 'how:', description: 'どうやって（手段）' },
+        { value: 'thread:', description: '話の糸（作者側分類）' },
+        { value: 'flag:', description: 'フラグ・アイテム等の追跡対象' }
+      ]),
+      kwGroup('簡易記号', [
+        { value: '@', description: '場所の簡易表記（例: @書斎）' },
+        { value: '#', description: '複数視点の断片を統合するイベントキー（例: #手紙）' }
+      ]),
+      kwGroup('向き・分類', [
+        { value: 'RIGHT', description: '横時間軸（左→右・既定）' },
+        { value: 'DOWN', description: '縦時間軸（上→下）' },
+        { value: 'who', description: '人物＋フラグ別レーン（既定）' },
+        { value: 'where', description: '場所別レーン' },
+        { value: 'thread', description: 'スレッド別レーン' },
+        { value: 'flag', description: 'フラグ別レーン' }
+      ])
+    ]
   }
 ];
 
-const DIAGRAM_KIND_LINE_RE = /^(relation|family|floor)(?![a-zA-Z0-9_])/;
+const DIAGRAM_KIND_LINE_RE = /^(relation|family|floor|plot)(?![a-zA-Z0-9_])/;
 
 /**
  * 入力 DSL 文字列から現在のダイアグラム種別（relation / family / floor）を判定する。

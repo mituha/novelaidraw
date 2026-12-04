@@ -159,13 +159,23 @@ function renderSceneCard(scene: PositionedPlotSceneNode, palette: ThemePalette):
     `  <text x="${(scene.x + 40).toFixed(1)}" y="${(scene.y + 22).toFixed(1)}" fill="${palette.textPrimary}" font-size="13" font-weight="700">${escapeXml(stripNovelSyntax(scene.name))}</text>`
   );
 
-  // 自動候補バッジ
+  // 右上バッジ群（自動候補 / ⚠ 孤立）
+  let badgeRightX = scene.x + scene.width - 10;
+  if (scene.isIsolated) {
+    const bw = 42;
+    badgeRightX -= bw;
+    parts.push(
+      `  <rect x="${badgeRightX.toFixed(1)}" y="${(scene.y + 9).toFixed(1)}" width="${bw}" height="16" rx="4" ry="4" fill="${palette.plotWarningBg}" stroke="${palette.plotWarningBorder}" stroke-width="1" />`,
+      `  <text x="${(badgeRightX + bw / 2).toFixed(1)}" y="${(scene.y + 20.5).toFixed(1)}" text-anchor="middle" fill="${palette.plotWarningText}" font-size="9.5" font-weight="700">⚠ 孤立</text>`
+    );
+    badgeRightX -= 4;
+  }
   if (scene.isAuto) {
     const bw = 48;
-    const bx = scene.x + scene.width - bw - 10;
+    badgeRightX -= bw;
     parts.push(
-      `  <rect x="${bx.toFixed(1)}" y="${(scene.y + 9).toFixed(1)}" width="${bw}" height="16" rx="4" ry="4" fill="${palette.plotSceneBg}" stroke="${palette.plotSceneBorder}" stroke-width="0.9" />`,
-      `  <text x="${(bx + bw / 2).toFixed(1)}" y="${(scene.y + 20.5).toFixed(1)}" text-anchor="middle" fill="${palette.plotSceneBorder}" font-size="9.5" font-weight="700">自動候補</text>`
+      `  <rect x="${badgeRightX.toFixed(1)}" y="${(scene.y + 9).toFixed(1)}" width="${bw}" height="16" rx="4" ry="4" fill="${palette.plotSceneBg}" stroke="${palette.plotSceneBorder}" stroke-width="0.9" />`,
+      `  <text x="${(badgeRightX + bw / 2).toFixed(1)}" y="${(scene.y + 20.5).toFixed(1)}" text-anchor="middle" fill="${palette.plotSceneBorder}" font-size="9.5" font-weight="700">自動候補</text>`
     );
   }
 
@@ -279,66 +289,80 @@ function renderPlotSceneSvg(plot: PositionedPlot, palette: ThemePalette): string
   const sg = plot.sceneGraph!;
   const parts: string[] = [];
 
-  // 1. 隣接シーン間の時系列フロー矢印
-  if (sg.flowArrows.length > 0) {
-    parts.push('<g class="nd-plot-scene-flows">');
-    for (const fa of sg.flowArrows) {
-      const dx = fa.x2 - fa.x1;
-      const dy = fa.y2 - fa.y1;
-      const len = Math.hypot(dx, dy) || 1;
-      const ux = dx / len;
-      const uy = dy / len;
-      const px = -uy;
-      const py = ux;
-      const ah = 7;
-      const aw = 4;
-      const p1x = fa.x2 - ux * ah + px * aw;
-      const p1y = fa.y2 - uy * ah + py * aw;
-      const p2x = fa.x2 - ux * ah - px * aw;
-      const p2y = fa.y2 - uy * ah - py * aw;
-
-      parts.push(
-        `  <line x1="${fa.x1.toFixed(1)}" y1="${fa.y1.toFixed(1)}" x2="${fa.x2.toFixed(1)}" y2="${fa.y2.toFixed(1)}" stroke="${palette.edgeDefault}" stroke-width="1.6" stroke-dasharray="4 3" opacity="0.65" />`,
-        `  <polygon points="${fa.x2.toFixed(1)},${fa.y2.toFixed(1)} ${p1x.toFixed(1)},${p1y.toFixed(1)} ${p2x.toFixed(1)},${p2y.toFixed(1)}" fill="${palette.edgeDefault}" opacity="0.75" />`
-      );
-    }
-    parts.push('</g>');
-  }
-
-  // 2. 同一人物・フラグをシーン間で結ぶスプライン曲線（カード背面に描画）
+  // 1. 同一人物・フラグ・時間経過をシーン間で結ぶ有向曲線（カード背面に描画）
   if (sg.links.length > 0) {
     parts.push('<g class="nd-plot-scene-links">');
     for (const lk of sg.links) {
-      const dash = lk.kind === 'flag' ? ' stroke-dasharray="5 3"' : '';
+      const stroke = lk.isConflict
+        ? palette.plotWarningBorder
+        : lk.kind === 'time'
+          ? palette.edgeDefault
+          : lk.color;
+      const dash = lk.isConflict || lk.kind === 'flag'
+        ? ' stroke-dasharray="5 3"'
+        : lk.kind === 'time'
+          ? ' stroke-dasharray="3 3"'
+          : '';
+      const width = lk.kind === 'time' ? '1.6' : '2';
+      const opacity = lk.kind === 'time' ? '0.72' : '0.88';
+
       parts.push(
-        `  <path class="nd-plot-scene-link" d="${lk.pathD}" fill="none" stroke="${lk.color}" stroke-width="2" opacity="0.82"${dash} />`
+        `  <path class="nd-plot-scene-link nd-plot-link-${lk.kind}${lk.isConflict ? ' nd-plot-link-conflict' : ''}" d="${lk.pathD}" fill="none" stroke="${stroke}" stroke-width="${width}" opacity="${opacity}"${dash} />`
       );
+
+      // 終端の有向矢じり
+      if (lk.arrowEnd) {
+        const { x, y, angle } = lk.arrowEnd;
+        const ux = Math.cos(angle);
+        const uy = Math.sin(angle);
+        const px = -uy;
+        const py = ux;
+        const ah = 8;
+        const aw = 4.5;
+        const p1x = x - ux * ah + px * aw;
+        const p1y = y - uy * ah + py * aw;
+        const p2x = x - ux * ah - px * aw;
+        const p2y = y - uy * ah - py * aw;
+        parts.push(
+          `  <polygon class="nd-plot-scene-arrow" points="${x.toFixed(1)},${y.toFixed(1)} ${p1x.toFixed(1)},${p1y.toFixed(1)} ${p2x.toFixed(1)},${p2y.toFixed(1)}" fill="${stroke}" opacity="${opacity}" />`
+        );
+      }
     }
     parts.push('</g>');
   }
 
-  // 3. シーンカード本体
+  // 2. シーンカード本体
   parts.push('<g class="nd-plot-scene-cards">');
   for (const sn of sg.scenes) {
     parts.push(renderSceneCard(sn, palette));
   }
   parts.push('</g>');
 
-  // 4. 人物・フラグ接続線のラベルピル（前面に描画）
+  // 3. 接続線のラベルピル（前面に描画）
   if (sg.links.length > 0) {
     parts.push('<g class="nd-plot-scene-link-labels">');
     for (const lk of sg.links) {
+      const stroke = lk.isConflict
+        ? palette.plotWarningBorder
+        : lk.kind === 'time'
+          ? palette.edgeDefault
+          : lk.color;
+      const textFill = lk.isConflict
+        ? palette.plotWarningText
+        : lk.kind === 'time'
+          ? palette.textSecondary
+          : palette.textPrimary;
       const lx = lk.labelX - lk.labelWidth / 2;
       const ly = lk.labelY - lk.labelHeight / 2;
       parts.push(
-        `  <rect x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" width="${lk.labelWidth}" height="${lk.labelHeight}" rx="9" ry="9" fill="${palette.cardBg}" stroke="${lk.color}" stroke-width="1.2" />`,
-        `  <text x="${lk.labelX.toFixed(1)}" y="${(lk.labelY + 3.5).toFixed(1)}" text-anchor="middle" fill="${palette.textPrimary}" font-size="10" font-weight="600">${escapeXml(lk.label)}</text>`
+        `  <rect x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" width="${lk.labelWidth}" height="${lk.labelHeight}" rx="9" ry="9" fill="${palette.cardBg}" stroke="${stroke}" stroke-width="1.2" />`,
+        `  <text x="${lk.labelX.toFixed(1)}" y="${(lk.labelY + 3.5).toFixed(1)}" text-anchor="middle" fill="${textFill}" font-size="10" font-weight="600">${escapeXml(lk.label)}</text>`
       );
     }
     parts.push('</g>');
   }
 
-  // 5. 矛盾・アリバイ警告フッター
+  // 4. 矛盾・孤立警告フッター
   if (plot.warningBox) {
     const wb = plot.warningBox;
     parts.push('<g class="nd-plot-warnings">');

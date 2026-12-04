@@ -164,7 +164,7 @@ export async function renderResult(
       svg: renderSvgFromLayout(positioned),
       hasError: false,
       diagnostics: [],
-      warnings: ir.plot?.warnings
+      warnings: positioned.plot?.warnings ?? ir.plot?.warnings
     };
   } catch (err) {
     const diagnostics: NovelaidrawDiagnostic[] =

@@ -322,7 +322,7 @@ export interface PlotFragmentIR {
  * プロット図の矛盾・アリバイ警告情報
  */
 export interface PlotWarning {
-  kind: 'time-conflict' | 'where-conflict' | 'alibi-conflict' | 'invalid-date';
+  kind: 'time-conflict' | 'where-conflict' | 'alibi-conflict' | 'invalid-date' | 'isolated-scene';
   message: string;
   eventIds: string[];
   lines: number[];
@@ -689,6 +689,8 @@ export interface PositionedPlotSceneNode {
   sceneId: string;
   name: string;
   isAuto: boolean;
+  /** 共有要素でも時間フォールバックでも他シーンと接続できなかった孤立シーン */
+  isIsolated?: boolean;
   index: number;
   x: number;
   y: number;
@@ -710,16 +712,20 @@ export interface PositionedPlotSceneNode {
 }
 
 /**
- * シーン図で同一人物・フラグをシーン間で結ぶ接続線
+ * シーン図で同一人物・フラグ・時間経過をシーン間で結ぶ有向接続線
  */
 export interface PositionedPlotSceneLink {
   entityId: string;
-  kind: 'who' | 'flag';
+  kind: 'who' | 'flag' | 'time';
   label: string;
   color: string;
   fromSceneId: string;
   toSceneId: string;
   pathD: string;
+  /** 終端の矢印先端位置と進行角度（ラジアン） */
+  arrowEnd?: { x: number; y: number; angle: number };
+  /** 同時間帯別場所などの矛盾リンクかどうか */
+  isConflict?: boolean;
   labelX: number;
   labelY: number;
   labelWidth: number;
@@ -732,7 +738,6 @@ export interface PositionedPlotSceneLink {
 export interface PositionedPlotSceneGraph {
   scenes: PositionedPlotSceneNode[];
   links: PositionedPlotSceneLink[];
-  flowArrows: Array<{ x1: number; y1: number; x2: number; y2: number }>;
 }
 
 /**

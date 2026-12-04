@@ -18,7 +18,7 @@ export async function layoutGraph(
   const defaultDirection: DiagramDirection = ir.kind === 'family' ? 'DOWN' : 'RIGHT';
   const direction = options.direction ?? ir.metadata.direction ?? defaultDirection;
   const theme = options.theme ?? ir.metadata.theme ?? 'dark';
-  const layout = options.layout ?? ir.metadata.layout ?? 'organic';
+  const layout = options.layout ?? ir.metadata.layout ?? (ir.kind === 'plot' ? 'layered' : 'organic');
   const view = options.view ?? ir.metadata.view;
   const groupBy = options.groupBy ?? ir.metadata.groupBy;
   const order = options.order ?? ir.metadata.order;
@@ -40,10 +40,12 @@ export async function layoutGraph(
   };
 
   if (effectiveIR.kind === 'plot') {
-    return layoutPlotDiagram(effectiveIR, direction, padding, {
+    return await layoutPlotDiagram(effectiveIR, direction, padding, {
       view,
       groupBy,
-      order
+      order,
+      layout,
+      elkInstance
     });
   }
 

@@ -1,4 +1,6 @@
-import { comparePlotTimes } from '../parser/plot-time';
+import ELK from 'elkjs/lib/elk.bundled.js';
+import type { ELK as ElkApi, ElkNode } from 'elkjs/lib/elk-api';
+import { comparePlotTimes, doPlotTimesOverlap, getNumericInterval } from '../parser/plot-time';
 import type {
   DiagramDirection,
   DiagramTheme,
@@ -9,12 +11,14 @@ import type {
   PlotOrderMode,
   PlotSceneIR,
   PlotTimeRange,
+  PlotWarning,
   PositionedGraph,
   PositionedPlot,
   PositionedPlotSceneGraph,
   PositionedPlotSceneLink,
   PositionedPlotSceneNode,
-  PositionedPlotSceneParticipant
+  PositionedPlotSceneParticipant,
+  RelationLayoutMode
 } from '../types';
 import { stripNovelSyntax } from '../utils/novel-text';
 import { estimateTextWidth, measureTextBlock } from './text-measure';
@@ -28,10 +32,12 @@ interface SceneDraft {
   repTime?: PlotTimeRange;
   minOrderIndex: number;
   timeLabel?: string;
+  whereIds: Set<string>;
   whereLabels: string[];
   threadLabels: string[];
   participantEntities: Array<{ entityId: string; kind: 'who' | 'flag'; label: string; color: string }>;
   hasConflict: boolean;
+  isIsolated: boolean;
   accentColor?: string;
   width: number;
   height: number;
@@ -48,22 +54,108 @@ interface SceneDraft {
   }>;
 }
 
+interface SceneEdgeSpec {
+  id: string;
+  entityId: string;
+  kind: 'who' | 'flag' | 'time';
+  label: string;
+  color: string;
+  fromSceneId: string;
+  toSceneId: string;
+  isConflict: boolean;
+}
+
 /**
- * シーン図（view: 'scene'）の座標レイアウトを計算して PositionedGraph を返す
+ * 矩形中心 (cx, cy) からターゲット (tx, ty) へ向かう半直線と矩形外縁の交点を返す
  */
-export function layoutPlotSceneView(
+function clipToRectEdge(
+  rect: { x: number; y: number; width: number; height: number },
+  targetX: number,
+  targetY: number,
+  margin = 0
+): { x: number; y: number } {
+  const cx = rect.x + rect.width / 2;
+  const cy = rect.y + rect.height / 2;
+  const dx = targetX - cx;
+  const dy = targetY - cy;
+  if (Math.abs(dx) < 1e-6 && Math.abs(dy) < 1e-6) {
+    return { x: cx, y: cy };
+  }
+  const hw = rect.width / 2 + margin;
+  const hh = rect.height / 2 + margin;
+  const scaleX = Math.abs(dx) > 1e-6 ? hw / Math.abs(dx) : Number.POSITIVE_INFINITY;
+  const scaleY = Math.abs(dy) > 1e-6 ? hh / Math.abs(dy) : Number.POSITIVE_INFINITY;
+  const t = Math.min(scaleX, scaleY);
+  return {
+    x: cx + dx * t,
+    y: cy + dy * t
+  };
+}
+
+/**
+ * organic 配置等で万一ノード矩形が重なった場合に押し広げて解消する
+ */
+function resolveNodeOverlaps(
+  nodes: Array<{ id: string; x: number; y: number; width: number; height: number }>,
+  gap = 40
+): void {
+  for (let iter = 0; iter < 30; iter++) {
+    let moved = false;
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        const a = nodes[i];
+        const b = nodes[j];
+        const acx = a.x + a.width / 2;
+        const acy = a.y + a.height / 2;
+        const bcx = b.x + b.width / 2;
+        const bcy = b.y + b.height / 2;
+
+        const overlapX = (a.width + b.width) / 2 + gap - Math.abs(bcx - acx);
+        const overlapY = (a.height + b.height) / 2 + gap - Math.abs(bcy - acy);
+
+        if (overlapX > 0 && overlapY > 0) {
+          moved = true;
+          if (overlapX < overlapY) {
+            const push = overlapX / 2 + 1;
+            const dir = bcx >= acx ? 1 : -1;
+            a.x -= dir * push;
+            b.x += dir * push;
+          } else {
+            const push = overlapY / 2 + 1;
+            const dir = bcy >= acy ? 1 : -1;
+            a.y -= dir * push;
+            b.y += dir * push;
+          }
+        }
+      }
+    }
+    if (!moved) break;
+  }
+}
+
+/**
+ * シーン図（view: 'scene'）の依存関係ベースレイアウトを計算して PositionedGraph を返す
+ *
+ * - Stage 1: 共有要素（who / flag）による有向依存エッジを構築（時間は矢印の向き決定のみに使用）
+ * - Stage 2: 孤立シーンがある場合のみ時間順のフォールバック接続を試行
+ * - Stage 3: それでも接続不能な孤立シーンには isolated-scene 警告を付与
+ * - ELKjs により layered（既定：並列配置＋矢印向きに沿った展開）または organic（全方位）で配置
+ */
+export async function layoutPlotSceneView(
   ir: GraphIR,
   opts: {
     theme: DiagramTheme;
     direction: DiagramDirection;
     groupBy: PlotGroupBy;
     order: PlotOrderMode;
+    layoutMode: RelationLayoutMode;
     orientation: 'horizontal' | 'vertical';
     padding: number;
     title?: string;
     titleHeight: number;
+    elkInstance?: ElkApi;
   }
-): PositionedGraph {
+): Promise<PositionedGraph> {
   const plot = ir.plot!;
   const entityMap = new Map<string, PlotEntityIR>(plot.entities.map((e) => [e.id, e]));
 
@@ -81,7 +173,7 @@ export function layoutPlotSceneView(
     }
   }
 
-  // 1. 各シーン（明示＋自動候補）に属するイベントを収集しドラフトを構築
+  // 1. 各シーン（明示＋自動候補）のドラフトを構築
   const drafts: SceneDraft[] = [];
   for (const scene of plot.scenes) {
     const memberEvents = plot.mergedEvents.filter((ev) => ev.sceneIds.includes(scene.id));
@@ -135,26 +227,186 @@ export function layoutPlotSceneView(
     const firstThreadId = Array.from(threadSet)[0];
     const accentColor = firstThreadId ? entityColorMap.get(firstThreadId) : undefined;
 
-    // カード幅・高さを計測
-    const headerTitleW = estimateTextWidth(stripNovelSyntax(scene.name), 13.5) + (scene.isAuto ? 86 : 44);
-    let cardW = Math.max(210, Math.min(310, headerTitleW + 24));
+    drafts.push({
+      scene,
+      events: memberEvents,
+      repTime,
+      minOrderIndex,
+      timeLabel: repTime?.displayLabel,
+      whereIds: whereSet,
+      whereLabels,
+      threadLabels,
+      participantEntities,
+      hasConflict,
+      isIsolated: false,
+      accentColor,
+      width: 220,
+      height: 120,
+      relParticipants: []
+    });
+  }
 
-    // イベント行の必要幅
-    for (const ev of memberEvents) {
+  // シーンの論理順序（インデックス番号付けおよび共有要素エッジの向き決定基準）
+  drafts.sort((a, b) =>
+    opts.order === 'appearance'
+      ? a.minOrderIndex - b.minOrderIndex
+      : comparePlotTimes(a.repTime, b.repTime, a.minOrderIndex, b.minOrderIndex)
+  );
+
+  // 2. Stage 1: 共有要素（who / flag）による有向依存エッジを構築
+  const edgeSpecs: SceneEdgeSpec[] = [];
+  let edgeSeq = 0;
+
+  const appearancesByEntity = new Map<
+    string,
+    Array<{ draft: SceneDraft; kind: 'who' | 'flag'; label: string; color: string }>
+  >();
+
+  for (const d of drafts) {
+    for (const p of d.participantEntities) {
+      const arr = appearancesByEntity.get(p.entityId) ?? [];
+      arr.push({ draft: d, kind: p.kind, label: p.label, color: p.color });
+      appearancesByEntity.set(p.entityId, arr);
+    }
+  }
+
+  for (const [entityId, appearances] of appearancesByEntity) {
+    if (appearances.length < 2) continue;
+
+    for (let i = 0; i < appearances.length - 1; i++) {
+      const from = appearances[i];
+      const to = appearances[i + 1];
+
+      // 同時間帯かつ別場所の場合はアリバイ／要素矛盾リンクとしてマーク
+      const aCoarse =
+        from.draft.repTime?.start.granularity === 'year' ||
+        from.draft.repTime?.start.granularity === 'month';
+      const bCoarse =
+        to.draft.repTime?.start.granularity === 'year' ||
+        to.draft.repTime?.start.granularity === 'month';
+      const overlaps =
+        !aCoarse &&
+        !bCoarse &&
+        doPlotTimesOverlap(from.draft.repTime, to.draft.repTime);
+      const hasBothPlaces = from.draft.whereIds.size > 0 && to.draft.whereIds.size > 0;
+      const sharesPlace = Array.from(from.draft.whereIds).some((p) => to.draft.whereIds.has(p));
+      const isConflict = overlaps && hasBothPlaces && !sharesPlace;
+
+      const displayLabel =
+        from.kind === 'flag'
+          ? `⚑ ${stripNovelSyntax(from.label)}`
+          : stripNovelSyntax(from.label);
+
+      edgeSpecs.push({
+        id: `se_${edgeSeq++}`,
+        entityId,
+        kind: from.kind,
+        label: displayLabel,
+        color: from.color,
+        fromSceneId: from.draft.scene.id,
+        toSceneId: to.draft.scene.id,
+        isConflict
+      });
+    }
+  }
+
+  // 3. Stage 2: 独立（孤立）シーンがある場合のみ時間順によるフォールバック接続を試行
+  const warnings: PlotWarning[] = [...plot.warnings];
+  const connectedSceneIds = new Set<string>();
+  for (const e of edgeSpecs) {
+    connectedSceneIds.add(e.fromSceneId);
+    connectedSceneIds.add(e.toSceneId);
+  }
+
+  if (drafts.length >= 2) {
+    for (const d of drafts) {
+      if (connectedSceneIds.has(d.scene.id)) continue;
+
+      const myInterval = getNumericInterval(d.repTime);
+      let fallbackTarget: { fromId: string; toId: string } | null = null;
+
+      if (myInterval) {
+        // 厳密に直前（u.end < d.start）で最も時間差が小さいシーンを探索
+        let bestPrev: { draft: SceneDraft; gap: number } | null = null;
+        for (const other of drafts) {
+          if (other.scene.id === d.scene.id) continue;
+          const oi = getNumericInterval(other.repTime);
+          if (!oi || oi.calendar !== myInterval.calendar) continue;
+          if (oi.end < myInterval.start) {
+            const gap = myInterval.start - oi.end;
+            if (!bestPrev || gap < bestPrev.gap) {
+              bestPrev = { draft: other, gap };
+            }
+          }
+        }
+
+        if (bestPrev) {
+          fallbackTarget = { fromId: bestPrev.draft.scene.id, toId: d.scene.id };
+        } else {
+          // 直前が無ければ厳密に直後（d.end < v.start）で最も近いシーンを探索
+          let bestNext: { draft: SceneDraft; gap: number } | null = null;
+          for (const other of drafts) {
+            if (other.scene.id === d.scene.id) continue;
+            const oi = getNumericInterval(other.repTime);
+            if (!oi || oi.calendar !== myInterval.calendar) continue;
+            if (myInterval.end < oi.start) {
+              const gap = oi.start - myInterval.end;
+              if (!bestNext || gap < bestNext.gap) {
+                bestNext = { draft: other, gap };
+              }
+            }
+          }
+          if (bestNext) {
+            fallbackTarget = { fromId: d.scene.id, toId: bestNext.draft.scene.id };
+          }
+        }
+      }
+
+      if (fallbackTarget) {
+        edgeSpecs.push({
+          id: `se_${edgeSeq++}`,
+          entityId: '__time__',
+          kind: 'time',
+          label: '時間経過',
+          color: '#94a3b8',
+          fromSceneId: fallbackTarget.fromId,
+          toSceneId: fallbackTarget.toId,
+          isConflict: false
+        });
+        connectedSceneIds.add(fallbackTarget.fromId);
+        connectedSceneIds.add(fallbackTarget.toId);
+      } else {
+        // 4. Stage 3: 共有要素でも時間フォールバックでも接続不能 → 定義不足／孤立警告
+        d.isIsolated = true;
+        warnings.push({
+          kind: 'isolated-scene',
+          message: `定義不足/孤立: シーン "${stripNovelSyntax(d.scene.name)}" は他シーンとの人物・要素・時間のつながりが確定できません`,
+          eventIds: d.events.map((ev) => ev.id),
+          lines: [d.scene.line]
+        });
+      }
+    }
+  }
+
+  // 5. 各シーンカードの幅・高さ・参加ピル相対座標を計測（isIsolated バッジも考慮）
+  for (const d of drafts) {
+    const badgeExtraW = (d.scene.isAuto ? 54 : 0) + (d.isIsolated ? 46 : 0);
+    const headerTitleW = estimateTextWidth(stripNovelSyntax(d.scene.name), 13.5) + 46 + badgeExtraW;
+    let cardW = Math.max(216, Math.min(320, headerTitleW + 24));
+
+    for (const ev of d.events) {
       const title = ev.whats[0] ?? (ev.eventKey ? `#${ev.eventKey}` : '（イベント）');
       const tb = measureTextBlock(title, 12, 16);
       const extraTagW = (ev.eventKey ? estimateTextWidth(`#${ev.eventKey}`, 9.5) + 18 : 0) + (ev.hasConflict ? 48 : 0);
       cardW = Math.max(cardW, Math.min(320, tb.width + extraTagW + 34));
     }
 
-    // 高さ計算
-    let curY = 38; // ヘッダー帯（高さ 34 + 余白 4）
+    let curY = 38;
 
-    // 時刻・場所・スレッドのメタチップ行
     const metaChips: string[] = [];
-    if (repTime?.displayLabel) metaChips.push(repTime.displayLabel);
-    for (const w of whereLabels) metaChips.push(`@${w}`);
-    for (const t of threadLabels) metaChips.push(t);
+    if (d.timeLabel) metaChips.push(d.timeLabel);
+    for (const w of d.whereLabels) metaChips.push(`@${w}`);
+    for (const t of d.threadLabels) metaChips.push(t);
 
     if (metaChips.length > 0) {
       let rowW = 0;
@@ -172,24 +424,22 @@ export function layoutPlotSceneView(
       curY += rows * 20 + 6;
     }
 
-    // イベント一覧領域
-    curY += 6; // 区切り線余白
-    for (const ev of memberEvents) {
+    curY += 6;
+    for (const ev of d.events) {
       const title = ev.whats[0] ?? (ev.eventKey ? `#${ev.eventKey}` : '（イベント）');
       const tb = measureTextBlock(title, 12, 16);
       curY += Math.max(22, tb.height + 6);
     }
 
-    // 参加要素ピル領域
     const relParticipants: SceneDraft['relParticipants'] = [];
-    if (participantEntities.length > 0) {
-      curY += 10; // セクション区切り余白
+    if (d.participantEntities.length > 0) {
+      curY += 10;
       let px = 12;
       let py = curY;
       const pillH = 22;
       const maxRight = cardW - 12;
 
-      for (const p of participantEntities) {
+      for (const p of d.participantEntities) {
         const displayLabel = p.kind === 'flag' ? `⚑ ${stripNovelSyntax(p.label)}` : stripNovelSyntax(p.label);
         const pw = Math.ceil(estimateTextWidth(displayLabel, 10.5) + 22);
         if (px > 12 && px + pw > maxRight) {
@@ -213,288 +463,264 @@ export function layoutPlotSceneView(
       curY += 10;
     }
 
-    drafts.push({
-      scene,
-      events: memberEvents,
-      repTime,
-      minOrderIndex,
-      timeLabel: repTime?.displayLabel,
-      whereLabels,
-      threadLabels,
-      participantEntities,
-      hasConflict,
-      accentColor,
-      width: Math.ceil(cardW),
-      height: Math.ceil(curY),
-      relParticipants
+    d.width = Math.ceil(cardW);
+    d.height = Math.ceil(curY);
+    d.relParticipants = relParticipants;
+  }
+
+  // 6. ELKjs による依存関係ベース 2D 配置（layered 既定 / organic 全方位）
+  const elk = opts.elkInstance ?? new ELK();
+  const elkEdges = edgeSpecs
+    .filter((e) => !e.isConflict) // 同時間帯矛盾エッジは並列配置を壊さないよう ELK 階層制約から除外
+    .map((e) => ({
+      id: e.id,
+      sources: [e.fromSceneId],
+      targets: [e.toSceneId]
+    }));
+
+  const isOrganic = opts.layoutMode === 'organic';
+  const elkGraph: ElkNode = {
+    id: 'plot_scene_root',
+    layoutOptions: isOrganic
+      ? {
+          'elk.algorithm': 'stress',
+          'elk.stress.desiredEdgeLength': '320',
+          'elk.spacing.nodeNode': '64',
+          'elk.padding': '[top=0,left=0,bottom=0,right=0]'
+        }
+      : {
+          'elk.algorithm': 'layered',
+          'elk.direction': opts.direction,
+          'elk.spacing.nodeNode': '56',
+          'elk.layered.spacing.nodeNodeBetweenLayers': '96',
+          'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
+          'elk.padding': '[top=0,left=0,bottom=0,right=0]'
+        },
+    children: drafts.map((d) => ({
+      id: d.scene.id,
+      width: d.width,
+      height: d.height
+    })),
+    edges: elkEdges
+  };
+
+  const laidOut = await elk.layout(elkGraph);
+  const posList = (laidOut.children ?? []).map((c) => ({
+    id: c.id,
+    x: c.x ?? 0,
+    y: c.y ?? 0,
+    width: c.width ?? 220,
+    height: c.height ?? 120
+  }));
+
+  if (isOrganic && posList.length > 1) {
+    resolveNodeOverlaps(posList, 56);
+  }
+
+  // 最小座標を padding に正規化
+  const minX = posList.length > 0 ? Math.min(...posList.map((p) => p.x)) : 0;
+  const minY = posList.length > 0 ? Math.min(...posList.map((p) => p.y)) : 0;
+  const posById = new Map<string, { x: number; y: number }>();
+  for (const p of posList) {
+    posById.set(p.id, {
+      x: Math.round(p.x - minX + opts.padding),
+      y: Math.round(p.y - minY + opts.padding)
     });
   }
 
-  // 2. シーン順序の整列（time または appearance）
-  drafts.sort((a, b) =>
-    opts.order === 'appearance'
-      ? a.minOrderIndex - b.minOrderIndex
-      : comparePlotTimes(a.repTime, b.repTime, a.minOrderIndex, b.minOrderIndex)
-  );
-  if (opts.direction === 'LEFT' || opts.direction === 'UP') {
-    drafts.reverse();
+  // 7. PositionedPlotSceneNode 構築
+  const sceneNodes: PositionedPlotSceneNode[] = drafts.map((d, idx) => {
+    const pt = posById.get(d.scene.id) ?? { x: opts.padding, y: opts.padding };
+    const participants: PositionedPlotSceneParticipant[] = d.relParticipants.map((rp) => ({
+      entityId: rp.entityId,
+      kind: rp.kind,
+      label: rp.label,
+      color: rp.color,
+      x: pt.x + rp.rx,
+      y: pt.y + rp.ry,
+      width: rp.width,
+      height: rp.height
+    }));
+
+    return {
+      sceneId: d.scene.id,
+      name: d.scene.name,
+      isAuto: Boolean(d.scene.isAuto),
+      isIsolated: d.isIsolated,
+      index: idx + 1,
+      x: pt.x,
+      y: pt.y,
+      width: d.width,
+      height: d.height,
+      timeLabel: d.timeLabel,
+      whereLabels: d.whereLabels,
+      threadLabels: d.threadLabels,
+      events: d.events.map((ev) => ({
+        eventId: ev.id,
+        title: ev.whats[0] ?? (ev.eventKey ? `#${ev.eventKey}` : '（イベント）'),
+        timeLabel: ev.when?.displayLabel,
+        eventKey: ev.eventKey,
+        hasConflict: ev.hasConflict
+      })),
+      participants,
+      hasConflict: d.hasConflict,
+      accentColor: d.accentColor
+    };
+  });
+
+  const nodeById = new Map<string, PositionedPlotSceneNode>(sceneNodes.map((n) => [n.sceneId, n]));
+
+  // 8. 依存エッジの曲線パス・矢印先端・ラベル座標を算出（複数並行リンクは法線方向へ分散）
+  const pairGroups = new Map<string, SceneEdgeSpec[]>();
+  for (const e of edgeSpecs) {
+    const pairKey = e.fromSceneId < e.toSceneId
+      ? `${e.fromSceneId}|${e.toSceneId}`
+      : `${e.toSceneId}|${e.fromSceneId}`;
+    const arr = pairGroups.get(pairKey) ?? [];
+    arr.push(e);
+    pairGroups.set(pairKey, arr);
   }
 
-  // 3. シーンノードの 2D 配置
-  const isHoriz = opts.orientation === 'horizontal';
-  const SCENE_GAP_X = 88;
-  const SCENE_GAP_Y = 96;
-  const maxPerRow = isHoriz ? Math.min(3, Math.max(1, drafts.length)) : 1;
-
-  const sceneNodes: PositionedPlotSceneNode[] = [];
-  const startX = opts.padding;
-  const startY = opts.padding;
-
-  if (isHoriz) {
-    // 行ごとに高さを揃えて配置
-    const rows: SceneDraft[][] = [];
-    for (let i = 0; i < drafts.length; i += maxPerRow) {
-      rows.push(drafts.slice(i, i + maxPerRow));
-    }
-
-    let curY = startY;
-    let globalIdx = 0;
-    for (const row of rows) {
-      const rowMaxH = Math.max(...row.map((d) => d.height));
-      let curX = startX;
-      for (const d of row) {
-        globalIdx++;
-        const nodeX = curX;
-        const nodeY = curY;
-        const participants: PositionedPlotSceneParticipant[] = d.relParticipants.map((rp) => ({
-          entityId: rp.entityId,
-          kind: rp.kind,
-          label: rp.label,
-          color: rp.color,
-          x: nodeX + rp.rx,
-          y: nodeY + rp.ry,
-          width: rp.width,
-          height: rp.height
-        }));
-
-        sceneNodes.push({
-          sceneId: d.scene.id,
-          name: d.scene.name,
-          isAuto: Boolean(d.scene.isAuto),
-          index: globalIdx,
-          x: nodeX,
-          y: nodeY,
-          width: d.width,
-          height: d.height,
-          timeLabel: d.timeLabel,
-          whereLabels: d.whereLabels,
-          threadLabels: d.threadLabels,
-          events: d.events.map((ev) => ({
-            eventId: ev.id,
-            title: ev.whats[0] ?? (ev.eventKey ? `#${ev.eventKey}` : '（イベント）'),
-            timeLabel: ev.when?.displayLabel,
-            eventKey: ev.eventKey,
-            hasConflict: ev.hasConflict
-          })),
-          participants,
-          hasConflict: d.hasConflict,
-          accentColor: d.accentColor
-        });
-
-        curX += d.width + SCENE_GAP_X;
-      }
-      curY += rowMaxH + SCENE_GAP_Y;
-    }
-  } else {
-    // 縦展開（1列に並べ、右側に曲線用チャンネルを確保）
-    let curY = startY;
-    drafts.forEach((d, idx) => {
-      const nodeX = startX;
-      const nodeY = curY;
-      const participants: PositionedPlotSceneParticipant[] = d.relParticipants.map((rp) => ({
-        entityId: rp.entityId,
-        kind: rp.kind,
-        label: rp.label,
-        color: rp.color,
-        x: nodeX + rp.rx,
-        y: nodeY + rp.ry,
-        width: rp.width,
-        height: rp.height
-      }));
-
-      sceneNodes.push({
-        sceneId: d.scene.id,
-        name: d.scene.name,
-        isAuto: Boolean(d.scene.isAuto),
-        index: idx + 1,
-        x: nodeX,
-        y: nodeY,
-        width: d.width,
-        height: d.height,
-        timeLabel: d.timeLabel,
-        whereLabels: d.whereLabels,
-        threadLabels: d.threadLabels,
-        events: d.events.map((ev) => ({
-          eventId: ev.id,
-          title: ev.whats[0] ?? (ev.eventKey ? `#${ev.eventKey}` : '（イベント）'),
-          timeLabel: ev.when?.displayLabel,
-          eventKey: ev.eventKey,
-          hasConflict: ev.hasConflict
-        })),
-        participants,
-        hasConflict: d.hasConflict,
-        accentColor: d.accentColor
-      });
-
-      curY += d.height + SCENE_GAP_Y;
-    });
-  }
-
-  // 4. 隣接シーン間の時系列フロー矢印
-  const flowArrows: PositionedPlotSceneGraph['flowArrows'] = [];
-  for (let i = 0; i < sceneNodes.length - 1; i++) {
-    const a = sceneNodes[i];
-    const b = sceneNodes[i + 1];
-    // 同じ行の横並びなら右辺→左辺、縦並びなら下辺→上辺
-    if (Math.abs(a.y - b.y) < 10 && b.x > a.x) {
-      const midY = a.y + Math.min(a.height, b.height) / 2;
-      flowArrows.push({
-        x1: a.x + a.width + 6,
-        y1: midY,
-        x2: b.x - 8,
-        y2: midY
-      });
-    } else if (Math.abs(a.x - b.x) < 10 && b.y > a.y) {
-      const midX = a.x + Math.min(a.width, b.width) / 2;
-      flowArrows.push({
-        x1: midX,
-        y1: a.y + a.height + 6,
-        x2: midX,
-        y2: b.y - 8
-      });
-    }
-  }
-
-  // 5. 同一人物・フラグをシーン間で結ぶ相関図風スプライン曲線
-  const scenesByEntity = new Map<
-    string,
-    Array<{ scene: PositionedPlotSceneNode; pill: PositionedPlotSceneParticipant }>
-  >();
-
-  for (const sn of sceneNodes) {
-    for (const pill of sn.participants) {
-      const arr = scenesByEntity.get(pill.entityId) ?? [];
-      arr.push({ scene: sn, pill });
-      scenesByEntity.set(pill.entityId, arr);
-    }
-  }
-
-  const pairLinkCounter = new Map<string, number>();
   const links: PositionedPlotSceneLink[] = [];
-  let verticalChannelIdx = 0;
 
-  for (const [, appearances] of scenesByEntity) {
-    if (appearances.length < 2) continue;
+  for (const group of pairGroups.values()) {
+    const total = group.length;
+    group.forEach((e, idx) => {
+      const fromNode = nodeById.get(e.fromSceneId);
+      const toNode = nodeById.get(e.toSceneId);
+      if (!fromNode || !toNode) return;
 
-    for (let i = 0; i < appearances.length - 1; i++) {
-      const from = appearances[i];
-      const to = appearances[i + 1];
-      const pairKey = `${from.scene.sceneId}->${to.scene.sceneId}`;
-      const pairIdx = pairLinkCounter.get(pairKey) ?? 0;
-      pairLinkCounter.set(pairKey, pairIdx + 1);
+      const fcx = fromNode.x + fromNode.width / 2;
+      const fcy = fromNode.y + fromNode.height / 2;
+      const tcx = toNode.x + toNode.width / 2;
+      const tcy = toNode.y + toNode.height / 2;
 
-      const displayLabel =
-        from.pill.kind === 'flag'
-          ? `⚑ ${stripNovelSyntax(from.pill.label)}`
-          : stripNovelSyntax(from.pill.label);
-      const labelWidth = Math.ceil(estimateTextWidth(displayLabel, 10.5) + 16);
+      const p1 = clipToRectEdge(fromNode, tcx, tcy, 2);
+      const p2 = clipToRectEdge(toNode, fcx, fcy, 4);
+
+      const dx = p2.x - p1.x;
+      const dy = p2.y - p1.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const nx = -dy / dist;
+      const ny = dx / dist;
+
+      // 同一ペアに複数エッジがある場合は法線方向へ綺麗に分散させる（縦向きエッジはラベル幅分広めに確保）
+      const centeredIdx = idx - (total - 1) / 2;
+      const isSteep = Math.abs(dy) > Math.abs(dx);
+      const stepOffset = isSteep ? 68 : 48;
+      const arcOffset = total === 1 ? 0 : centeredIdx * stepOffset;
+
+      const mx = (p1.x + p2.x) / 2;
+      const my = (p1.y + p2.y) / 2;
+      const cx = mx + nx * arcOffset;
+      const cy = my + ny * arcOffset;
+
+      const pathD =
+        Math.abs(arcOffset) < 1
+          ? `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} L ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`
+          : `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+
+      // 2次ベジェ曲線上のラベル位置（縦向き複数エッジは t も少しずらして衝突回避）
+      const t = total > 1 && isSteep ? (idx % 2 === 0 ? 0.42 : 0.58) : 0.5;
+      const omt = 1 - t;
+      const labelX = omt * omt * p1.x + 2 * omt * t * cx + t * t * p2.x;
+      const labelY = omt * omt * p1.y + 2 * omt * t * cy + t * t * p2.y;
+
+      // 終端の接線角度（矢じり向き）
+      const tanX = p2.x - cx;
+      const tanY = p2.y - cy;
+      const angle = Math.atan2(
+        Math.abs(tanY) < 1e-4 && Math.abs(tanX) < 1e-4 ? dy : tanY,
+        Math.abs(tanY) < 1e-4 && Math.abs(tanX) < 1e-4 ? dx : tanX
+      );
+
+      const labelWidth = Math.ceil(estimateTextWidth(e.label, 10) + 16);
       const labelHeight = 18;
 
-      let pathD: string;
-      let labelX: number;
-      let labelY: number;
-
-      if (isHoriz) {
-        // 下端ピル付近から下側または上側へ弧を描く2次ベジェ曲線
-        const sameRow = Math.abs(from.scene.y - to.scene.y) < 10;
-        const x1 = from.pill.x + from.pill.width / 2;
-        const y1 = from.scene.y + from.scene.height;
-        const x2 = to.pill.x + to.pill.width / 2;
-        const y2 = sameRow ? to.scene.y + to.scene.height : to.scene.y;
-
-        if (sameRow) {
-          const span = Math.abs(x2 - x1);
-          const arcDrop = 34 + pairIdx * 24 + Math.min(48, span * 0.08);
-          const cx = (x1 + x2) / 2;
-          const cy = Math.max(y1, y2) + arcDrop;
-          pathD = `M ${x1.toFixed(1)} ${y1.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`;
-          // t=0.5 での 2次ベジェ点
-          labelX = 0.25 * x1 + 0.5 * cx + 0.25 * x2;
-          labelY = 0.25 * y1 + 0.5 * cy + 0.25 * y2;
-        } else {
-          const cx = (x1 + x2) / 2 + (pairIdx % 2 === 0 ? 1 : -1) * (26 + pairIdx * 18);
-          const cy = (y1 + y2) / 2;
-          pathD = `M ${x1.toFixed(1)} ${y1.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`;
-          labelX = 0.25 * x1 + 0.5 * cx + 0.25 * x2;
-          labelY = 0.25 * y1 + 0.5 * cy + 0.25 * y2;
-        }
-      } else {
-        // 縦展開: シーン右辺から右側チャンネルへ弧を描く2次ベジェ曲線
-        // ペアごとに十分な横オフセット＋ラベル Y 分散を与えて重なりを防止する
-        const x1 = from.scene.x + from.scene.width;
-        const y1 = from.pill.y + from.pill.height / 2;
-        const x2 = to.scene.x + to.scene.width;
-        const y2 = to.pill.y + to.pill.height / 2;
-        const bulge = 96 + pairIdx * 76 + Math.min(40, verticalChannelIdx * 6);
-        verticalChannelIdx++;
-        const cx = Math.max(x1, x2) + bulge;
-        const cy = (y1 + y2) / 2;
-        pathD = `M ${x1.toFixed(1)} ${y1.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`;
-        // 2本目以降は曲線上の t を少しずつずらしてラベル同士の衝突を回避
-        const t = pairIdx === 0 ? 0.5 : pairIdx % 2 === 1 ? 0.36 : 0.64;
-        const omt = 1 - t;
-        labelX = omt * omt * x1 + 2 * omt * t * cx + t * t * x2;
-        labelY = omt * omt * y1 + 2 * omt * t * cy + t * t * y2;
-      }
-
       links.push({
-        entityId: from.pill.entityId,
-        kind: from.pill.kind,
-        label: displayLabel,
-        color: from.pill.color,
-        fromSceneId: from.scene.sceneId,
-        toSceneId: to.scene.sceneId,
+        entityId: e.entityId,
+        kind: e.kind,
+        label: e.label,
+        color: e.color,
+        fromSceneId: e.fromSceneId,
+        toSceneId: e.toSceneId,
         pathD,
+        arrowEnd: { x: p2.x, y: p2.y, angle },
+        isConflict: e.isConflict,
         labelX,
         labelY,
         labelWidth,
         labelHeight
       });
+    });
+  }
+
+  // 9. 全体のバウンディングボックスを算出（負座標への張り出しがあればシフト補正）
+  let boundMinX = opts.padding;
+  let boundMinY = opts.padding;
+  for (const sn of sceneNodes) {
+    boundMinX = Math.min(boundMinX, sn.x);
+    boundMinY = Math.min(boundMinY, sn.y);
+  }
+  for (const lk of links) {
+    boundMinX = Math.min(boundMinX, lk.labelX - lk.labelWidth / 2);
+    boundMinY = Math.min(boundMinY, lk.labelY - lk.labelHeight / 2);
+  }
+
+  const shiftX = boundMinX < opts.padding ? Math.ceil(opts.padding - boundMinX) : 0;
+  const shiftY = boundMinY < opts.padding ? Math.ceil(opts.padding - boundMinY) : 0;
+
+  if (shiftX > 0 || shiftY > 0) {
+    for (const sn of sceneNodes) {
+      sn.x += shiftX;
+      sn.y += shiftY;
+      for (const p of sn.participants) {
+        p.x += shiftX;
+        p.y += shiftY;
+      }
+    }
+    for (const lk of links) {
+      lk.labelX += shiftX;
+      lk.labelY += shiftY;
+      if (lk.arrowEnd) {
+        lk.arrowEnd.x += shiftX;
+        lk.arrowEnd.y += shiftY;
+      }
+      // pathD 内の全座標ペアもシフト
+      lk.pathD = lk.pathD.replace(
+        /([MLQ])\s*([-\d.]+)\s+([-\d.]+)(?:\s+([-\d.]+)\s+([-\d.]+))?/g,
+        (_, cmd: string, x1: string, y1: string, x2?: string, y2?: string) => {
+          const nx1 = (Number(x1) + shiftX).toFixed(1);
+          const ny1 = (Number(y1) + shiftY).toFixed(1);
+          if (x2 !== undefined && y2 !== undefined) {
+            return `${cmd} ${nx1} ${ny1} ${(Number(x2) + shiftX).toFixed(1)} ${(Number(y2) + shiftY).toFixed(1)}`;
+          }
+          return `${cmd} ${nx1} ${ny1}`;
+        }
+      );
     }
   }
 
-  // 6. 全体のバウンディングボックスを算出（シーン・リンクラベルすべて包含）
-  let maxRight = opts.padding + 320;
-  let maxBottom = opts.padding + 160;
-
+  let maxRight = opts.padding + 260;
+  let maxBottom = opts.padding + 140;
   for (const sn of sceneNodes) {
-    maxRight = Math.max(maxRight, sn.x + sn.width + 24);
-    maxBottom = Math.max(maxBottom, sn.y + sn.height + 24);
+    maxRight = Math.max(maxRight, sn.x + sn.width);
+    maxBottom = Math.max(maxBottom, sn.y + sn.height);
   }
   for (const lk of links) {
-    maxRight = Math.max(maxRight, lk.labelX + lk.labelWidth / 2 + 24);
-    maxBottom = Math.max(maxBottom, lk.labelY + lk.labelHeight / 2 + 24);
+    maxRight = Math.max(maxRight, lk.labelX + lk.labelWidth / 2 + 8);
+    maxBottom = Math.max(maxBottom, lk.labelY + lk.labelHeight / 2 + 8);
   }
 
-  // 7. 矛盾・アリバイ警告フッターボックス
+  // 10. 矛盾・孤立警告フッターボックス
   let warningBox: PositionedPlot['warningBox'];
-  if (plot.warnings.length > 0) {
-    const uniqueMsgs = Array.from(new Set(plot.warnings.map((w) => `⚠ ${w.message}`)));
+  if (warnings.length > 0) {
+    const uniqueMsgs = Array.from(new Set(warnings.map((w) => `⚠ ${w.message}`)));
     const boxW = Math.max(maxRight - opts.padding, ...uniqueMsgs.map((m) => estimateTextWidth(m, 11.5) + 32));
     const boxH = 18 + uniqueMsgs.length * 19;
     warningBox = {
       x: opts.padding,
-      y: maxBottom + 12,
+      y: maxBottom + 14,
       width: boxW,
       height: boxH,
       lines: uniqueMsgs
@@ -508,8 +734,7 @@ export function layoutPlotSceneView(
 
   const sceneGraph: PositionedPlotSceneGraph = {
     scenes: sceneNodes,
-    links,
-    flowArrows
+    links
   };
 
   const positionedPlot: PositionedPlot = {
@@ -524,7 +749,7 @@ export function layoutPlotSceneView(
     cards: [],
     connectors: [],
     sceneGraph,
-    warnings: plot.warnings,
+    warnings,
     warningBox
   };
 
@@ -533,6 +758,7 @@ export function layoutPlotSceneView(
     title: opts.title,
     theme: opts.theme,
     direction: opts.direction,
+    layoutMode: opts.layoutMode,
     width: totalWidth,
     height: totalHeight,
     offsetY: opts.titleHeight,

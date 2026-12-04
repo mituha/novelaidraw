@@ -1,3 +1,4 @@
+import type { ELK } from 'elkjs/lib/elk-api';
 import { comparePlotTimes, getNumericInterval } from '../parser/plot-time';
 import type {
   DiagramDirection,
@@ -14,7 +15,8 @@ import type {
   PositionedPlotEventCard,
   PositionedPlotLane,
   PositionedPlotSceneBand,
-  PositionedPlotSlot
+  PositionedPlotSlot,
+  RelationLayoutMode
 } from '../types';
 import { hasRubyOrBouten } from '../utils/novel-text';
 import { layoutPlotSceneView } from './plot-scene-layout';
@@ -128,7 +130,7 @@ function measureEventCard(
 /**
  * プロット図（plot）のスイムレーン（横軸・縦軸両対応）レイアウトを計算する
  */
-export function layoutPlotDiagram(
+export async function layoutPlotDiagram(
   ir: GraphIR,
   direction: DiagramDirection = 'RIGHT',
   padding = 24,
@@ -136,14 +138,17 @@ export function layoutPlotDiagram(
     view?: PlotViewMode;
     groupBy?: PlotGroupBy;
     order?: PlotOrderMode;
+    layout?: RelationLayoutMode;
+    elkInstance?: ELK;
   }
-): PositionedGraph {
+): Promise<PositionedGraph> {
   const plot = ir.plot;
   const theme = ir.metadata.theme ?? 'dark';
   const title = ir.metadata.title;
   const view: PlotViewMode = options?.view ?? ir.metadata.view ?? 'swimlane';
   const groupBy: PlotGroupBy = options?.groupBy ?? ir.metadata.groupBy ?? 'who';
   const order: PlotOrderMode = options?.order ?? ir.metadata.order ?? 'time';
+  const layoutMode: RelationLayoutMode = options?.layout ?? ir.metadata.layout ?? 'layered';
   const orientation: 'horizontal' | 'vertical' =
     direction === 'DOWN' || direction === 'UP' ? 'vertical' : 'horizontal';
 
@@ -185,17 +190,19 @@ export function layoutPlotDiagram(
     };
   }
 
-  // シーン図（view: 'scene'）は専用レイアウトへ委譲
+  // シーン図（view: 'scene'）は依存関係ベース専用レイアウトへ委譲
   if (view === 'scene') {
-    return layoutPlotSceneView(ir, {
+    return await layoutPlotSceneView(ir, {
       theme,
       direction,
       groupBy,
       order,
+      layoutMode,
       orientation,
       padding,
       title,
-      titleHeight
+      titleHeight,
+      elkInstance: options?.elkInstance
     });
   }
 

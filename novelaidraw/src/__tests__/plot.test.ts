@@ -446,4 +446,75 @@ scene 調査 {
     expect(ev.whys).toEqual(['不審な筆跡']);
     expect(ev.hows).toEqual(['虫眼鏡']);
   });
+
+  it('シーン図で同時刻別場所のシーンを並列配置し、共有要素の有向矢印・孤立シーンの時間フォールバック・定義不足警告・organic配置が機能する', async () => {
+    const dsl = `---
+title: 並列・孤立検証
+view: scene
+---
+plot
+who carol "キャロル" color: "#ef4444"
+who bob "ボブ" color: "#38bdf8"
+who dave "デイブ" color: "#22c55e"
+
+scene 書斎の夜 {
+  when: 2026/12/04 21:00
+  who: carol
+  where: @書斎
+  "手紙を読む" #手紙
+}
+
+scene 港の密談 {
+  when: 2026/12/04 21:00
+  who: bob
+  where: @港
+  "密談する" #密談
+}
+
+scene 翌朝の追撃 {
+  when: 2026/12/04 22:00
+  who: bob
+  where: @書斎
+  "手紙を隠す" #隠蔽
+}
+
+scene 時間不明の断片 {
+  who: dave
+  where: @路地裏
+  "不審な影を見る"
+}
+`;
+    const ir = parse(dsl);
+
+    // 1. layered (既定): 書斎の夜(21:00) と 港の密談(21:00) は並列（異なる Y 座標）になり、
+    //    ボブの有向矢印（港の密談 → 翌朝の追撃）、キャロルの時間フォールバック（書斎の夜 → 翌朝の追撃）、
+    //    デイブの孤立シーン警告（isolated-scene）が生成される
+    const posLayered = await layout(ir, { view: 'scene', direction: 'RIGHT', layout: 'layered' });
+    const sg = posLayered.plot!.sceneGraph!;
+    expect(sg.scenes).toHaveLength(4);
+
+    const study = sg.scenes.find((s) => s.name === '書斎の夜')!;
+    const port = sg.scenes.find((s) => s.name === '港の密談')!;
+    const chase = sg.scenes.find((s) => s.name === '翌朝の追撃')!;
+    const unknown = sg.scenes.find((s) => s.name === '時間不明の断片')!;
+
+    // 同時刻別場所の2シーンは直列ではなく並列（Y座標が異なり、Xが追撃より前）
+    expect(study.y).not.toBe(port.y);
+    expect(chase.x).toBeGreaterThan(port.x);
+
+    // ボブの有向リンク（港の密談 → 翌朝の追撃）
+    expect(sg.links.some((l) => l.kind === 'who' && l.fromSceneId === port.sceneId && l.toSceneId === chase.sceneId)).toBe(true);
+    // 書斎の夜は共有要素なしだが 21:00 < 22:00 の時間フォールバックで翌朝の追撃へ接続
+    expect(sg.links.some((l) => l.kind === 'time' && l.fromSceneId === study.sceneId && l.toSceneId === chase.sceneId)).toBe(true);
+    // 時間不明の断片は共有要素も時刻もないため孤立警告
+    expect(unknown.isIsolated).toBe(true);
+    expect(posLayered.plot!.warnings.some((w) => w.kind === 'isolated-scene')).toBe(true);
+
+    // 2. organic (全方位) でも有効な SVG と矢印・孤立バッジが出力される
+    const resOrganic = await renderResult(dsl, { view: 'scene', layout: 'organic' });
+    expect(resOrganic.hasError).toBe(false);
+    expect(resOrganic.svg).toContain('nd-plot-scene-arrow');
+    expect(resOrganic.svg).toContain('⚠ 孤立');
+    expect(resOrganic.warnings?.some((w) => w.kind === 'isolated-scene')).toBe(true);
+  });
 });

@@ -6,7 +6,8 @@ import {
   type PlotGroupBy,
   type PlotOrderMode,
   type PlotViewMode,
-  type PlotWarning
+  type PlotWarning,
+  type RelationLayoutMode
 } from 'novelaidraw';
 import { NovelaidrawDiagram, type NovelaidrawDiagramHandle } from 'novelaidraw-react';
 import { Cheatsheet } from './Cheatsheet';
@@ -19,6 +20,7 @@ export function App() {
   const [code, setCode] = useState<string>(SAMPLE_PRESETS[0].code);
   const [debouncedCode, setDebouncedCode] = useState<string>(SAMPLE_PRESETS[0].code);
   const [themeOverride, setThemeOverride] = useState<'auto' | DiagramTheme>('auto');
+  const [layoutOverride, setLayoutOverride] = useState<'auto' | RelationLayoutMode>('auto');
   const [plotView, setPlotView] = useState<'auto' | PlotViewMode>('auto');
   const [plotDirection, setPlotDirection] = useState<'auto' | DiagramDirection>('auto');
   const [plotGroupBy, setPlotGroupBy] = useState<'auto' | PlotGroupBy>('auto');
@@ -54,6 +56,7 @@ export function App() {
     setActivePresetId(found.id);
     setCode(found.code);
     setDebouncedCode(found.code);
+    setLayoutOverride('auto');
   };
 
   const canExport = Boolean(code.trim() && latestSvg && !hasError);
@@ -233,6 +236,47 @@ export function App() {
               </div>
             </div>
           </div>
+          {detectedKind === 'relation' && (
+            <div className="plot-controls-bar" role="toolbar" aria-label="人物相関図のレイアウト切替">
+              <div className="plot-control-group">
+                <span className="plot-control-label">配置:</span>
+                <button
+                  type="button"
+                  className={`plot-pill${layoutOverride === 'auto' || layoutOverride === 'organic' ? ' active' : ''}`}
+                  onClick={() => setLayoutOverride('organic')}
+                >
+                  全方位
+                </button>
+                <button
+                  type="button"
+                  className={`plot-pill${layoutOverride === 'layered' ? ' active' : ''}`}
+                  onClick={() => setLayoutOverride('layered')}
+                >
+                  階層
+                </button>
+              </div>
+
+              {layoutOverride === 'layered' && (
+                <div className="plot-control-group">
+                  <span className="plot-control-label">向き:</span>
+                  <button
+                    type="button"
+                    className={`plot-pill${plotDirection === 'auto' || plotDirection === 'RIGHT' ? ' active' : ''}`}
+                    onClick={() => setPlotDirection('RIGHT')}
+                  >
+                    横 (→)
+                  </button>
+                  <button
+                    type="button"
+                    className={`plot-pill${plotDirection === 'DOWN' ? ' active' : ''}`}
+                    onClick={() => setPlotDirection('DOWN')}
+                  >
+                    縦 (↓)
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
           {detectedKind === 'plot' && (
             <div className="plot-controls-bar" role="toolbar" aria-label="プロット図の表示切替">
               <div className="plot-control-group">
@@ -253,23 +297,45 @@ export function App() {
                 </button>
               </div>
 
-              <div className="plot-control-group">
-                <span className="plot-control-label">{plotView === 'scene' ? '展開:' : '時間軸:'}</span>
-                <button
-                  type="button"
-                  className={`plot-pill${plotDirection === 'auto' || plotDirection === 'RIGHT' ? ' active' : ''}`}
-                  onClick={() => setPlotDirection('RIGHT')}
-                >
-                  横 (→)
-                </button>
-                <button
-                  type="button"
-                  className={`plot-pill${plotDirection === 'DOWN' ? ' active' : ''}`}
-                  onClick={() => setPlotDirection('DOWN')}
-                >
-                  縦 (↓)
-                </button>
-              </div>
+              {plotView === 'scene' && (
+                <div className="plot-control-group">
+                  <span className="plot-control-label">配置:</span>
+                  <button
+                    type="button"
+                    className={`plot-pill${layoutOverride === 'auto' || layoutOverride === 'layered' ? ' active' : ''}`}
+                    onClick={() => setLayoutOverride('layered')}
+                  >
+                    階層
+                  </button>
+                  <button
+                    type="button"
+                    className={`plot-pill${layoutOverride === 'organic' ? ' active' : ''}`}
+                    onClick={() => setLayoutOverride('organic')}
+                  >
+                    全方位
+                  </button>
+                </div>
+              )}
+
+              {(plotView !== 'scene' || layoutOverride !== 'organic') && (
+                <div className="plot-control-group">
+                  <span className="plot-control-label">{plotView === 'scene' ? '展開:' : '時間軸:'}</span>
+                  <button
+                    type="button"
+                    className={`plot-pill${plotDirection === 'auto' || plotDirection === 'RIGHT' ? ' active' : ''}`}
+                    onClick={() => setPlotDirection('RIGHT')}
+                  >
+                    横 (→)
+                  </button>
+                  <button
+                    type="button"
+                    className={`plot-pill${plotDirection === 'DOWN' ? ' active' : ''}`}
+                    onClick={() => setPlotDirection('DOWN')}
+                  >
+                    縦 (↓)
+                  </button>
+                </div>
+              )}
 
               {plotView !== 'scene' && (
                 <div className="plot-control-group">
@@ -324,8 +390,14 @@ export function App() {
               ref={diagramRef}
               code={debouncedCode}
               theme={themeOverride === 'auto' ? undefined : themeOverride}
+              layout={layoutOverride === 'auto' ? undefined : layoutOverride}
               view={detectedKind === 'plot' && plotView !== 'auto' ? plotView : undefined}
-              direction={detectedKind === 'plot' && plotDirection !== 'auto' ? plotDirection : undefined}
+              direction={
+                (detectedKind === 'plot' || (detectedKind === 'relation' && layoutOverride === 'layered')) &&
+                plotDirection !== 'auto'
+                  ? plotDirection
+                  : undefined
+              }
               groupBy={detectedKind === 'plot' && plotGroupBy !== 'auto' ? plotGroupBy : undefined}
               order={detectedKind === 'plot' && plotOrder !== 'auto' ? plotOrder : undefined}
               width="100%"
@@ -333,7 +405,7 @@ export function App() {
               interactive
               wheelZoom="always"
               showControls={false}
-              fitResetKey={`${activePresetId}:${detectedKind}:${plotView}:${plotDirection}:${plotGroupBy}:${plotOrder}`}
+              fitResetKey={`${activePresetId}:${detectedKind}:${layoutOverride}:${plotView}:${plotDirection}:${plotGroupBy}:${plotOrder}`}
               onDiagnostics={(diags) => setHasError(diags.length > 0)}
               onWarnings={setPlotWarnings}
               onRender={setLatestSvg}

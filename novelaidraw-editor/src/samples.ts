@@ -109,6 +109,7 @@ plot
 who carol "キャロル" color: "#ef4444"
 who bob "ボブ" color: "#38bdf8"
 flag 鍵 color: "#f59e0b"
+item 手紙 color: "#10b981"
 
 scene 書斎の夜 {
   when: 2026/12/04 21:00-23:00
@@ -116,7 +117,7 @@ scene 書斎の夜 {
   where: @書斎
   thread: 謎
 
-  "手紙を読む" #手紙
+  "手紙を読む" item: 手紙 #手紙
   "鍵が消えている" when: 22:30 flag: 鍵
 }
 
@@ -126,7 +127,7 @@ carol {
 
 bob {
   2026/12/04 21:05 @港 "アリスと会う" #合流
-  2026/12/04 22:00 @書斎 "手紙を隠す"
+  2026/12/04 22:00 @書斎 "手紙を隠す" item: 手紙
 }
 
 thread 謎 color: "#a855f7" {

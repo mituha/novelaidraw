@@ -517,4 +517,40 @@ scene 時間不明の断片 {
     expect(resOrganic.svg).toContain('⚠ 孤立');
     expect(resOrganic.warnings?.some((w) => w.kind === 'isolated-scene')).toBe(true);
   });
+
+  it('広い時間帯のシーン内にある特定時刻の flag/item イベントを実時刻順で正しく結べる', async () => {
+    const dsl = `---
+view: scene
+---
+plot
+who carol "キャロル" color: "#ef4444"
+who bob "ボブ" color: "#38bdf8"
+flag 鍵 color: "#f59e0b"
+
+scene 書斎の夜 {
+  when: 2026/12/04 21:00-23:00
+  who: carol
+  where: @書斎
+  "手紙を読む" #手紙
+  "鍵が消えている" when: 22:30 flag: 鍵
+}
+
+bob {
+  2026/12/04 21:05 @港 "鍵を懐に忍ばせる" flag: 鍵
+}
+`;
+    const ir = parse(dsl);
+    const pos = await layout(ir, { view: 'scene', layout: 'layered' });
+    const sg = pos.plot!.sceneGraph!;
+    const study = sg.scenes.find((s) => s.name === '書斎の夜')!;
+    const port = sg.scenes.find((s) => s.name === '@港')!;
+
+    // 鍵の実時刻は 21:05 (@港) → 22:30 (書斎の夜) なので誤矛盾にならず @港 → 書斎の夜 で結ばれる
+    const keyLink = sg.links.find((l) => l.kind === 'flag' && l.entityId === '鍵');
+    expect(keyLink).toBeDefined();
+    expect(keyLink?.fromSceneId).toBe(port.sceneId);
+    expect(keyLink?.toSceneId).toBe(study.sceneId);
+    expect(keyLink?.isConflict).toBe(false);
+    expect(pos.plot!.warnings.some((w) => w.kind === 'isolated-scene')).toBe(false);
+  });
 });

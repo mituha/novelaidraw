@@ -254,24 +254,71 @@ export async function layoutPlotSceneView(
   );
 
   // 2. Stage 1: 共有要素（who / flag）による有向依存エッジを構築
+  // 各シーン内で「そのエンティティ自身が関与するイベントの実時刻・場所」を使って向きと重複を判定する
   const edgeSpecs: SceneEdgeSpec[] = [];
   let edgeSeq = 0;
 
-  const appearancesByEntity = new Map<
-    string,
-    Array<{ draft: SceneDraft; kind: 'who' | 'flag'; label: string; color: string }>
-  >();
+  interface EntitySceneAppearance {
+    draft: SceneDraft;
+    entityId: string;
+    kind: 'who' | 'flag';
+    label: string;
+    color: string;
+    entityTime?: PlotTimeRange;
+    entityOrderIndex: number;
+    entityWhereIds: Set<string>;
+  }
+
+  const appearancesByEntity = new Map<string, EntitySceneAppearance[]>();
 
   for (const d of drafts) {
     for (const p of d.participantEntities) {
-      const arr = appearancesByEntity.get(p.entityId) ?? [];
-      arr.push({ draft: d, kind: p.kind, label: p.label, color: p.color });
-      appearancesByEntity.set(p.entityId, arr);
+      const relevantEvents = d.events.filter((ev) =>
+        p.kind === 'who' ? ev.who.includes(p.entityId) : ev.flags.includes(p.entityId)
+      );
+      const sortedRelevant = [...relevantEvents].sort((a, b) =>
+        opts.order === 'appearance'
+          ? a.orderIndex - b.orderIndex
+          : comparePlotTimes(a.when, b.when, a.orderIndex, b.orderIndex)
+      );
+      const entityTime = sortedRelevant.find((ev) => ev.when)?.when ?? d.repTime;
+      const entityOrderIndex =
+        sortedRelevant.length > 0
+          ? Math.min(...sortedRelevant.map((ev) => ev.orderIndex))
+          : d.minOrderIndex;
+      const entityWhereIds = new Set<string>();
+      for (const ev of relevantEvents) {
+        for (const w of ev.where) entityWhereIds.add(w);
+      }
+      if (entityWhereIds.size === 0) {
+        for (const w of d.whereIds) entityWhereIds.add(w);
+      }
+
+      const mapKey = `${p.kind}:${p.entityId}`;
+      const arr = appearancesByEntity.get(mapKey) ?? [];
+      arr.push({
+        draft: d,
+        entityId: p.entityId,
+        kind: p.kind,
+        label: p.label,
+        color: p.color,
+        entityTime,
+        entityOrderIndex,
+        entityWhereIds
+      });
+      appearancesByEntity.set(mapKey, arr);
     }
   }
 
-  for (const [entityId, appearances] of appearancesByEntity) {
+  for (const appearances of appearancesByEntity.values()) {
     if (appearances.length < 2) continue;
+
+    // エンティティ自身の関与時刻順（appearance 指定時は出現順）で通過順を決定
+    appearances.sort((a, b) =>
+      opts.order === 'appearance'
+        ? a.entityOrderIndex - b.entityOrderIndex
+        : comparePlotTimes(a.entityTime, b.entityTime, a.entityOrderIndex, b.entityOrderIndex)
+    );
 
     for (let i = 0; i < appearances.length - 1; i++) {
       const from = appearances[i];
@@ -279,17 +326,17 @@ export async function layoutPlotSceneView(
 
       // 同時間帯かつ別場所の場合はアリバイ／要素矛盾リンクとしてマーク
       const aCoarse =
-        from.draft.repTime?.start.granularity === 'year' ||
-        from.draft.repTime?.start.granularity === 'month';
+        from.entityTime?.start.granularity === 'year' ||
+        from.entityTime?.start.granularity === 'month';
       const bCoarse =
-        to.draft.repTime?.start.granularity === 'year' ||
-        to.draft.repTime?.start.granularity === 'month';
+        to.entityTime?.start.granularity === 'year' ||
+        to.entityTime?.start.granularity === 'month';
       const overlaps =
         !aCoarse &&
         !bCoarse &&
-        doPlotTimesOverlap(from.draft.repTime, to.draft.repTime);
-      const hasBothPlaces = from.draft.whereIds.size > 0 && to.draft.whereIds.size > 0;
-      const sharesPlace = Array.from(from.draft.whereIds).some((p) => to.draft.whereIds.has(p));
+        doPlotTimesOverlap(from.entityTime, to.entityTime);
+      const hasBothPlaces = from.entityWhereIds.size > 0 && to.entityWhereIds.size > 0;
+      const sharesPlace = Array.from(from.entityWhereIds).some((p) => to.entityWhereIds.has(p));
       const isConflict = overlaps && hasBothPlaces && !sharesPlace;
 
       const displayLabel =
@@ -299,7 +346,7 @@ export async function layoutPlotSceneView(
 
       edgeSpecs.push({
         id: `se_${edgeSeq++}`,
-        entityId,
+        entityId: from.entityId,
         kind: from.kind,
         label: displayLabel,
         color: from.color,

@@ -521,6 +521,26 @@ note for ルーカス : "養子縁組により/n王家へ迎え入れ"`;
     }
     console.log('Verified: Plot controls bar (vertical + groupBy=where) and auto-weekday rendering.');
 
+    // 17. プロット図（シーン図 view: scene）の撮影・配置切替（階層 / 全方位）検証
+    await page.locator('.plot-controls-bar button', { hasText: '横 (→)' }).click();
+    await page.locator('.plot-controls-bar button', { hasText: 'シーン図' }).click();
+    await page.locator('.nd-plot-scene-card').first().waitFor({ state: 'visible', timeout: 10000 });
+    await page.waitForTimeout(350);
+
+    const sceneOut = path.join(manualImgDir, '17_プロット図_シーン図_プレビュー.png');
+    await plotSvg.screenshot({ path: sceneOut });
+    fs.copyFileSync(sceneOut, path.join(noteImgDir, '17_プロット図_シーン図_プレビュー.png'));
+    console.log(`Saved: ${sceneOut}`);
+
+    // 全方位 (organic) 配置切替の検証
+    await page.locator('.plot-controls-bar button', { hasText: '全方位' }).click();
+    await page.waitForTimeout(250);
+    const sceneLinkCount = await page.locator('.nd-plot-scene-link').count();
+    if (sceneLinkCount < 2) {
+      throw new Error(`Expected at least 2 scene links (who + item:手紙), got ${sceneLinkCount}`);
+    }
+    console.log(`Verified: Scene view (layered + organic) with ${sceneLinkCount} dependency links.`);
+
     await context.close();
   } finally {
     await browser.close();

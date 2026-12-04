@@ -5,6 +5,7 @@ import {
   type DiagramTheme,
   type PlotGroupBy,
   type PlotOrderMode,
+  type PlotViewMode,
   type PlotWarning
 } from 'novelaidraw';
 import { NovelaidrawDiagram, type NovelaidrawDiagramHandle } from 'novelaidraw-react';
@@ -18,6 +19,7 @@ export function App() {
   const [code, setCode] = useState<string>(SAMPLE_PRESETS[0].code);
   const [debouncedCode, setDebouncedCode] = useState<string>(SAMPLE_PRESETS[0].code);
   const [themeOverride, setThemeOverride] = useState<'auto' | DiagramTheme>('auto');
+  const [plotView, setPlotView] = useState<'auto' | PlotViewMode>('auto');
   const [plotDirection, setPlotDirection] = useState<'auto' | DiagramDirection>('auto');
   const [plotGroupBy, setPlotGroupBy] = useState<'auto' | PlotGroupBy>('auto');
   const [plotOrder, setPlotOrder] = useState<'auto' | PlotOrderMode>('auto');
@@ -234,7 +236,25 @@ export function App() {
           {detectedKind === 'plot' && (
             <div className="plot-controls-bar" role="toolbar" aria-label="プロット図の表示切替">
               <div className="plot-control-group">
-                <span className="plot-control-label">時間軸:</span>
+                <span className="plot-control-label">表示:</span>
+                <button
+                  type="button"
+                  className={`plot-pill${plotView === 'auto' || plotView === 'swimlane' ? ' active' : ''}`}
+                  onClick={() => setPlotView('swimlane')}
+                >
+                  スイムレーン
+                </button>
+                <button
+                  type="button"
+                  className={`plot-pill${plotView === 'scene' ? ' active' : ''}`}
+                  onClick={() => setPlotView('scene')}
+                >
+                  シーン図
+                </button>
+              </div>
+
+              <div className="plot-control-group">
+                <span className="plot-control-label">{plotView === 'scene' ? '展開:' : '時間軸:'}</span>
                 <button
                   type="button"
                   className={`plot-pill${plotDirection === 'auto' || plotDirection === 'RIGHT' ? ' active' : ''}`}
@@ -251,26 +271,28 @@ export function App() {
                 </button>
               </div>
 
-              <div className="plot-control-group">
-                <span className="plot-control-label">分類:</span>
-                {(
-                  [
-                    ['who', '人物'],
-                    ['where', '場所'],
-                    ['thread', 'スレッド'],
-                    ['flag', 'フラグ']
-                  ] as const
-                ).map(([key, label]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    className={`plot-pill${(plotGroupBy === 'auto' ? 'who' : plotGroupBy) === key ? ' active' : ''}`}
-                    onClick={() => setPlotGroupBy(key)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              {plotView !== 'scene' && (
+                <div className="plot-control-group">
+                  <span className="plot-control-label">分類:</span>
+                  {(
+                    [
+                      ['who', '人物'],
+                      ['where', '場所'],
+                      ['thread', 'スレッド'],
+                      ['flag', 'フラグ']
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      className={`plot-pill${(plotGroupBy === 'auto' ? 'who' : plotGroupBy) === key ? ' active' : ''}`}
+                      onClick={() => setPlotGroupBy(key)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               <div className="plot-control-group">
                 <span className="plot-control-label">並び:</span>
@@ -302,6 +324,7 @@ export function App() {
               ref={diagramRef}
               code={debouncedCode}
               theme={themeOverride === 'auto' ? undefined : themeOverride}
+              view={detectedKind === 'plot' && plotView !== 'auto' ? plotView : undefined}
               direction={detectedKind === 'plot' && plotDirection !== 'auto' ? plotDirection : undefined}
               groupBy={detectedKind === 'plot' && plotGroupBy !== 'auto' ? plotGroupBy : undefined}
               order={detectedKind === 'plot' && plotOrder !== 'auto' ? plotOrder : undefined}
@@ -310,7 +333,7 @@ export function App() {
               interactive
               wheelZoom="always"
               showControls={false}
-              fitResetKey={`${activePresetId}:${detectedKind}:${plotDirection}:${plotGroupBy}:${plotOrder}`}
+              fitResetKey={`${activePresetId}:${detectedKind}:${plotView}:${plotDirection}:${plotGroupBy}:${plotOrder}`}
               onDiagnostics={(diags) => setHasError(diags.length > 0)}
               onWarnings={setPlotWarnings}
               onRender={setLatestSvg}

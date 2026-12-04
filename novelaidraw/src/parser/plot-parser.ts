@@ -14,6 +14,61 @@ import { createDiagnostic, NovelaidrawError } from './error-formatter';
 import { mergePlotIR } from './plot-merger';
 import { parsePlotTimeRange } from './plot-time';
 
+const PLOT_FIELD_ALIAS_MAP: Record<string, string> = {
+  when: 'when',
+  time: 'when',
+  date: 'when',
+  day: 'when',
+  who: 'who',
+  person: 'who',
+  character: 'who',
+  char: 'who',
+  where: 'where',
+  place: 'where',
+  location: 'where',
+  loc: 'where',
+  room: 'where',
+  what: 'what',
+  event: 'what',
+  action: 'what',
+  summary: 'what',
+  why: 'why',
+  reason: 'why',
+  motive: 'why',
+  cause: 'why',
+  how: 'how',
+  method: 'how',
+  means: 'how',
+  thread: 'thread',
+  arc: 'thread',
+  plotline: 'thread',
+  tag: 'thread',
+  flag: 'flag',
+  item: 'flag',
+  clue: 'flag',
+  prop: 'flag'
+};
+
+const ENTITY_DECL_ALIAS_MAP: Record<string, PlotEntityIR['kind']> = {
+  who: 'who',
+  person: 'who',
+  character: 'who',
+  char: 'who',
+  where: 'where',
+  place: 'where',
+  location: 'where',
+  loc: 'where',
+  room: 'where',
+  flag: 'flag',
+  item: 'flag',
+  clue: 'flag',
+  prop: 'flag',
+  thread: 'thread',
+  arc: 'thread',
+  plotline: 'thread',
+  tag: 'thread'
+};
+
 const PLOT_FIELD_KEYS = new Set([
   'when',
   'who',
@@ -26,13 +81,19 @@ const PLOT_FIELD_KEYS = new Set([
   'color'
 ]);
 
-const ENTITY_DECL_KEYWORDS = new Set(['who', 'flag', 'thread']);
+const ALL_FIELD_KEY_PATTERN = Object.keys(PLOT_FIELD_ALIAS_MAP).join('|');
+const PURE_PROP_LINE_RE = new RegExp(`^(${ALL_FIELD_KEY_PATTERN})\\s*:\\s*(.*)$`, 'i');
+const INLINE_KEY_RE = new RegExp(`^(${ALL_FIELD_KEY_PATTERN})\\s*:`, 'i');
+const ENTITY_PROP_LINE_RE = /^(color|ruby|role|status)\s*:\s*(.+)$/i;
 
 interface BlockFrame {
-  kind: 'scene' | 'who' | 'flag' | 'thread';
+  kind: 'scene' | 'who' | 'where' | 'flag' | 'thread' | 'pending';
   id: string;
   openLine: number;
   scene?: PlotSceneIR;
+  entity?: PlotEntityIR;
+  pendingEntity?: Omit<PlotEntityIR, 'kind'>;
+  hasEvents?: boolean;
 }
 
 /**
@@ -143,23 +204,63 @@ function splitCommaValues(raw: string): string[] {
 }
 
 /**
- * エンティティ宣言ヘッダー（`who carol "キャロル" キャロ color: "#ef4444"` 等）を解析する
+ * エンティティ宣言ヘッダーを解析する
+ * 以下の 3 書式すべてに対応する:
+ * - 相関図流 `[role: "勇者", color: "#38bdf8"]`（キー省略ショートハンド可）
+ * - 括弧なし `color: "#ef4444" ruby: "きゃろる"`
+ * - 属性なし（後続の `{ color: ... }` ブロックで補完）
  */
-function parseEntityHeader(
-  kind: 'who' | 'flag' | 'thread',
-  rest: string
-): PlotEntityIR | null {
+function parseEntityHeaderBase(
+  rest: string,
+  stripLeadingAt = false
+): Omit<PlotEntityIR, 'kind'> | null {
   let color: string | undefined;
+  let ruby: string | undefined;
+  let role: string | undefined;
+  const attributes: Record<string, string> = {};
   let text = rest.trim();
 
-  // color: "..." または color: #xxxxxx を抽出
-  const colorMatch = text.match(/\bcolor\s*:\s*("[^"]*"|'[^']*'|\S+)/i);
-  if (colorMatch) {
-    color = unquote(colorMatch[1]);
-    text = (text.slice(0, colorMatch.index) + text.slice((colorMatch.index ?? 0) + colorMatch[0].length)).trim();
+  // 1. `[...]` 属性ブロックがあれば抽出して解析
+  const bracketMatch = text.match(/\[([\s\S]*?)\]/);
+  if (bracketMatch && bracketMatch.index !== undefined) {
+    const inner = bracketMatch[1];
+    const entries = splitCommaValues(inner);
+    for (const rawEntry of entries) {
+      const kv = rawEntry.match(/^([A-Za-z_][A-Za-z0-9_-]*)\s*:\s*(.+)$/);
+      if (kv) {
+        const k = kv[1].toLowerCase();
+        const v = unquote(kv[2]);
+        attributes[k] = v;
+        if (k === 'color') color = v;
+        else if (k === 'ruby') ruby = v;
+        else if (k === 'role') role = v;
+      } else {
+        const v = unquote(rawEntry);
+        if (v.startsWith('#')) {
+          color = v;
+          attributes.color = v;
+        } else if (v) {
+          role = role ?? v;
+          attributes.role = attributes.role ?? v;
+        }
+      }
+    }
+    text = (text.slice(0, bracketMatch.index) + ' ' + text.slice(bracketMatch.index + bracketMatch[0].length)).trim();
   }
 
-  // 名前トークン群（引用符付き文字列または空白・カンマ区切り語）を抽出
+  // 2. 括弧なしの `key: value` 属性（color / ruby / role / status 等）を抽出
+  const inlinePropRe = /\b(color|ruby|role|status)\s*:\s*("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s,、]+)/gi;
+  text = text.replace(inlinePropRe, (_, rawKey: string, rawVal: string) => {
+    const k = rawKey.toLowerCase();
+    const v = unquote(rawVal);
+    attributes[k] = v;
+    if (k === 'color') color = v;
+    else if (k === 'ruby') ruby = v;
+    else if (k === 'role') role = v;
+    return ' ';
+  }).trim();
+
+  // 3. 名前トークン群（引用符付き文字列または空白・カンマ区切り語）を抽出
   const tokens: Array<{ value: string; quoted: boolean }> = [];
   const tokenRe = /"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|([^\s,、]+)/g;
   let match: RegExpExecArray | null;
@@ -175,34 +276,71 @@ function parseEntityHeader(
 
   if (tokens.length === 0) return null;
 
-  const first = tokens[0];
-  const isAsciiId = !first.quoted && /^[A-Za-z_][A-Za-z0-9_]*$/.test(first.value);
+  // where 宣言では `@書斎` の先頭 `@` を正規化除去
+  const cleanName = (val: string) => (stripLeadingAt ? val.replace(/^@/, '') : val);
+  const cleanedTokens = tokens.map((t) => ({ ...t, value: cleanName(t.value) })).filter((t) => t.value.length > 0);
+  if (cleanedTokens.length === 0) return null;
 
-  if (isAsciiId && tokens.length >= 2) {
+  const first = cleanedTokens[0];
+  const isAsciiId = !first.quoted && /^[A-Za-z_][A-Za-z0-9_]*$/.test(first.value);
+  const hasExplicitDisplayName = !first.quoted && cleanedTokens.length >= 2 && (isAsciiId || cleanedTokens[1].quoted);
+  const attrsObj = Object.keys(attributes).length > 0 ? attributes : undefined;
+
+  if (hasExplicitDisplayName) {
     const id = first.value;
-    const name = tokens[1].value;
-    const aliases = tokens.slice(2).map((t) => t.value);
+    const name = cleanedTokens[1].value;
+    const aliases = cleanedTokens.slice(2).map((t) => t.value);
     return {
       id,
-      kind,
       name,
       canonicalName: stripNovelSyntax(name).trim() || id,
       aliases,
-      color
+      ruby,
+      role,
+      color,
+      attributes: attrsObj
     };
   }
 
   const name = first.value;
   const canonical = stripNovelSyntax(name).trim() || name;
-  const aliases = tokens.slice(1).map((t) => t.value);
+  const aliases = cleanedTokens.slice(1).map((t) => t.value);
   return {
     id: canonical,
-    kind,
     name,
     canonicalName: canonical,
     aliases,
-    color
+    ruby,
+    role,
+    color,
+    attributes: attrsObj
   };
+}
+
+function parseEntityHeader(
+  kind: PlotEntityIR['kind'],
+  rest: string
+): PlotEntityIR | null {
+  const base = parseEntityHeaderBase(rest, kind === 'where');
+  if (!base) return null;
+  return { ...base, kind };
+}
+
+/**
+ * ブロック内プロパティ行（color / ruby / role / status）をエンティティへ反映する
+ */
+function applyEntityProperty(
+  target: Omit<PlotEntityIR, 'kind'>,
+  key: string,
+  rawVal: string
+): void {
+  const k = key.toLowerCase();
+  const v = unquote(rawVal);
+  if (!target.attributes) target.attributes = {};
+  target.attributes[k] = v;
+  if (k === 'color') target.color = v;
+  else if (k === 'ruby') target.ruby = v;
+  else if (k === 'role') target.role = v;
 }
 
 interface ParsedFragmentFields {
@@ -235,10 +373,10 @@ function parsePlotLineContent(code: string): ParsedFragmentFields {
   const trimmed = code.trim();
   if (!trimmed) return result;
 
-  // 行全体が単一プロパティ代入（例: `when: Day1 21:00-23:00`, `who: carol, bob`, `where: @書斎`）か判定
-  const purePropMatch = trimmed.match(/^(when|who|where|what|why|how|thread|flag)\s*:\s*(.*)$/i);
+  // 行全体が単一プロパティ代入（英語エイリアス含む）か判定
+  const purePropMatch = trimmed.match(PURE_PROP_LINE_RE);
   if (purePropMatch) {
-    const key = purePropMatch[1].toLowerCase();
+    const key = PLOT_FIELD_ALIAS_MAP[purePropMatch[1].toLowerCase()] ?? purePropMatch[1].toLowerCase();
     const val = purePropMatch[2].trim();
     // 値の中に別の inline キーワード・#イベント・引用符外@が含まれなければ純粋プロパティ行とみなす
     const hasOtherMarkers =
@@ -263,10 +401,12 @@ function parsePlotLineContent(code: string): ParsedFragmentFields {
   const isInlineKeyAt = (pos: number): { key: string; valueStart: number } | null => {
     if (pos > 0 && !/\s/.test(trimmed[pos - 1])) return null;
     const sub = trimmed.slice(pos);
-    const m = sub.match(/^(when|who|where|what|why|how|thread|flag)\s*:/i);
+    const m = sub.match(INLINE_KEY_RE);
     if (!m) return null;
+    const canonicalKey = PLOT_FIELD_ALIAS_MAP[m[1].toLowerCase()];
+    if (!canonicalKey) return null;
     return {
-      key: m[1].toLowerCase(),
+      key: canonicalKey,
       valueStart: pos + m[0].length
     };
   };
@@ -504,6 +644,7 @@ export function parsePlotBody(
   const rawLines = body.replace(/\r\n/g, '\n').split('\n');
 
   const entities: PlotEntityIR[] = [];
+  const pendingEntities: Array<Omit<PlotEntityIR, 'kind'>> = [];
   const scenes: PlotSceneIR[] = [];
   const fragments: PlotFragmentIR[] = [];
   const threadAssignments: Array<{ threadId: string; eventKey: string; line: number }> = [];
@@ -571,7 +712,14 @@ export function parsePlotBody(
           )
         );
       } else {
-        stack.pop();
+        const closed = stack.pop()!;
+        if (closed.kind === 'pending' && closed.pendingEntity) {
+          if (closed.hasEvents) {
+            entities.push({ ...closed.pendingEntity, kind: 'who' });
+          } else {
+            pendingEntities.push(closed.pendingEntity);
+          }
+        }
       }
       continue;
     }
@@ -595,9 +743,10 @@ export function parsePlotBody(
       }
 
       const firstWord = firstWordMatch[1];
+      const firstWordLower = firstWord.toLowerCase();
       const rest = (firstWordMatch[2] ?? '').trim();
 
-      if (firstWord === 'scene') {
+      if (firstWordLower === 'scene') {
         const sceneName = unquote(rest || `シーン${scenes.length + 1}`);
         const sceneId = stripNovelSyntax(sceneName).trim() || `scene_${scenes.length + 1}`;
         const existingScene = scenes.find((s) => s.id === sceneId);
@@ -618,9 +767,9 @@ export function parsePlotBody(
         continue;
       }
 
-      if (ENTITY_DECL_KEYWORDS.has(firstWord)) {
-        const kind = firstWord as 'who' | 'flag' | 'thread';
-        const entity = parseEntityHeader(kind, rest);
+      const mappedKind = ENTITY_DECL_ALIAS_MAP[firstWordLower];
+      if (mappedKind) {
+        const entity = parseEntityHeader(mappedKind, rest);
         if (!entity) {
           diagnostics.push(
             createDiagnostic(
@@ -628,40 +777,88 @@ export function parsePlotBody(
               'parser',
               lineNo,
               1,
-              `${kind} ブロックの名前が指定されていません。`,
-              `例: ${kind} 名前 { のように記述してください。`
+              `${firstWord} ブロックの名前が指定されていません。`,
+              `例: ${firstWord} 名前 { のように記述してください。`
             )
           );
           continue;
         }
         entities.push(entity);
-        stack.push({ kind, id: entity.id, openLine: lineNo });
+        stack.push({ kind: mappedKind, id: entity.id, openLine: lineNo, entity });
         continue;
       }
 
-      // 省略形の人物ブロック（例: `carol {` や `"有栖川《ありすがわ》アリス" {`）
-      const personEntity = parseEntityHeader('who', header);
-      if (personEntity) {
-        entities.push(personEntity);
-        stack.push({ kind: 'who', id: personEntity.id, openLine: lineNo });
+      // `@書斎 {` は明示的な場所ブロックとして扱う
+      if (header.startsWith('@')) {
+        const whereEntity = parseEntityHeader('where', header);
+        if (whereEntity) {
+          entities.push(whereEntity);
+          stack.push({ kind: 'where', id: whereEntity.id, openLine: lineNo, entity: whereEntity });
+          continue;
+        }
+      }
+
+      // キーワード省略ブロック（例: `carol {` や `alice "アリス" { color: "#38bdf8" }`）
+      // イベント行を含めば who ブロック、プロパティのみなら遅延評価（pendingEntities）へ振り分ける
+      const pendingEntity = parseEntityHeaderBase(header, false);
+      if (pendingEntity) {
+        stack.push({
+          kind: 'pending',
+          id: pendingEntity.id,
+          openLine: lineNo,
+          pendingEntity,
+          hasEvents: false
+        });
         continue;
       }
     }
 
-    // 4. トップレベルのエンティティ属性宣言（例: `who carol "キャロル" color: "#ef4444"`）
+    // 4. トップレベルのエンティティ宣言（明示キーワード＋英語別名、またはキーワード省略の遅延評価宣言）
     if (stack.length === 0) {
-      const declMatch = normalized.match(/^(who|flag|thread)\s+(.+)$/);
-      if (declMatch && !normalized.startsWith(`${declMatch[1]}:`)) {
-        const kind = declMatch[1] as 'who' | 'flag' | 'thread';
-        const entity = parseEntityHeader(kind, declMatch[2]);
-        if (entity) {
-          entities.push(entity);
+      const firstTokenMatch = normalized.match(/^([^\s:]+)\s+(.+)$/);
+      if (firstTokenMatch) {
+        const mappedKind = ENTITY_DECL_ALIAS_MAP[firstTokenMatch[1].toLowerCase()];
+        if (mappedKind) {
+          const entity = parseEntityHeader(mappedKind, firstTokenMatch[2]);
+          if (entity) {
+            entities.push(entity);
+            continue;
+          }
+        }
+      }
+
+      // キーワード省略のエンティティ定義（例: `alice "有栖川アリス" アリス [role: "勇者", color: "#38bdf8"]`、`鍵 color: "#f59e0b"`）
+      const hasEventMarkers =
+        normalized.startsWith('"') ||
+        normalized.startsWith('\'') ||
+        /(?:^|\s)[@#]/.test(normalized) ||
+        PURE_PROP_LINE_RE.test(normalized);
+      const hasEntityAttrSyntax =
+        /\[[^\]]+\]/.test(normalized) ||
+        /\b(color|ruby|role|status)\s*:/i.test(normalized);
+
+      if (!hasEventMarkers && hasEntityAttrSyntax) {
+        const pending = parseEntityHeaderBase(normalized, false);
+        if (pending) {
+          pendingEntities.push(pending);
           continue;
         }
       }
     }
 
     const currentFrame = stack.length > 0 ? stack[stack.length - 1] : null;
+
+    // 4.5 エンティティブロック内のプロパティ行（color / ruby / role / status）
+    if (currentFrame && currentFrame.kind !== 'scene') {
+      const propMatch = normalized.match(ENTITY_PROP_LINE_RE);
+      if (propMatch) {
+        const target = currentFrame.entity ?? currentFrame.pendingEntity;
+        if (target) {
+          applyEntityProperty(target, propMatch[1], propMatch[2]);
+          continue;
+        }
+      }
+    }
 
     // 5. thread ブロック内の `#イベント` 列挙行
     if (currentFrame?.kind === 'thread') {
@@ -703,7 +900,13 @@ export function parsePlotBody(
 
     // 親ブロックからの継承を適用して PlotFragmentIR を構築
     const sceneCtx = [...stack].reverse().find((f) => f.kind === 'scene')?.scene;
-    const whoFrames = stack.filter((f) => f.kind === 'who').map((f) => f.id);
+    const whoFrames = stack
+      .filter((f) => f.kind === 'who' || f.kind === 'pending')
+      .map((f) => {
+        if (f.kind === 'pending') f.hasEvents = true;
+        return f.id;
+      });
+    const whereFrames = stack.filter((f) => f.kind === 'where').map((f) => f.id);
     const flagFrames = stack.filter((f) => f.kind === 'flag').map((f) => f.id);
     const threadFrames = stack.filter((f) => f.kind === 'thread').map((f) => f.id);
 
@@ -720,10 +923,12 @@ export function parsePlotBody(
           : [];
 
     const whereList = parsed.where.length > 0
-      ? [...parsed.where]
-      : sceneCtx
-        ? [...sceneCtx.where]
-        : [];
+      ? [...whereFrames, ...parsed.where]
+      : whereFrames.length > 0
+        ? [...whereFrames]
+        : sceneCtx
+          ? [...sceneCtx.where]
+          : [];
 
     const threadList = [
       ...threadFrames,
@@ -799,6 +1004,7 @@ export function parsePlotBody(
 
   const rawPlot: PlotIR = {
     entities,
+    pendingEntities: pendingEntities.length > 0 ? pendingEntities : undefined,
     scenes,
     fragments,
     threadAssignments,

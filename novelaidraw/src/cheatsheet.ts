@@ -300,6 +300,11 @@ export const SYNTAX_CHEATSHEET: CheatsheetSection[] = [
         description: 'アイテム・伏線など人物以外の追跡対象を定義'
       },
       {
+        label: '場所定義',
+        snippet: 'where 書斎 [color: "#64748b"]',
+        description: '場所の表示名・別名・色を事前定義（@場所 にも対応）'
+      },
+      {
         label: '実日付',
         snippet: '2026/12/04 18:41 @駅前 "合流する" #合流',
         description: '年月日が揃う実日付には自動で曜日(金)を追記'

@@ -672,4 +672,58 @@ alice "アリス"`);
     expect(badDiags[0].line).toBe(3);
     expect(badDiags[0].message).toContain('未対応のレイアウト指定');
   });
+
+  it('相関図・家系図・間取り図で who/person キーワード・括弧なし key:value・{} プロパティブロックを統一受理できる', () => {
+    const relDsl = `relation
+who alice "有栖川《ありすがわ》アリス" アリス role: "|勇者《ブレイブ》" color: "#38bdf8"
+person bob "ボブ" {
+  role: "魔法使い"
+  color: "#ef4444"
+}
+アリス --> ボブ : "信頼" color: "#22c55e"
+`;
+    const relIr = parseNovelaidraw(relDsl);
+    expect(relIr.nodes).toHaveLength(2);
+    const alice = relIr.nodes.find((n) => n.id === 'alice')!;
+    expect(alice.role).toBe('|勇者《ブレイブ》');
+    expect(alice.color).toBe('#38bdf8');
+    expect(alice.aliases).toContain('アリス');
+
+    const bob = relIr.nodes.find((n) => n.id === 'bob')!;
+    expect(bob.role).toBe('魔法使い');
+    expect(bob.color).toBe('#ef4444');
+    expect(relIr.edges[0].color).toBe('#22c55e');
+
+    const famDsl = `family
+who king "国王" {
+  status: deceased
+  color: "#f59e0b"
+}
+person queen "王妃" color: "#ec4899"
+king === queen -> prince
+`;
+    const famIr = parseNovelaidraw(famDsl);
+    expect(famIr.nodes.find((n) => n.id === 'king')?.status).toBe('deceased');
+    expect(famIr.nodes.find((n) => n.id === 'queen')?.color).toBe('#ec4899');
+    expect(famIr.unions).toHaveLength(1);
+
+    const floorDsl = `floor
+room 書斎 size: 2x2 color: "#334155" {
+  who 館の主人 {
+    at: C
+    role: "被害者"
+    status: deceased
+  }
+}
+`;
+    const floorIr = parseNovelaidraw(floorDsl);
+    expect(floorIr.rooms[0].gridW).toBe(2);
+    expect(floorIr.rooms[0].color).toBe('#334155');
+    expect(floorIr.nodes[0]).toMatchObject({
+      name: '館の主人',
+      role: '被害者',
+      status: 'deceased',
+      at: 'C'
+    });
+  });
 });

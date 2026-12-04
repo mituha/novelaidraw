@@ -40,6 +40,7 @@ import {
   isPersonDecl,
   isRelationDiagram,
   isRoomDecl,
+  isWhoDecl,
   isWindowDecl,
   type AttributeBlock,
   type Diagram,
@@ -750,7 +751,7 @@ function buildRelationIR(statements: RelationStatement[], metadata: DiagramMetad
           }
         }
         walkDeclarations(stmt.statements, groupId);
-      } else if (!isNoteDecl(stmt) && !stmt.arrow) {
+      } else if (isWhoDecl(stmt) || (!isNoteDecl(stmt) && !stmt.arrow)) {
         const attrs = extractAttributes(stmt.attrs, 'person');
         const node = registry.registerDeclared(stmt.names, {
           attrs,
@@ -773,7 +774,7 @@ function buildRelationIR(statements: RelationStatement[], metadata: DiagramMetad
         walkRelationsAndNotes(stmt.statements);
       } else if (isNoteDecl(stmt)) {
         notes.push(parseNoteDecl(stmt, () => noteSeq++, undefined, (t) => registry.resolveId(t)));
-      } else if (stmt.arrow && stmt.target) {
+      } else if (!isWhoDecl(stmt) && stmt.arrow && stmt.target) {
         const fromNode = registry.ensure(stmt.names[0]);
         const toNode = registry.ensure(stmt.target);
         const edgeAttrs = extractAttributes(stmt.edgeAttrs, 'edge');
@@ -821,7 +822,7 @@ function buildFamilyIR(
   // 第1パス：人物宣言とエイリアスを先に登録
   for (const stmt of statements) {
     if (isNoteDecl(stmt)) continue;
-    if (!stmt.marriage && !stmt.childOp) {
+    if (isWhoDecl(stmt) || (!stmt.marriage && !stmt.childOp)) {
       const attrs = extractAttributes(stmt.attrs, 'person');
       registry.registerDeclared(stmt.names, { attrs });
     }
@@ -833,6 +834,7 @@ function buildFamilyIR(
       notes.push(parseNoteDecl(stmt, () => noteSeq++, undefined, (t) => registry.resolveId(t)));
       continue;
     }
+    if (isWhoDecl(stmt)) continue;
 
     if (stmt.marriage && stmt.partner) {
       const p1 = registry.ensure(stmt.names[0]).id;

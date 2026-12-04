@@ -16,28 +16,43 @@ FloorDiagram:
     statements+=FloorStatement*;
 
 RelationStatement:
-    GroupDecl | NoteDecl | RelationEntityStatement;
+    GroupDecl | NoteDecl | WhoDecl | RelationEntityStatement;
 
 GroupDecl:
     'group' names+=NodeRef (','? names+=NodeRef)* (attrs=AttributeBlock)? ';'* '{' ';'*
         statements+=RelationStatement*
     '}' ';'*;
 
+WhoDecl:
+    ('who' | 'person') names+=NodeRef (','? names+=NodeRef)* (
+        (attrs=AttributeBlock ';'+)
+        | (';'* attrs=PropertyBlock ';'*)
+        | ';'+
+    );
+
 RelationEntityStatement:
     names+=NodeRef (
-        (arrow=RelationArrow target=NodeRef (':' edgeLabel=LabelValue)? (edgeAttrs=AttributeBlock)?)
-        | ((','? names+=NodeRef)* (attrs=AttributeBlock)?)
-    ) ';'+;
+        (arrow=RelationArrow target=NodeRef (':' edgeLabel=LabelValue)? (edgeAttrs=AttributeBlock)? ';'+)
+        | ((','? names+=NodeRef)* (
+            (attrs=AttributeBlock ';'+)
+            | (';'* attrs=PropertyBlock ';'*)
+            | ';'+
+        ))
+    );
 
 FamilyStatement:
-    NoteDecl | FamilyEntityStatement;
+    NoteDecl | WhoDecl | FamilyEntityStatement;
 
 FamilyEntityStatement:
     names+=NodeRef (
-        (marriage=MarriageOp partner=NodeRef (childOp=ParentChildOp children+=NodeRef (','? children+=NodeRef)*)?)
-        | (childOp=ParentChildOp children+=NodeRef (','? children+=NodeRef)*)
-        | ((','? names+=NodeRef)* (attrs=AttributeBlock)?)
-    ) ';'+;
+        (marriage=MarriageOp partner=NodeRef (childOp=ParentChildOp children+=NodeRef (','? children+=NodeRef)*)? ';'+)
+        | (childOp=ParentChildOp children+=NodeRef (','? children+=NodeRef)* ';'+)
+        | ((','? names+=NodeRef)* (
+            (attrs=AttributeBlock ';'+)
+            | (';'* attrs=PropertyBlock ';'*)
+            | ';'+
+        ))
+    );
 
 FloorStatement:
     RoomDecl | WindowDecl | ItemDecl | PersonDecl | NoteDecl | FloorEntityStatement;
@@ -52,13 +67,25 @@ RoomInnerStatement:
     WindowDecl | ItemDecl | PersonDecl | NoteDecl;
 
 WindowDecl:
-    'window' (names+=NodeRef (','? names+=NodeRef)*)? (attrs=AttributeBlock)? ';'+;
+    'window' (names+=NodeRef (','? names+=NodeRef)*)? (
+        (attrs=AttributeBlock ';'+)
+        | (';'* attrs=PropertyBlock ';'*)
+        | ';'+
+    );
 
 ItemDecl:
-    'item' names+=NodeRef (','? names+=NodeRef)* (attrs=AttributeBlock)? ';'+;
+    'item' names+=NodeRef (','? names+=NodeRef)* (
+        (attrs=AttributeBlock ';'+)
+        | (';'* attrs=PropertyBlock ';'*)
+        | ';'+
+    );
 
 PersonDecl:
-    'person' names+=NodeRef (','? names+=NodeRef)* (attrs=AttributeBlock)? ';'+;
+    ('person' | 'who') names+=NodeRef (','? names+=NodeRef)* (
+        (attrs=AttributeBlock ';'+)
+        | (';'* attrs=PropertyBlock ';'*)
+        | ';'+
+    );
 
 NoteDecl:
     'note' (
@@ -70,10 +97,14 @@ NoteDecl:
 
 FloorEntityStatement:
     names+=NodeRef (
-        ('--' target=NodeRef (':' (connType=IdentifierOrKeyword | edgeLabel=STRING))? (edgeAttrs=AttributeBlock)?)
-        | (arrow=RelationArrow target=NodeRef (':' edgeLabel=LabelValue)? (edgeAttrs=AttributeBlock)?)
-        | ((','? names+=NodeRef)* (attrs=AttributeBlock)?)
-    ) ';'+;
+        ('--' target=NodeRef (':' (connType=IdentifierOrKeyword | edgeLabel=STRING))? (edgeAttrs=AttributeBlock)? ';'+)
+        | (arrow=RelationArrow target=NodeRef (':' edgeLabel=LabelValue)? (edgeAttrs=AttributeBlock)? ';'+)
+        | ((','? names+=NodeRef)* (
+            (attrs=AttributeBlock ';'+)
+            | (';'* attrs=PropertyBlock ';'*)
+            | ';'+
+        ))
+    );
 
 NodeRef returns string:
     ID | STRING;
@@ -91,10 +122,17 @@ ParentChildOp returns string:
     '->' | '-.->';
 
 AttributeBlock:
-    '[' entries+=AttributeEntry (',' entries+=AttributeEntry)* ','? ']';
+    ('[' entries+=AttributeEntry (',' entries+=AttributeEntry)* ','? ']')
+    | (entries+=ExplicitAttributeEntry (','? entries+=ExplicitAttributeEntry)*);
+
+PropertyBlock infers AttributeBlock:
+    '{' ';'* (entries+=ExplicitAttributeEntry (',' | ';')*)* '}';
 
 AttributeEntry:
     (key=IdentifierOrKeyword ':')? value=AttrValue;
+
+ExplicitAttributeEntry infers AttributeEntry:
+    key=IdentifierOrKeyword ':' value=AttrValue;
 
 AttrValue returns string:
     STRING | IdentifierOrKeyword | OpenDirection | DIM_LIT | NUMBER_LIT;
@@ -103,7 +141,7 @@ OpenDirection returns string:
     'in-left' | 'in-right' | 'out-left' | 'out-right';
 
 IdentifierOrKeyword returns string:
-    ID | 'room' | 'window' | 'item' | 'person' | 'note' | 'group' | 'relation' | 'family' | 'floor';
+    ID | 'room' | 'window' | 'item' | 'person' | 'who' | 'note' | 'group' | 'relation' | 'family' | 'floor';
 
 hidden terminal WS: /\s+/;
 hidden terminal SL_COMMENT: /\/\/[^\n\r]*/;

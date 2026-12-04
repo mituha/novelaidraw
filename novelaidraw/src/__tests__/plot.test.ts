@@ -377,4 +377,73 @@ carol { 2026/12/04 21:00 @書斎 "手紙を読む" }
     expect(posWide.width).toBeGreaterThan(posCompact.width);
     expect(posWide.height).toBeGreaterThan(posCompact.height);
   });
+
+  it('相関図流 [] 属性・{} プロパティブロック・where 事前定義・遅延評価（キーワード省略）を正しく解釈できる', async () => {
+    const dsl = `plot
+// 相関図の人物行をそのままコピペ（キーワード省略＋[]属性 → 後続の who: から who へ遅延確定）
+alice "有栖川《ありすがわ》アリス" アリス [role: "|勇者《ブレイブ》", color: "#38bdf8"]
+// キーワード省略＋括弧なし属性 → 後続の flag: から flag へ遅延確定
+鍵 color: "#f59e0b"
+// キーワード省略＋{}ブロック → 後続の @書斎 から where へ遅延確定
+書斎 "館の書斎" {
+  color: "#64748b"
+}
+// 明示 where ブロックでの場所視点イベント記述
+where @港 "夜の港" [color: "#0ea5e9"] {
+  2026/12/04 21:30 who: アリス "密談する" #合流
+}
+
+scene 発端 {
+  when: 2026/12/04 21:00
+  who: アリス
+  where: @書斎
+  "鍵を見つける" flag: 鍵 #発見
+}
+`;
+    const ir = parse(dsl);
+    const entities = ir.plot!.entities;
+    const alice = entities.find((e) => e.kind === 'who' && e.id === 'alice');
+    const keyFlag = entities.find((e) => e.kind === 'flag' && e.canonicalName === '鍵');
+    const study = entities.find((e) => e.kind === 'where' && e.canonicalName === '館の書斎');
+    const port = entities.find((e) => e.kind === 'where' && e.canonicalName === '夜の港');
+
+    expect(alice).toBeDefined();
+    expect(alice?.color).toBe('#38bdf8');
+    expect(alice?.role).toBe('|勇者《ブレイブ》');
+    expect(keyFlag?.color).toBe('#f59e0b');
+    expect(study?.color).toBe('#64748b');
+    expect(port?.color).toBe('#0ea5e9');
+
+    // groupBy: where で事前定義した場所名・色がレーンに反映される
+    const pos = await layout(ir, { groupBy: 'where' });
+    expect(pos.plot?.lanes.map((l) => l.color)).toContain('#64748b');
+    expect(pos.plot?.lanes.map((l) => l.color)).toContain('#0ea5e9');
+  });
+
+  it('person / room / item / time / day / location / reason / method / arc 等の英語エイリアスを受理できる', () => {
+    const dsl = `plot
+person carol "キャロル" [color: "#ef4444"]
+room 書斎 [color: "#475569"]
+item 鍵 [color: "#f59e0b"]
+arc 謎 [color: "#a855f7"]
+
+scene 調査 {
+  time: 2026/12/04 21:00
+  character: carol
+  location: @書斎
+  tag: 謎
+  "手紙を調べる" clue: 鍵 reason: "不審な筆跡" method: "虫眼鏡" #調査
+}
+`;
+    const ir = parse(dsl);
+    expect(ir.plot!.mergedEvents).toHaveLength(1);
+    const ev = ir.plot!.mergedEvents[0];
+    expect(ev.when?.displayLabel).toBe('2026/12/04(金) 21:00');
+    expect(ev.who).toEqual(['carol']);
+    expect(ev.where).toEqual(['書斎']);
+    expect(ev.flags).toEqual(['鍵']);
+    expect(ev.threads).toEqual(['謎']);
+    expect(ev.whys).toEqual(['不審な筆跡']);
+    expect(ev.hows).toEqual(['虫眼鏡']);
+  });
 });

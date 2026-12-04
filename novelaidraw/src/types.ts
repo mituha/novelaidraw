@@ -275,7 +275,9 @@ export interface PlotEntityIR {
   canonicalName: string;
   aliases: string[];
   ruby?: string;
+  role?: string;
   color?: string;
+  attributes?: Record<string, string>;
 }
 
 /**
@@ -353,6 +355,8 @@ export interface MergedPlotEvent {
  */
 export interface PlotIR {
   entities: PlotEntityIR[];
+  /** キーワード省略で事前定義され、マージ時に参照文脈から種別確定する保留エンティティ */
+  pendingEntities?: Array<Omit<PlotEntityIR, 'kind'>>;
   scenes: PlotSceneIR[];
   fragments: PlotFragmentIR[];
   threadAssignments: Array<{ threadId: string; eventKey: string; line: number }>;

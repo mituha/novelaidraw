@@ -130,6 +130,57 @@ export function mergePlotIR(rawPlot: PlotIR, sharedEntities?: PersonNodeIR[]): P
     registry.register(entity);
   }
 
+  // 2.5 キーワード省略で事前定義されたエンティティを、後続シーン・断片の参照文脈から遅延評価で種別確定
+  if (rawPlot.pendingEntities && rawPlot.pendingEntities.length > 0) {
+    const referencedKindsByKey = new Map<string, Set<PlotEntityIR['kind']>>();
+    const markRef = (kind: PlotEntityIR['kind'], rawName: string) => {
+      const k = stripNovelSyntax(rawName).trim().toLowerCase();
+      if (!k) return;
+      const set = referencedKindsByKey.get(k) ?? new Set<PlotEntityIR['kind']>();
+      set.add(kind);
+      referencedKindsByKey.set(k, set);
+    };
+
+    for (const sc of rawPlot.scenes) {
+      for (const w of sc.who) markRef('who', w);
+      for (const p of sc.where) markRef('where', p);
+      for (const t of sc.thread) markRef('thread', t);
+      for (const f of sc.flag) markRef('flag', f);
+    }
+    for (const fr of rawPlot.fragments) {
+      for (const w of fr.who) markRef('who', w);
+      for (const p of fr.where) markRef('where', p);
+      for (const t of fr.thread) markRef('thread', t);
+      for (const f of fr.flag) markRef('flag', f);
+    }
+    for (const ta of rawPlot.threadAssignments) {
+      markRef('thread', ta.threadId);
+    }
+
+    for (const pending of rawPlot.pendingEntities) {
+      const candidateKeys = [pending.id, pending.name, pending.canonicalName, ...pending.aliases]
+        .map((v) => stripNovelSyntax(v).trim().toLowerCase())
+        .filter(Boolean);
+
+      const inferredKinds = new Set<PlotEntityIR['kind']>();
+      for (const ck of candidateKeys) {
+        const hit = referencedKindsByKey.get(ck);
+        if (hit) {
+          for (const k of hit) inferredKinds.add(k);
+        }
+      }
+
+      if (inferredKinds.size === 0) {
+        // どこからも参照されていない場合は相関図互換として who 扱い
+        registry.register({ ...pending, kind: 'who' });
+      } else {
+        for (const kind of inferredKinds) {
+          registry.register({ ...pending, kind });
+        }
+      }
+    }
+  }
+
   // 3. シーン内参照を正規化
   const normalizedScenes = rawPlot.scenes.map((scene) => ({
     ...scene,

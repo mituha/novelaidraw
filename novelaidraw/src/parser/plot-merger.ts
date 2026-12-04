@@ -3,11 +3,17 @@ import type {
   PersonNodeIR,
   PlotEntityIR,
   PlotIR,
+  PlotSceneIR,
   PlotTimeRange,
   PlotWarning
 } from '../types';
 import { hasRubyOrBouten, stripNovelSyntax } from '../utils/novel-text';
-import { doPlotTimesOverlap, isPlotTimeContainedIn } from './plot-time';
+import {
+  comparePlotTimes,
+  doPlotTimesOverlap,
+  getNumericInterval,
+  isPlotTimeContainedIn
+} from './plot-time';
 
 /**
  * 人物・フラグ・スレッド・場所の別名・ルビ除去名寄せを行うレジストリ
@@ -301,14 +307,126 @@ export function mergePlotIR(rawPlot: PlotIR, sharedEntities?: PersonNodeIR[]): P
     }
   }
 
+  // 8. 明示シーン未所属のイベントから自動シーンまとまり候補を生成
+  const autoScenes = buildAutoScenes(mergedEvents, registry, normalizedScenes.length);
+  const allScenes = [...normalizedScenes, ...autoScenes];
+
   return {
     entities: registry.getAll(),
-    scenes: normalizedScenes,
+    scenes: allScenes,
     fragments: rawPlot.fragments,
     threadAssignments: rawPlot.threadAssignments,
     mergedEvents,
     warnings
   };
+}
+
+/**
+ * 2つの時間範囲のギャップ（分単位）を算出する（重複は 0、比較不可は null）
+ */
+function timeGapMinutes(a?: PlotTimeRange, b?: PlotTimeRange): number | null {
+  if (!a || !b) return null;
+  if (doPlotTimesOverlap(a, b)) return 0;
+  const ia = getNumericInterval(a);
+  const ib = getNumericInterval(b);
+  if (!ia || !ib || ia.calendar !== ib.calendar) return null;
+  if (ia.end < ib.start) return ib.start - ia.end;
+  if (ib.end < ia.start) return ia.start - ib.end;
+  return 0;
+}
+
+/**
+ * 明示的な scene 宣言に属さないイベントを、時刻の近さ・場所一致・人物重なりから自動シーン候補へまとめる
+ */
+function buildAutoScenes(
+  mergedEvents: MergedPlotEvent[],
+  registry: PlotEntityRegistry,
+  existingSceneCount: number
+): PlotSceneIR[] {
+  const unassigned = mergedEvents
+    .filter((ev) => ev.sceneIds.length === 0)
+    .sort((a, b) => comparePlotTimes(a.when, b.when, a.orderIndex, b.orderIndex));
+
+  if (unassigned.length === 0) return [];
+
+  const AUTO_PROXIMITY_MINUTES = 60;
+
+  interface AutoCluster {
+    events: MergedPlotEvent[];
+    whos: Set<string>;
+    wheres: Set<string>;
+    threads: Set<string>;
+    flags: Set<string>;
+  }
+
+  const clusters: AutoCluster[] = [];
+
+  for (const ev of unassigned) {
+    let matched: AutoCluster | undefined;
+
+    for (const cluster of clusters) {
+      const sharesPlace = ev.where.some((p) => cluster.wheres.has(p));
+      const sharesWho = ev.who.some((w) => cluster.whos.has(w));
+
+      const isCloseInTime = cluster.events.some((cev) => {
+        const gap = timeGapMinutes(ev.when, cev.when);
+        return gap !== null && gap <= AUTO_PROXIMITY_MINUTES;
+      });
+      const overlapsInTime = cluster.events.some((cev) => doPlotTimesOverlap(ev.when, cev.when));
+
+      // 場所一致＋時刻近接（60分以内）、または時刻重複＋人物重なりで同一自動シーン候補へ統合
+      if ((sharesPlace && isCloseInTime) || (overlapsInTime && sharesWho)) {
+        matched = cluster;
+        break;
+      }
+    }
+
+    if (!matched) {
+      matched = {
+        events: [],
+        whos: new Set<string>(),
+        wheres: new Set<string>(),
+        threads: new Set<string>(),
+        flags: new Set<string>()
+      };
+      clusters.push(matched);
+    }
+
+    matched.events.push(ev);
+    for (const w of ev.who) matched.whos.add(w);
+    for (const p of ev.where) matched.wheres.add(p);
+    for (const t of ev.threads) matched.threads.add(t);
+    for (const f of ev.flags) matched.flags.add(f);
+  }
+
+  return clusters.map((cluster, idx) => {
+    const sceneId = `__auto_scene_${idx + 1}`;
+    const firstEv = cluster.events[0];
+    const placeNames = Array.from(cluster.wheres).map(
+      (id) => stripNovelSyntax(registry.getById(id)?.name ?? id)
+    );
+    const labelBase =
+      placeNames.length > 0
+        ? `@${placeNames[0]}`
+        : firstEv.when?.displayLabel ?? firstEv.whats[0] ?? `シーン候補 ${idx + 1}`;
+
+    for (const ev of cluster.events) {
+      addUnique(ev.sceneIds, sceneId);
+    }
+
+    return {
+      id: sceneId,
+      name: labelBase,
+      when: firstEv.when,
+      who: Array.from(cluster.whos),
+      where: Array.from(cluster.wheres),
+      thread: Array.from(cluster.threads),
+      flag: Array.from(cluster.flags),
+      line: firstEv.lines[0] ?? 1,
+      orderIndex: existingSceneCount + idx,
+      isAuto: true
+    };
+  });
 }
 
 /**

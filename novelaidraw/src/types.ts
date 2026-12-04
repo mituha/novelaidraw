@@ -292,6 +292,8 @@ export interface PlotSceneIR {
   how?: string;
   line: number;
   orderIndex: number;
+  /** 明示的な scene 宣言ではなく、時刻・場所・人物の近さから自動生成された候補かどうか */
+  isAuto?: boolean;
 }
 
 /**
@@ -662,6 +664,73 @@ export interface PositionedPlotConnector {
 }
 
 /**
+ * シーン図内の参加要素（人物・フラグ）ピル
+ */
+export interface PositionedPlotSceneParticipant {
+  entityId: string;
+  kind: 'who' | 'flag';
+  label: string;
+  color: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * シーン図のシーンカード（核ノード）
+ */
+export interface PositionedPlotSceneNode {
+  sceneId: string;
+  name: string;
+  isAuto: boolean;
+  index: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  timeLabel?: string;
+  whereLabels: string[];
+  threadLabels: string[];
+  events: Array<{
+    eventId: string;
+    title: string;
+    timeLabel?: string;
+    eventKey?: string;
+    hasConflict: boolean;
+  }>;
+  participants: PositionedPlotSceneParticipant[];
+  hasConflict: boolean;
+  accentColor?: string;
+}
+
+/**
+ * シーン図で同一人物・フラグをシーン間で結ぶ接続線
+ */
+export interface PositionedPlotSceneLink {
+  entityId: string;
+  kind: 'who' | 'flag';
+  label: string;
+  color: string;
+  fromSceneId: string;
+  toSceneId: string;
+  pathD: string;
+  labelX: number;
+  labelY: number;
+  labelWidth: number;
+  labelHeight: number;
+}
+
+/**
+ * シーン図（view: 'scene'）専用のレイアウト済みグラフ
+ */
+export interface PositionedPlotSceneGraph {
+  scenes: PositionedPlotSceneNode[];
+  links: PositionedPlotSceneLink[];
+  flowArrows: Array<{ x1: number; y1: number; x2: number; y2: number }>;
+}
+
+/**
  * レイアウト確定済みのプロット図データ
  */
 export interface PositionedPlot {
@@ -675,6 +744,7 @@ export interface PositionedPlot {
   sceneBands: PositionedPlotSceneBand[];
   cards: PositionedPlotEventCard[];
   connectors: PositionedPlotConnector[];
+  sceneGraph?: PositionedPlotSceneGraph;
   warnings: PlotWarning[];
   warningBox?: { x: number; y: number; width: number; height: number; lines: string[] };
 }

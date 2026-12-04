@@ -1,5 +1,6 @@
 import { estimateTextWidth, measureTextBlock } from '../layout/text-measure';
-import type { PositionedPlot, PositionedPlotEventCard } from '../types';
+import type { PositionedPlot, PositionedPlotEventCard, PositionedPlotSceneNode } from '../types';
+import { stripNovelSyntax } from '../utils/novel-text';
 import { renderRichTextSvg } from './rich-text';
 import { escapeXml, type ThemePalette } from './themes';
 
@@ -118,9 +119,251 @@ function renderEventCard(card: PositionedPlotEventCard, palette: ThemePalette): 
 }
 
 /**
+ * シーン図のシーンカード 1 枚を SVG 文字列として描画する
+ */
+function renderSceneCard(scene: PositionedPlotSceneNode, palette: ThemePalette): string {
+  const accent = scene.hasConflict
+    ? palette.plotWarningBorder
+    : (scene.accentColor ?? palette.plotSceneBorder);
+  const border = scene.hasConflict
+    ? palette.plotWarningBorder
+    : (scene.isAuto ? palette.plotSceneBorder : palette.cardBorder);
+  const bg = scene.hasConflict ? palette.plotWarningBg : palette.cardBg;
+  const dash = scene.isAuto ? ' stroke-dasharray="6 3"' : '';
+
+  const parts: string[] = [];
+  parts.push(
+    `<g class="nd-plot-scene-card${scene.isAuto ? ' nd-plot-scene-auto' : ''}${scene.hasConflict ? ' nd-plot-conflict' : ''}" data-scene-id="${escapeXml(scene.sceneId)}">`
+  );
+
+  // 外枠カード
+  parts.push(
+    `  <rect x="${scene.x.toFixed(1)}" y="${scene.y.toFixed(1)}" width="${scene.width.toFixed(1)}" height="${scene.height.toFixed(1)}" rx="10" ry="10" fill="${bg}" stroke="${border}" stroke-width="${scene.hasConflict ? '2' : '1.4'}"${dash} />`
+  );
+
+  // ヘッダー背景帯
+  parts.push(
+    `  <rect x="${(scene.x + 1).toFixed(1)}" y="${(scene.y + 1).toFixed(1)}" width="${(scene.width - 2).toFixed(1)}" height="32" rx="9" ry="9" fill="${palette.plotHeaderBg}" />`,
+    `  <rect x="${(scene.x + 1).toFixed(1)}" y="${(scene.y + 1).toFixed(1)}" width="${(scene.width - 2).toFixed(1)}" height="4" rx="2" ry="2" fill="${accent}" />`
+  );
+
+  // 順序番号バッジ (#1, #2...)
+  const numText = `#${scene.index}`;
+  parts.push(
+    `  <rect x="${(scene.x + 10).toFixed(1)}" y="${(scene.y + 9).toFixed(1)}" width="24" height="17" rx="4" ry="4" fill="${accent}" opacity="0.22" />`,
+    `  <text x="${(scene.x + 22).toFixed(1)}" y="${(scene.y + 21).toFixed(1)}" text-anchor="middle" fill="${accent}" font-size="10.5" font-weight="700">${escapeXml(numText)}</text>`
+  );
+
+  // シーン名
+  parts.push(
+    `  <text x="${(scene.x + 40).toFixed(1)}" y="${(scene.y + 22).toFixed(1)}" fill="${palette.textPrimary}" font-size="13" font-weight="700">${escapeXml(stripNovelSyntax(scene.name))}</text>`
+  );
+
+  // 自動候補バッジ
+  if (scene.isAuto) {
+    const bw = 48;
+    const bx = scene.x + scene.width - bw - 10;
+    parts.push(
+      `  <rect x="${bx.toFixed(1)}" y="${(scene.y + 9).toFixed(1)}" width="${bw}" height="16" rx="4" ry="4" fill="${palette.plotSceneBg}" stroke="${palette.plotSceneBorder}" stroke-width="0.9" />`,
+      `  <text x="${(bx + bw / 2).toFixed(1)}" y="${(scene.y + 20.5).toFixed(1)}" text-anchor="middle" fill="${palette.plotSceneBorder}" font-size="9.5" font-weight="700">自動候補</text>`
+    );
+  }
+
+  let curY = scene.y + 38;
+
+  // メタチップ行（時刻・@場所・スレッド）
+  const metaChips: Array<{ text: string; bg: string; fg: string }> = [];
+  if (scene.timeLabel) {
+    metaChips.push({ text: scene.timeLabel, bg: palette.plotHeaderBg, fg: palette.textPrimary });
+  }
+  for (const w of scene.whereLabels) {
+    metaChips.push({ text: `@${w}`, bg: palette.plotPlaceTagBg, fg: palette.plotPlaceTagText });
+  }
+  for (const t of scene.threadLabels) {
+    metaChips.push({ text: t, bg: palette.badgeBg, fg: palette.badgeText });
+  }
+
+  if (metaChips.length > 0) {
+    let chipX = scene.x + 12;
+    let chipY = curY;
+    const maxRight = scene.x + scene.width - 10;
+    for (const chip of metaChips) {
+      const cw = Math.ceil(estimateTextWidth(chip.text, 10) + 12);
+      if (chipX > scene.x + 12 && chipX + cw > maxRight) {
+        chipX = scene.x + 12;
+        chipY += 20;
+      }
+      parts.push(
+        `  <rect x="${chipX.toFixed(1)}" y="${chipY.toFixed(1)}" width="${cw}" height="16" rx="4" ry="4" fill="${chip.bg}" />`,
+        `  <text x="${(chipX + cw / 2).toFixed(1)}" y="${(chipY + 11.5).toFixed(1)}" text-anchor="middle" fill="${chip.fg}" font-size="10" font-weight="600">${escapeXml(chip.text)}</text>`
+      );
+      chipX += cw + 4;
+    }
+    curY = chipY + 22;
+  }
+
+  // 区切り線
+  parts.push(
+    `  <line x1="${(scene.x + 10).toFixed(1)}" y1="${curY.toFixed(1)}" x2="${(scene.x + scene.width - 10).toFixed(1)}" y2="${curY.toFixed(1)}" stroke="${palette.plotGridLine}" stroke-width="1" />`
+  );
+  curY += 6;
+
+  // イベント一覧
+  for (const ev of scene.events) {
+    const tb = measureTextBlock(ev.title, 12, 16);
+    const rowH = Math.max(22, tb.height + 6);
+    const dotColor = ev.hasConflict ? palette.plotWarningBorder : accent;
+
+    parts.push(
+      `  <circle cx="${(scene.x + 16).toFixed(1)}" cy="${(curY + rowH / 2 - 1).toFixed(1)}" r="3" fill="${dotColor}" />`,
+      `  ${renderRichTextSvg(ev.title, {
+        x: scene.x + 25,
+        y: curY + rowH / 2 - 1,
+        textAnchor: 'start',
+        fill: palette.textPrimary,
+        fontSize: 12,
+        fontWeight: 500,
+        verticalAlign: 'middle',
+        rubyFill: palette.textSecondary
+      })}`
+    );
+
+    // 右端に #イベント または ⚠矛盾 チップを配置
+    let rightX = scene.x + scene.width - 10;
+    if (ev.hasConflict) {
+      const cw = 38;
+      rightX -= cw;
+      parts.push(
+        `  <rect x="${rightX.toFixed(1)}" y="${(curY + 2).toFixed(1)}" width="${cw}" height="15" rx="3" ry="3" fill="${palette.plotWarningBorder}" />`,
+        `  <text x="${(rightX + cw / 2).toFixed(1)}" y="${(curY + 12.5).toFixed(1)}" text-anchor="middle" fill="#ffffff" font-size="9.5" font-weight="700">⚠矛盾</text>`
+      );
+      rightX -= 4;
+    }
+    if (ev.eventKey) {
+      const tagText = `#${ev.eventKey}`;
+      const cw = Math.ceil(estimateTextWidth(tagText, 9.5) + 10);
+      rightX -= cw;
+      parts.push(
+        `  <rect x="${rightX.toFixed(1)}" y="${(curY + 2).toFixed(1)}" width="${cw}" height="15" rx="3" ry="3" fill="${palette.plotEventTagBg}" />`,
+        `  <text x="${(rightX + cw / 2).toFixed(1)}" y="${(curY + 12.5).toFixed(1)}" text-anchor="middle" fill="${palette.plotEventTagText}" font-size="9.5" font-weight="600">${escapeXml(tagText)}</text>`
+      );
+    }
+
+    curY += rowH;
+  }
+
+  // 参加要素（人物・フラグ）ピル
+  if (scene.participants.length > 0) {
+    const firstPillY = scene.participants[0].y;
+    parts.push(
+      `  <line x1="${(scene.x + 10).toFixed(1)}" y1="${(firstPillY - 5).toFixed(1)}" x2="${(scene.x + scene.width - 10).toFixed(1)}" y2="${(firstPillY - 5).toFixed(1)}" stroke="${palette.plotGridLine}" stroke-width="1" stroke-dasharray="3 2" />`
+    );
+    for (const p of scene.participants) {
+      const displayLabel = p.kind === 'flag' ? `⚑ ${stripNovelSyntax(p.label)}` : stripNovelSyntax(p.label);
+      parts.push(
+        `  <rect class="nd-plot-scene-participant" x="${p.x.toFixed(1)}" y="${p.y.toFixed(1)}" width="${p.width}" height="${p.height}" rx="11" ry="11" fill="${palette.plotHeaderBg}" stroke="${p.color}" stroke-width="1.3" />`,
+        `  <circle cx="${(p.x + 9).toFixed(1)}" cy="${(p.y + p.height / 2).toFixed(1)}" r="3.2" fill="${p.color}" />`,
+        `  <text x="${(p.x + 16).toFixed(1)}" y="${(p.y + p.height / 2 + 3.5).toFixed(1)}" fill="${palette.textPrimary}" font-size="10.5" font-weight="600">${escapeXml(displayLabel)}</text>`
+      );
+    }
+  }
+
+  parts.push('</g>');
+  return parts.join('\n');
+}
+
+/**
+ * シーン図（view: 'scene'）全体を Pure SVG 要素群として描画する
+ */
+function renderPlotSceneSvg(plot: PositionedPlot, palette: ThemePalette): string {
+  const sg = plot.sceneGraph!;
+  const parts: string[] = [];
+
+  // 1. 隣接シーン間の時系列フロー矢印
+  if (sg.flowArrows.length > 0) {
+    parts.push('<g class="nd-plot-scene-flows">');
+    for (const fa of sg.flowArrows) {
+      const dx = fa.x2 - fa.x1;
+      const dy = fa.y2 - fa.y1;
+      const len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len;
+      const uy = dy / len;
+      const px = -uy;
+      const py = ux;
+      const ah = 7;
+      const aw = 4;
+      const p1x = fa.x2 - ux * ah + px * aw;
+      const p1y = fa.y2 - uy * ah + py * aw;
+      const p2x = fa.x2 - ux * ah - px * aw;
+      const p2y = fa.y2 - uy * ah - py * aw;
+
+      parts.push(
+        `  <line x1="${fa.x1.toFixed(1)}" y1="${fa.y1.toFixed(1)}" x2="${fa.x2.toFixed(1)}" y2="${fa.y2.toFixed(1)}" stroke="${palette.edgeDefault}" stroke-width="1.6" stroke-dasharray="4 3" opacity="0.65" />`,
+        `  <polygon points="${fa.x2.toFixed(1)},${fa.y2.toFixed(1)} ${p1x.toFixed(1)},${p1y.toFixed(1)} ${p2x.toFixed(1)},${p2y.toFixed(1)}" fill="${palette.edgeDefault}" opacity="0.75" />`
+      );
+    }
+    parts.push('</g>');
+  }
+
+  // 2. 同一人物・フラグをシーン間で結ぶスプライン曲線（カード背面に描画）
+  if (sg.links.length > 0) {
+    parts.push('<g class="nd-plot-scene-links">');
+    for (const lk of sg.links) {
+      const dash = lk.kind === 'flag' ? ' stroke-dasharray="5 3"' : '';
+      parts.push(
+        `  <path class="nd-plot-scene-link" d="${lk.pathD}" fill="none" stroke="${lk.color}" stroke-width="2" opacity="0.82"${dash} />`
+      );
+    }
+    parts.push('</g>');
+  }
+
+  // 3. シーンカード本体
+  parts.push('<g class="nd-plot-scene-cards">');
+  for (const sn of sg.scenes) {
+    parts.push(renderSceneCard(sn, palette));
+  }
+  parts.push('</g>');
+
+  // 4. 人物・フラグ接続線のラベルピル（前面に描画）
+  if (sg.links.length > 0) {
+    parts.push('<g class="nd-plot-scene-link-labels">');
+    for (const lk of sg.links) {
+      const lx = lk.labelX - lk.labelWidth / 2;
+      const ly = lk.labelY - lk.labelHeight / 2;
+      parts.push(
+        `  <rect x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" width="${lk.labelWidth}" height="${lk.labelHeight}" rx="9" ry="9" fill="${palette.cardBg}" stroke="${lk.color}" stroke-width="1.2" />`,
+        `  <text x="${lk.labelX.toFixed(1)}" y="${(lk.labelY + 3.5).toFixed(1)}" text-anchor="middle" fill="${palette.textPrimary}" font-size="10" font-weight="600">${escapeXml(lk.label)}</text>`
+      );
+    }
+    parts.push('</g>');
+  }
+
+  // 5. 矛盾・アリバイ警告フッター
+  if (plot.warningBox) {
+    const wb = plot.warningBox;
+    parts.push('<g class="nd-plot-warnings">');
+    parts.push(
+      `  <rect x="${wb.x}" y="${wb.y}" width="${wb.width}" height="${wb.height}" rx="8" ry="8" fill="${palette.plotWarningBg}" stroke="${palette.plotWarningBorder}" stroke-width="1.4" />`
+    );
+    wb.lines.forEach((line, idx) => {
+      parts.push(
+        `  <text x="${wb.x + 12}" y="${wb.y + 20 + idx * 19}" fill="${palette.plotWarningText}" font-size="11.5" font-weight="600">${escapeXml(line)}</text>`
+      );
+    });
+    parts.push('</g>');
+  }
+
+  return parts.join('\n');
+}
+
+/**
  * レイアウト確定済みの PositionedPlot を Pure SVG 要素群へ変換する
  */
 export function renderPlotSvg(plot: PositionedPlot, palette: ThemePalette): string {
+  if (plot.view === 'scene' && plot.sceneGraph) {
+    return renderPlotSceneSvg(plot, palette);
+  }
+
   const parts: string[] = [];
 
   // 1. レーン交互背景帯とグリッド線

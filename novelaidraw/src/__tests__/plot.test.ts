@@ -272,4 +272,83 @@ carol {
     expect(res.svg).toContain('nd-plot-warnings');
     expect(res.svg).toContain('アリバイ矛盾');
   });
+
+  it('明示シーン未所属のイベントを時刻近接・場所一致から自動シーン候補へまとめ、明示シーンを優先維持する', () => {
+    const dsl = `plot
+scene 書斎の夜 {
+  when: 2026/12/04 21:00-23:00
+  who: carol
+  where: @書斎
+  "手紙を読む" #手紙
+}
+bob {
+  2026/12/04 21:05 @港 "アリスと会う" #合流
+  2026/12/04 21:30 @港 "密書を受け取る" #密書
+  2026/12/04 23:30 @書斎 "手紙を隠す"
+}
+`;
+    const ir = parse(dsl);
+    const explicit = ir.plot!.scenes.filter((s) => !s.isAuto);
+    const auto = ir.plot!.scenes.filter((s) => s.isAuto);
+
+    expect(explicit).toHaveLength(1);
+    expect(explicit[0].name).toBe('書斎の夜');
+    // 21:05 と 21:30 の @港 は 25 分差＋同一場所なので 1 つの自動候補にまとまり、23:30 @書斎 は別候補になる
+    expect(auto).toHaveLength(2);
+    expect(auto.map((s) => s.name)).toContain('@港');
+    expect(auto.map((s) => s.name)).toContain('@書斎');
+  });
+
+  it('シーン図（view: scene）でシーンカード・参加ピル・同一人物／フラグの曲線リンクを横・縦両対応で描画できる', async () => {
+    const dsl = `---
+title: 館の事件・シーン図
+theme: dark
+view: scene
+---
+plot
+who carol "キャロル" color: "#ef4444"
+who bob "ボブ" color: "#38bdf8"
+flag 鍵 color: "#f59e0b"
+
+scene 書斎の夜 {
+  when: 2026/12/04 21:00-23:00
+  who: carol
+  where: @書斎
+  thread: 謎
+  "手紙を読む" #手紙
+  "鍵が消えている" when: 22:30 flag: 鍵
+}
+
+scene 港の密談 {
+  when: 2026/12/04 21:05
+  who: bob, carol
+  where: @港
+  thread: 謎
+  "密談する" #合流 flag: 鍵
+}
+
+bob {
+  2026/12/04 23:10 @書斎 "手紙を隠す"
+}
+`;
+    const ir = parse(dsl);
+    const posHoriz = await layout(ir, { view: 'scene', direction: 'RIGHT' });
+    expect(posHoriz.plot?.view).toBe('scene');
+    expect(posHoriz.plot?.sceneGraph?.scenes.length).toBe(3);
+    // carol / bob / 鍵 のシーン間リンクが生成される
+    expect(posHoriz.plot?.sceneGraph?.links.length).toBeGreaterThanOrEqual(3);
+
+    const svgHoriz = await render(dsl, { view: 'scene', direction: 'RIGHT' });
+    expect(svgHoriz).toContain('nd-plot-scene-card');
+    expect(svgHoriz).toContain('nd-plot-scene-participant');
+    expect(svgHoriz).toContain('nd-plot-scene-link');
+    expect(svgHoriz).toContain('書斎の夜');
+    expect(svgHoriz).toContain('港の密談');
+    expect(svgHoriz).toContain('自動候補');
+
+    const svgVert = await render(dsl, { view: 'scene', direction: 'DOWN', theme: 'light' });
+    expect(svgVert).toContain('nd-theme-light');
+    expect(svgVert).toContain('nd-plot-scene-card');
+    expect(svgVert).toContain('nd-plot-scene-link');
+  });
 });

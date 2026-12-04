@@ -17,6 +17,7 @@ import type {
   PositionedPlotSlot
 } from '../types';
 import { hasRubyOrBouten } from '../utils/novel-text';
+import { layoutPlotSceneView } from './plot-scene-layout';
 import { estimateTextWidth, measureTextBlock } from './text-measure';
 
 interface TimeSlotSpec {
@@ -182,6 +183,20 @@ export function layoutPlotDiagram(
         warnings: plot?.warnings ?? []
       }
     };
+  }
+
+  // シーン図（view: 'scene'）は専用レイアウトへ委譲
+  if (view === 'scene') {
+    return layoutPlotSceneView(ir, {
+      theme,
+      direction,
+      groupBy,
+      order,
+      orientation,
+      padding,
+      title,
+      titleHeight
+    });
   }
 
   const entityMap = new Map<string, PlotEntityIR>();
@@ -391,8 +406,9 @@ export function layoutPlotDiagram(
     cellDrafts.set(key, arr);
   }
 
+  const explicitScenes = plot.scenes.filter((s) => !s.isAuto);
   const CELL_PAD_X = 14;
-  const CELL_PAD_TOP = plot.scenes.length > 0 ? 26 : 12;
+  const CELL_PAD_TOP = explicitScenes.length > 0 ? 26 : 12;
   const CELL_PAD_BOTTOM = 14;
   const STACK_GAP = 10;
 
@@ -669,7 +685,7 @@ export function layoutPlotDiagram(
 
   // 6. 明示シーンの背景枠（メンバーカードを包含する破線バンド）を算出
   const sceneBands: PositionedPlotSceneBand[] = [];
-  for (const scene of plot.scenes) {
+  for (const scene of explicitScenes) {
     const memberEventIds = new Set(
       plot.mergedEvents.filter((ev) => ev.sceneIds.includes(scene.id)).map((ev) => ev.id)
     );

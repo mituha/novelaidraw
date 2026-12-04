@@ -79,6 +79,7 @@ export interface DiagramMetadata {
   view?: PlotViewMode;
   groupBy?: PlotGroupBy;
   order?: PlotOrderMode;
+  padding?: number;
 }
 
 /**

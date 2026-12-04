@@ -930,7 +930,7 @@ export async function layoutRelationOrganic(
   direction: DiagramDirection,
   padding = 24
 ): Promise<PositionedGraph> {
-  const titleOffset = ir.metadata.title ? 44 : 0;
+  const titleOffset = ir.metadata.title ? 28 : 0;
 
   if (ir.nodes.length === 0 && ir.groups.length === 0) {
     return {

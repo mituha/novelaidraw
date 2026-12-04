@@ -23,7 +23,7 @@ export async function layoutGraph(
   const groupBy = options.groupBy ?? ir.metadata.groupBy;
   const order = options.order ?? ir.metadata.order;
   const title = options.title ?? ir.metadata.title;
-  const padding = options.padding ?? 24;
+  const padding = options.padding ?? ir.metadata.padding ?? 14;
 
   const effectiveIR: GraphIR = {
     ...ir,
@@ -34,7 +34,8 @@ export async function layoutGraph(
       layout,
       view,
       groupBy,
-      order
+      order,
+      padding
     }
   };
 

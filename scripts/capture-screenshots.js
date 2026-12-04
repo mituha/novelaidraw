@@ -379,12 +379,13 @@ note for ルーカス : "養子縁組により/n王家へ迎え入れ"`;
     const parseStageTransform = async () => {
       return await page.locator('.novelaidraw-stage').evaluate((el) => {
         const style = el.style.transform || '';
-        const tMatch = style.match(/translate3d\(\s*([-\d.e]+)px,\s*([-\d.e]+)px,\s*[-\d.e]+px\s*\)/);
+        const tMatch = style.match(/translate(?:3d)?\(\s*([-\d.e]+)px,\s*([-\d.e]+)px/);
+        const dataScale = el.getAttribute('data-scale');
         const sMatch = style.match(/scale\(\s*([-\d.e]+)\s*\)/);
         return {
           x: tMatch ? Number(tMatch[1]) : 0,
           y: tMatch ? Number(tMatch[2]) : 0,
-          scale: sMatch ? Number(sMatch[1]) : 1
+          scale: dataScale !== null ? Number(dataScale) : (sMatch ? Number(sMatch[1]) : 1)
         };
       });
     };

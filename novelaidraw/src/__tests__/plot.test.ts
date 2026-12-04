@@ -351,4 +351,30 @@ bob {
     expect(svgVert).toContain('nd-plot-scene-card');
     expect(svgVert).toContain('nd-plot-scene-link');
   });
+
+  it('フロントマターの padding 指定（数値および compact/wide）で余白サイズを調整できる', async () => {
+    const compactDsl = `---
+title: コンパクト確認
+padding: compact
+---
+plot
+carol { 2026/12/04 21:00 @書斎 "手紙を読む" }
+`;
+    const wideDsl = `---
+title: ワイド確認
+padding: 36
+---
+plot
+carol { 2026/12/04 21:00 @書斎 "手紙を読む" }
+`;
+    const irCompact = parse(compactDsl);
+    const irWide = parse(wideDsl);
+    expect(irCompact.metadata.padding).toBe(8);
+    expect(irWide.metadata.padding).toBe(36);
+
+    const posCompact = await layout(irCompact);
+    const posWide = await layout(irWide);
+    expect(posWide.width).toBeGreaterThan(posCompact.width);
+    expect(posWide.height).toBeGreaterThan(posCompact.height);
+  });
 });

@@ -52,7 +52,7 @@ export function renderSvgFromLayout(graph: PositionedGraph): string {
   const titleSvg = graph.title
     ? renderRichTextSvg(graph.title, {
         x: width / 2,
-        y: hasRubyOrBouten(graph.title) ? 35 : 30,
+        y: hasRubyOrBouten(graph.title) ? 31 : 25,
         textAnchor: 'middle',
         fill: palette.titleColor,
         fontSize: 18,

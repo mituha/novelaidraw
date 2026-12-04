@@ -273,6 +273,34 @@ export function extractFrontmatter(input: string): FrontmatterResult {
     }
   }
 
+  const rawPadding = record.padding ?? record['余白'];
+  if (rawPadding !== undefined && rawPadding !== null) {
+    const paddingPresets: Record<string, number> = {
+      compact: 8,
+      tight: 8,
+      normal: 14,
+      wide: 24,
+      relaxed: 24
+    };
+    const strVal = String(rawPadding).trim().toLowerCase();
+    const numeric = strVal in paddingPresets ? paddingPresets[strVal] : Number(strVal);
+    if (Number.isFinite(numeric) && numeric >= 0 && numeric <= 120) {
+      metadata.padding = Math.round(numeric);
+    } else {
+      const paddingLine = findYamlKeyLine(yamlText, ['padding', '余白'], yamlStartLine);
+      throw new NovelaidrawError([
+        createDiagnostic(
+          input,
+          'frontmatter',
+          paddingLine,
+          1,
+          `未対応の padding 指定です: "${String(rawPadding)}"`,
+          'padding には 0〜120 の数値、または compact / normal / wide を指定してください。'
+        )
+      ]);
+    }
+  }
+
   return {
     metadata,
     body,

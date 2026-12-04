@@ -147,7 +147,7 @@ export function layoutPlotDiagram(
   const orientation: 'horizontal' | 'vertical' =
     direction === 'DOWN' || direction === 'UP' ? 'vertical' : 'horizontal';
 
-  const titleHeight = title ? (hasRubyOrBouten(title) ? 54 : 44) : 0;
+  const titleHeight = title ? (hasRubyOrBouten(title) ? 36 : 28) : 0;
 
   if (!plot || plot.mergedEvents.length === 0) {
     const emptyW = 520;

@@ -298,8 +298,8 @@ export function layoutFloorDiagram(
   }
 
   // 上部にコンパスや余白を確保
-  const originX = padding + 16;
-  const originY = padding + 16;
+  const originX = padding + 8;
+  const originY = padding + 8;
 
   const rooms: PositionedRoom[] = [];
   const roomPosMap = new Map<string, PositionedRoom>();
@@ -786,7 +786,7 @@ export function layoutFloorDiagram(
     maxY = Math.max(maxY, d.y + 60);
   }
 
-  const titleOffset = ir.metadata.title ? 44 : 0;
+  const titleOffset = ir.metadata.title ? 28 : 0;
 
   return {
     kind: 'floor',

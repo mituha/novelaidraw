@@ -2,6 +2,7 @@ import {
   forwardRef,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -177,6 +178,7 @@ export const NovelaidrawDiagram = forwardRef<
   const [error, setError] = useState<string | null>(null);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
+  const svgWrapperRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<string>('');
   const latestValidSvgRef = useRef<string>('');
   const onErrorRef = useRef(onError);
@@ -295,6 +297,18 @@ export const NovelaidrawDiagram = forwardRef<
     [fitToView, resetZoom, setZoom, zoomIn, zoomOut]
   );
 
+  // interactive 時は CSS scale() の GPU ビットマップ引き伸ばしボケを防ぐため、
+  // <svg> 自体をステージ実寸 (width*scale, height*scale) でベクター再ラスタライズさせる
+  useLayoutEffect(() => {
+    if (!interactive) return;
+    const svgEl = svgWrapperRef.current?.querySelector('svg');
+    if (!svgEl) return;
+    svgEl.style.width = '100%';
+    svgEl.style.height = '100%';
+    svgEl.style.maxWidth = 'none';
+    svgEl.style.display = 'block';
+  }, [interactive, svg]);
+
   return (
     <div
       className={className ? `novelaidraw-container ${className}` : 'novelaidraw-container'}
@@ -338,19 +352,20 @@ export const NovelaidrawDiagram = forwardRef<
         >
           <div
             className="novelaidraw-stage"
+            data-scale={transform.scale}
             style={{
               position: 'absolute',
               top: 0,
               left: 0,
-              width: svgDimensions ? `${svgDimensions.width}px` : 'max-content',
-              height: svgDimensions ? `${svgDimensions.height}px` : 'auto',
-              transformOrigin: '0 0',
-              transform: `translate3d(${transform.x}px, ${transform.y}px, 0) scale(${transform.scale})`,
-              willChange: 'transform'
+              width: svgDimensions ? `${svgDimensions.width * transform.scale}px` : 'max-content',
+              height: svgDimensions ? `${svgDimensions.height * transform.scale}px` : 'auto',
+              transform: `translate(${transform.x}px, ${transform.y}px)`
             }}
           >
             <div
+              ref={svgWrapperRef}
               className="novelaidraw-svg-wrapper"
+              style={{ width: '100%', height: '100%' }}
               dangerouslySetInnerHTML={{ __html: svg }}
             />
           </div>

@@ -440,7 +440,7 @@ export function convertFamilyLayoutToPositioned(
   maxX = Math.max(maxX, noteMaxW);
   maxY = Math.max(maxY, noteMaxH);
 
-  const titleOffset = ir.metadata.title ? 44 : 0;
+  const titleOffset = ir.metadata.title ? 28 : 0;
 
   return {
     kind: 'family',

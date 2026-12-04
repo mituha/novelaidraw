@@ -266,7 +266,7 @@ export function convertRelationLayoutToPositioned(
 
   collectEdges(laidOut);
 
-  const titleOffset = ir.metadata.title ? 44 : 0;
+  const titleOffset = ir.metadata.title ? 28 : 0;
   let contentWidth = (laidOut.width ?? 400) + padding * 2;
   let contentHeight = (laidOut.height ?? 300) + padding * 2;
 

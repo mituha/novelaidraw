@@ -247,8 +247,8 @@ export function layoutPlotSceneView(
   const maxPerRow = isHoriz ? Math.min(3, Math.max(1, drafts.length)) : 1;
 
   const sceneNodes: PositionedPlotSceneNode[] = [];
-  const startX = opts.padding + 24;
-  const startY = opts.padding + 36; // 上部を通る人物リンク曲線用の余白
+  const startX = opts.padding;
+  const startY = opts.padding;
 
   if (isHoriz) {
     // 行ごとに高さを揃えて配置

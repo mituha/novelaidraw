@@ -88,9 +88,9 @@ export const SYNTAX_CHEATSHEET: CheatsheetSection[] = [
       },
       {
         label: 'コメント',
-        snippet: '# コメント',
-        description: '# または // から行末までコメント扱い',
-        sampleCode: '# コメント\nアリス'
+        snippet: '// コメント',
+        description: '// から行末までコメント扱い',
+        sampleCode: '// コメント\nアリス'
       }
     ],
     keywords: [
@@ -299,7 +299,6 @@ export function detectDiagramKind(code: string): DiagramKind | undefined {
   const lines = body.split('\n');
   for (const rawLine of lines) {
     const clean = rawLine
-      .replace(/#[^\n]*/g, '')
       .replace(/\/\/[^\n]*/g, '')
       .trim();
     if (!clean) continue;

@@ -8,7 +8,6 @@ import * as langium from 'langium';
 
 export const NovelaidrawTerminals = {
     WS: /\s+/,
-    HASH_COMMENT: /#[^\n\r]*/,
     SL_COMMENT: /\/\/[^\n\r]*/,
     DIM_LIT: /[0-9]+x[0-9]+/,
     ID: /[0-9]*[a-zA-Z_|｜《\u3040-\u309f\u30a0-\u30ff\uff65-\uff9f\u4e00-\u9fcf\u3400-\u4dbf々〇][a-zA-Z0-9_|｜《》\u3040-\u309f\u30a0-\u30ff\uff65-\uff9f\u4e00-\u9fcf\u3400-\u4dbf々〇]*/,

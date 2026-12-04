@@ -106,7 +106,6 @@ IdentifierOrKeyword returns string:
     ID | 'room' | 'window' | 'item' | 'person' | 'note' | 'group' | 'relation' | 'family' | 'floor';
 
 hidden terminal WS: /\s+/;
-hidden terminal HASH_COMMENT: /#[^\n\r]*/;
 hidden terminal SL_COMMENT: /\/\/[^\n\r]*/;
 
 terminal DIM_LIT: /[0-9]+x[0-9]+/;

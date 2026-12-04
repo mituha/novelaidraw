@@ -41,11 +41,6 @@ export function preprocessDsl(body: string): string {
         continue;
       }
 
-      if (ch === '#') {
-        commentStart = i;
-        break;
-      }
-
       if (ch === '/' && i + 1 < line.length && line[i + 1] === '/') {
         commentStart = i;
         break;

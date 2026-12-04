@@ -4,7 +4,7 @@ import { SYNTAX_CHEATSHEET, detectDiagramKind, validate } from '../index';
 describe('SYNTAX_CHEATSHEET & detectDiagramKind (Phase 5)', () => {
   it('detectDiagramKind がフロントマター・コメントの有無に関わらず図種を正しく判定できる', () => {
     expect(detectDiagramKind('relation\nalice --> bob')).toBe('relation');
-    expect(detectDiagramKind('---\ntitle: テスト\ntheme: sepia\n---\n# コメント\nfamily\n夫 === 妻')).toBe('family');
+    expect(detectDiagramKind('---\ntitle: テスト\ntheme: sepia\n---\n// コメント\nfamily\n夫 === 妻')).toBe('family');
     expect(detectDiagramKind('\n// コメント\nfloor;\nroom 書斎 [2x2]')).toBe('floor');
     expect(detectDiagramKind('')).toBeUndefined();
     expect(detectDiagramKind('---\ntitle: 入力中')).toBeUndefined();

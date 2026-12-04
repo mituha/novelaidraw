@@ -288,7 +288,7 @@ function fallbackExtractSymbols(code: string, excludeLine1Based?: number): Novel
   let inFm = false;
   for (let i = 0; i < lines.length; i++) {
     if (excludeLine1Based && i + 1 === excludeLine1Based) continue;
-    const line = lines[i].replace(/#[^\n]*/g, '').replace(/\/\/[^\n]*/g, '').trim();
+    const line = lines[i].replace(/\/\/[^\n]*/g, '').trim();
     if (!line) continue;
     if (i === 0 && line === '---') {
       inFm = true;

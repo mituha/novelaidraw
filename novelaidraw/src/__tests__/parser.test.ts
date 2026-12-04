@@ -47,7 +47,7 @@ direction: RIGHT
 ---
 relation
 
-# グループ定義
+// グループ定義
 group hero_party "勇者一行" {
   alice "アリス" [ruby: "ありす", role: "勇者", color: "#38bdf8"]
   bob "ボブ" [role: "魔法使い"]
@@ -530,7 +530,7 @@ describe('Preprocess semicolon, aliases & /n multiline (Phase 4)', () => {
   it('preprocessDsl が空行・ヘッダー・ブロック開始/終了・未閉鎖引用符を除き行末に ; を補完できる', () => {
     const body = [
       'relation',
-      '# コメント行',
+      '// コメント行',
       'group hero "勇者一行" {',
       '  alice "アリス" [勇者] // 行末コメント',
       '  bob "ボブ" [',
@@ -542,7 +542,7 @@ describe('Preprocess semicolon, aliases & /n multiline (Phase 4)', () => {
 
     expect(preprocessDsl(body)).toBe([
       'relation',
-      '# コメント行',
+      '// コメント行',
       'group hero "勇者一行" {',
       '  alice "アリス" [勇者]; // 行末コメント',
       '  bob "ボブ" [',
@@ -555,7 +555,7 @@ describe('Preprocess semicolon, aliases & /n multiline (Phase 4)', () => {
 
   it('ID+表示名+エイリアス、引用符始まり、日本語始まりを空白・カンマ区切りどちらでも解釈し2パス名寄せできる', () => {
     const dsl = `relation
-# 先に関係線・メモを書いて後からエイリアス宣言しても名寄せされる
+// 先に関係線・メモを書いて後からエイリアス宣言しても名寄せされる
 アリス --> わん太 : 信頼 [ally]
 ねこわん -.-> レイ : 情報共有
 note for レイ : "極秘捜査中/nアリスに協力"
@@ -564,7 +564,7 @@ wanta "猫乃《ねこの》わん太","わん太" ねこわん [role: "|相棒�
 alice "有栖川《ありすがわ》アリス" アリス [名探偵]
 "神崎《かんざき》レイ" レイ [捜査一課]
 
-# 既出エイリアスへの後付け属性で元のルビ付き表示名を上書きしない
+// 既出エイリアスへの後付け属性で元のルビ付き表示名を上書きしない
 わん太 [color: "#f59e0b"]
 `;
     const ir = parseNovelaidraw(dsl);

@@ -62,7 +62,6 @@ export const NOVELAIDRAW_MONARCH_LANGUAGE: MonarchLanguageDefinition = {
   tokenizer: {
     root: [
       [/^\s*---\s*$/, { token: 'metatag', next: '@frontmatter' }],
-      [/#.*$/, 'comment'],
       [/\/\/.*$/, 'comment'],
       [/《《[^《》\n]+》》/, 'string.escape'],
       [/[|｜][^|｜《》\n]+《[^《》\n]+》/, 'annotation'],
@@ -91,7 +90,7 @@ export const NOVELAIDRAW_MONARCH_LANGUAGE: MonarchLanguageDefinition = {
  */
 export const NOVELAIDRAW_LANGUAGE_CONFIGURATION: MonacoLanguageConfiguration = {
   comments: {
-    lineComment: '#'
+    lineComment: '//'
   },
   brackets: [
     ['{', '}'],

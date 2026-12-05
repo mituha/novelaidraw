@@ -16,7 +16,17 @@ export interface MarkdownCodeBlock {
   closed: boolean;
 }
 
-export type NovelaidrawSymbolKind = 'person' | 'group' | 'room' | 'item' | 'window';
+export type NovelaidrawSymbolKind =
+  | 'person'
+  | 'group'
+  | 'room'
+  | 'item'
+  | 'window'
+  | 'place'
+  | 'flag'
+  | 'thread'
+  | 'scene'
+  | 'event';
 
 export interface NovelaidrawSymbol {
   kind: NovelaidrawSymbolKind;
@@ -234,6 +244,50 @@ function irToSymbols(ir: GraphIR): NovelaidrawSymbol[] {
     }
   }
 
+  if (ir.plot) {
+    for (const ent of ir.plot.entities) {
+      const symKind: NovelaidrawSymbolKind =
+        ent.kind === 'who'
+          ? 'person'
+          : ent.kind === 'where'
+            ? 'place'
+            : ent.kind === 'flag'
+              ? 'flag'
+              : 'thread';
+      symbols.push({
+        kind: symKind,
+        id: ent.id,
+        displayName: ent.name,
+        canonicalName: ent.canonicalName,
+        aliases: ent.aliases ?? [],
+        role: ent.role
+      });
+    }
+    for (const sc of ir.plot.scenes) {
+      if (sc.isAuto) continue;
+      symbols.push({
+        kind: 'scene',
+        id: sc.id,
+        displayName: sc.name,
+        canonicalName: stripNovelSyntax(sc.name),
+        aliases: []
+      });
+    }
+    const seenEventKeys = new Set<string>();
+    for (const ev of ir.plot.mergedEvents) {
+      if (!ev.eventKey || seenEventKeys.has(ev.eventKey)) continue;
+      seenEventKeys.add(ev.eventKey);
+      symbols.push({
+        kind: 'event',
+        id: ev.eventKey,
+        displayName: `#${ev.eventKey}`,
+        canonicalName: ev.eventKey,
+        aliases: [],
+        role: ev.whats[0]
+      });
+    }
+  }
+
   return symbols;
 }
 
@@ -298,14 +352,41 @@ function fallbackExtractSymbols(code: string, excludeLine1Based?: number): Novel
       if (line === '---') inFm = false;
       continue;
     }
-    if (/^(relation|family|floor);?$/.test(line) || line === '}' || line === '{') continue;
+    if (/^(relation|family|floor|plot);?$/.test(line) || line === '}' || line === '{') continue;
+
+    // plot 用の @場所・#イベントを簡易抽出
+    for (const m of line.matchAll(/@([^\s,、[\]{}:;"']+)/g)) {
+      const place = m[1];
+      if (place) registerFromTokens('place', [{ raw: place, value: place, quoted: false }]);
+    }
+    for (const m of line.matchAll(/#([^\s,、[\]{}:;"']+)/g)) {
+      const evKey = m[1];
+      if (evKey) {
+        const key = `event:${evKey}`;
+        if (!map.has(key)) {
+          map.set(key, {
+            kind: 'event',
+            id: evKey,
+            displayName: `#${evKey}`,
+            canonicalName: evKey,
+            aliases: []
+          });
+        }
+      }
+    }
 
     const cleanHead = line.replace(/\[[^\]]*\]/g, '').replace(/[{}]/g, '').trim();
     if (!cleanHead) continue;
 
-    const kwMatch = cleanHead.match(/^(group|room|item|person|window)\s+(.+)$/);
+    const kwMatch = cleanHead.match(/^(group|room|item|person|window|who|where|flag|thread|scene)\s+(.+)$/);
     if (kwMatch) {
-      const kind = kwMatch[1] as NovelaidrawSymbolKind;
+      const rawKw = kwMatch[1];
+      const kind: NovelaidrawSymbolKind =
+        rawKw === 'who'
+          ? 'person'
+          : rawKw === 'where'
+            ? 'place'
+            : (rawKw as NovelaidrawSymbolKind);
       registerFromTokens(kind, tokenizeSimpleNames(kwMatch[2]));
       continue;
     }
@@ -384,8 +465,27 @@ const THEME_SPECS: ValueSpec[] = [
   { value: 'sepia', detail: 'セピアテーマ', keywords: 'セピア 古書 紙' }
 ];
 const LAYOUT_SPECS: ValueSpec[] = [
-  { value: 'organic', detail: '人物相関図：360°全方位配置（既定）', keywords: '全方位 自動 自由' },
-  { value: 'layered', detail: '人物相関図：縦横固定の階層配置', keywords: '階層 固定 フロー' }
+  { value: 'organic', detail: '360°全方位配置（相関図既定 / シーン図全方位）', keywords: '全方位 自動 自由' },
+  { value: 'layered', detail: '縦横固定の階層配置（シーン図既定）', keywords: '階層 固定 フロー' }
+];
+const VIEW_SPECS: ValueSpec[] = [
+  { value: 'swimlane', detail: 'スイムレーン表示（プロット図既定）', keywords: 'スイムレーン レーン 時系列' },
+  { value: 'scene', detail: 'シーン図表示（並列・依存グラフ）', keywords: 'シーン シーン図' }
+];
+const GROUP_BY_SPECS: ValueSpec[] = [
+  { value: 'who', detail: '人物＋フラグ別レーン（既定）', keywords: '人物 キャラ' },
+  { value: 'where', detail: '場所別レーン', keywords: '場所 部屋' },
+  { value: 'thread', detail: 'スレッド（話の糸）別レーン', keywords: 'スレッド 筋 分類' },
+  { value: 'flag', detail: 'フラグ・アイテム別レーン', keywords: 'フラグ アイテム 伏線' }
+];
+const ORDER_SPECS: ValueSpec[] = [
+  { value: 'time', detail: '時系列順（既定）', keywords: '時系列 時間順' },
+  { value: 'appearance', detail: '記述の出現順', keywords: '出現順 記述順' }
+];
+const PADDING_SPECS: ValueSpec[] = [
+  { value: 'compact', detail: 'コンパクト余白 (8px)', keywords: '狭い コンパクト' },
+  { value: 'normal', detail: '標準余白 (14px・既定)', keywords: '標準 普通' },
+  { value: 'wide', detail: '広め余白 (24px)', keywords: '広い ゆったり' }
 ];
 const DIRECTION_SPECS: ValueSpec[] = [
   { value: 'RIGHT', detail: '左から右へ展開', keywords: '右 横' },
@@ -494,27 +594,39 @@ function findUnclosedAttrBracket(linePrefix: string): number {
   return lastOpen > lastClose ? lastOpen : -1;
 }
 
-function symbolToCompletionItem(sym: NovelaidrawSymbol, orderPrefix = '10'): NovelaidrawCompletionItem {
+function symbolToCompletionItem(
+  sym: NovelaidrawSymbol,
+  orderPrefix = '10',
+  insertPrefix = ''
+): NovelaidrawCompletionItem {
   const preferredRaw = sym.aliases[0] ?? sym.canonicalName;
-  const preferredInsert = /\s/.test(preferredRaw) ? `"${preferredRaw}"` : preferredRaw;
-  const kindLabel =
-    sym.kind === 'person'
-      ? '人物'
-      : sym.kind === 'room'
-        ? '部屋'
-        : sym.kind === 'group'
-          ? 'グループ'
-          : sym.kind === 'item'
-            ? '家具・要素'
-            : '窓';
+  const preferredInsert = `${insertPrefix}${/\s/.test(preferredRaw) ? `"${preferredRaw}"` : preferredRaw}`;
+  const kindLabelMap: Record<NovelaidrawSymbolKind, string> = {
+    person: '人物',
+    room: '部屋',
+    group: 'グループ',
+    item: '家具・要素',
+    window: '窓',
+    place: '場所',
+    flag: 'フラグ・アイテム',
+    thread: 'スレッド',
+    scene: 'シーン',
+    event: 'イベント'
+  };
+  const kindLabel = kindLabelMap[sym.kind];
+  const completionKind: CompletionKind =
+    sym.kind === 'person' || sym.kind === 'room' || sym.kind === 'group' || sym.kind === 'item'
+      ? sym.kind
+      : 'value';
 
   const aliasInfo = sym.aliases.length > 0 ? ` / 別名: ${sym.aliases.join(', ')}` : '';
   const roleInfo = sym.role ? ` [${sym.role}]` : '';
   const searchTerms = [sym.id, sym.displayName, sym.canonicalName, ...sym.aliases].join(' ');
+  const baseLabel = sym.kind === 'event' ? `#${sym.canonicalName}` : sym.canonicalName;
 
   return {
-    label: sym.aliases.length > 0 ? `${sym.canonicalName} (${sym.aliases[0]})` : sym.canonicalName,
-    kind: sym.kind === 'window' ? 'value' : sym.kind,
+    label: sym.aliases.length > 0 ? `${baseLabel} (${sym.aliases[0]})` : baseLabel,
+    kind: completionKind,
     insertText: preferredInsert,
     detail: `${kindLabel}${roleInfo}${aliasInfo}`,
     documentation: `正式表示: ${sym.displayName}\n識別ID: ${sym.id}${sym.aliases.length > 0 ? `\nエイリアス: ${sym.aliases.join(', ')}` : ''}`,
@@ -615,13 +727,33 @@ export function getCompletions(
       addValueSpecCandidates(suggestions, DIRECTION_SPECS, '01');
       return dedupeCompletions(suggestions);
     }
+    if (/(?:view|表示)\s*:\s*[^:\n]*$/.test(linePrefix)) {
+      addValueSpecCandidates(suggestions, VIEW_SPECS, '01');
+      return dedupeCompletions(suggestions);
+    }
+    if (/(?:groupBy|group_by|分類)\s*:\s*[^:\n]*$/.test(linePrefix)) {
+      addValueSpecCandidates(suggestions, GROUP_BY_SPECS, '01');
+      return dedupeCompletions(suggestions);
+    }
+    if (/(?:order|並び順)\s*:\s*[^:\n]*$/.test(linePrefix)) {
+      addValueSpecCandidates(suggestions, ORDER_SPECS, '01');
+      return dedupeCompletions(suggestions);
+    }
+    if (/(?:padding|余白)\s*:\s*[^:\n]*$/.test(linePrefix)) {
+      addValueSpecCandidates(suggestions, PADDING_SPECS, '01');
+      return dedupeCompletions(suggestions);
+    }
     addPropertyCandidates(
       suggestions,
       [
         { key: 'title', detail: '図のタイトル（日本語可）', keywords: 'タイトル' },
         { key: 'theme', detail: 'カラーテーマ (dark / light / sepia)', keywords: 'テーマ' },
-        { key: 'layout', detail: '相関図配置方式 (organic / layered)', keywords: 'レイアウト 配置' },
-        { key: 'direction', detail: '展開方向 (RIGHT / DOWN / LEFT / UP)', keywords: '向き 方向' }
+        { key: 'layout', detail: '配置方式 (organic / layered)', keywords: 'レイアウト 配置' },
+        { key: 'direction', detail: '展開方向 (RIGHT / DOWN / LEFT / UP)', keywords: '向き 方向' },
+        { key: 'view', detail: 'プロット図表示 (swimlane / scene)', keywords: '表示 ビュー シーン図' },
+        { key: 'groupBy', detail: 'プロット図レーン分類 (who / where / thread / flag)', keywords: '分類 レーン' },
+        { key: 'order', detail: 'プロット図並び順 (time / appearance)', keywords: '並び順 時系列 出現順' },
+        { key: 'padding', detail: '外周余白 (compact / normal / wide / 数値)', keywords: '余白 パディング' }
       ],
       '01'
     );
@@ -634,7 +766,8 @@ export function getCompletions(
     suggestions.push(
       { label: 'relation', kind: 'keyword', insertText: 'relation\n', detail: '人物相関図を開始', sortText: '01_relation' },
       { label: 'family', kind: 'keyword', insertText: 'family\n', detail: '家系図を開始', sortText: '02_family' },
-      { label: 'floor', kind: 'keyword', insertText: 'floor\n', detail: '間取り図を開始', sortText: '03_floor' }
+      { label: 'floor', kind: 'keyword', insertText: 'floor\n', detail: '間取り図を開始', sortText: '03_floor' },
+      { label: 'plot', kind: 'keyword', insertText: 'plot\n', detail: 'プロット図を開始', sortText: '04_plot' }
     );
     return dedupeCompletions(suggestions);
   }
@@ -642,6 +775,42 @@ export function getCompletions(
   const symbols = extractSymbols(code, line1Based);
   const rooms = symbols.filter((s) => s.kind === 'room');
   const persons = symbols.filter((s) => s.kind === 'person');
+  const places = symbols.filter((s) => s.kind === 'place');
+  const flags = symbols.filter((s) => s.kind === 'flag');
+  const threads = symbols.filter((s) => s.kind === 'thread');
+  const events = symbols.filter((s) => s.kind === 'event');
+
+  // 2.5 プロット図専用の文脈補完（@場所 / #イベント / 5W1H フィールド値）
+  if (diagramKind === 'plot') {
+    if (/(?:^|\s)@[^\s,、[\]{}:;"]*$/.test(linePrefix)) {
+      places.forEach((p) => suggestions.push(symbolToCompletionItem(p, '01')));
+      return dedupeCompletions(suggestions);
+    }
+    if (/(?:^|\s)#[^\s,、[\]{}:;"]*$/.test(linePrefix)) {
+      events.forEach((e) => suggestions.push(symbolToCompletionItem(e, '01')));
+      return dedupeCompletions(suggestions);
+    }
+    if (/(?:^|\s)(?:who|person|character|char)\s*:\s*[^:\n]*$/i.test(linePrefix)) {
+      persons.forEach((p) => suggestions.push(symbolToCompletionItem(p, '01')));
+      return dedupeCompletions(suggestions);
+    }
+    if (/(?:^|\s)(?:where|place|location|loc|room)\s*:\s*[^:\n]*$/i.test(linePrefix)) {
+      places.forEach((p) => suggestions.push(symbolToCompletionItem(p, '01', '@')));
+      return dedupeCompletions(suggestions);
+    }
+    if (/(?:^|\s)(?:flag|item|clue|prop)\s*:\s*[^:\n]*$/i.test(linePrefix)) {
+      flags.forEach((f) => suggestions.push(symbolToCompletionItem(f, '01')));
+      return dedupeCompletions(suggestions);
+    }
+    if (/(?:^|\s)(?:thread|arc|plotline|tag)\s*:\s*[^:\n]*$/i.test(linePrefix)) {
+      threads.forEach((t) => suggestions.push(symbolToCompletionItem(t, '01')));
+      return dedupeCompletions(suggestions);
+    }
+    if (/(?:^|\s)color\s*:\s*[^:\n]*$/i.test(linePrefix)) {
+      addValueCandidates(suggestions, COLOR_EXAMPLES, 'アクセントカラー例', '01');
+      return dedupeCompletions(suggestions);
+    }
+  }
 
   // 3. 属性ブロック '[' の内部補完
   const openBracketIdx = findUnclosedAttrBracket(linePrefix);
@@ -841,8 +1010,32 @@ export function getCompletions(
     });
   }
 
-  if (diagramKind === 'floor') {
-    ['room', 'window', 'item', 'person', 'note for'].forEach((kw, idx) => {
+  if (diagramKind === 'plot') {
+    ['scene', 'who', 'where', 'flag', 'thread', 'person', 'room', 'item'].forEach((kw, idx) => {
+      suggestions.push({
+        label: kw,
+        kind: 'keyword',
+        insertText: `${kw} `,
+        detail: 'プロット図宣言キーワード',
+        sortText: `00_${idx}_${kw}`
+      });
+    });
+    addPropertyCandidates(
+      suggestions,
+      [
+        { key: 'when', detail: 'いつ（緩い日時・区間・独自暦）', keywords: 'time date day 時間 日時' },
+        { key: 'who', detail: '誰が（カンマ区切り、[]不要）', keywords: 'person character 人物' },
+        { key: 'where', detail: 'どこで（@場所 省略可）', keywords: 'place location room 場所' },
+        { key: 'what', detail: '何をした', keywords: 'event action 出来事' },
+        { key: 'why', detail: 'なぜ（動機・原因）', keywords: 'reason motive cause 動機' },
+        { key: 'how', detail: 'どうやって（手段）', keywords: 'method means 手段' },
+        { key: 'thread', detail: '話の糸（作者側分類）', keywords: 'arc plotline tag スレッド' },
+        { key: 'flag', detail: 'フラグ・アイテム等の追跡対象', keywords: 'item clue prop フラグ 伏線' }
+      ],
+      '01p'
+    );
+  } else if (diagramKind === 'floor') {
+    ['room', 'window', 'item', 'person', 'who', 'note for'].forEach((kw, idx) => {
       suggestions.push({
         label: kw,
         kind: 'keyword',
@@ -852,7 +1045,7 @@ export function getCompletions(
       });
     });
   } else if (diagramKind === 'relation') {
-    ['group', 'note for'].forEach((kw, idx) => {
+    ['group', 'who', 'person', 'note for'].forEach((kw, idx) => {
       suggestions.push({
         label: kw,
         kind: 'keyword',
@@ -862,12 +1055,14 @@ export function getCompletions(
       });
     });
   } else {
-    suggestions.push({
-      label: 'note for',
-      kind: 'keyword',
-      insertText: 'note for ',
-      detail: '注釈吹き出しキーワード',
-      sortText: '00_note_for'
+    ['who', 'person', 'note for'].forEach((kw, idx) => {
+      suggestions.push({
+        label: kw,
+        kind: 'keyword',
+        insertText: `${kw} `,
+        detail: '家系図キーワード',
+        sortText: `00_${idx}_${kw}`
+      });
     });
   }
 
@@ -893,6 +1088,16 @@ const KEYWORD_HOVER_DOCS: Record<string, { title: string; contents: string }> = 
   relation: { title: 'relation (人物相関図)', contents: '登場人物の相関図・所属グループの描画を開始する先頭宣言です。' },
   family: { title: 'family (家系図)', contents: '婚姻・親子関係による世代別家系図の描画を開始する先頭宣言です。' },
   floor: { title: 'floor (間取り図)', contents: '部屋の隣接トポロジー・ドア・9方位室内要素の間取り図を開始する先頭宣言です。' },
+  plot: { title: 'plot (プロット図)', contents: '出来事とシーンを時間・場所・人物・フラグ・スレッドの関係で統合可視化するプロット図を開始します。' },
+  scene: { title: 'scene (シーン)', contents: '共通の時刻・人物・場所・スレッドを継承するシーンのまとまりを定義します。\n例: `scene 書斎の夜 { when: 2026/12/04 21:00-23:00 ... }`' },
+  who: { title: 'who (人物)', contents: '登場人物の宣言またはイベントの関与人物を指定します（`person` / `character` 別名対応）。' },
+  where: { title: 'where (場所)', contents: '場所の事前定義またはイベント発生場所を指定します（`@場所`、`place` / `location` / `room` 別名対応）。' },
+  when: { title: 'when (いつ・時間)', contents: '緩い日時・区間・独自暦を指定します。年月日が揃う実日付には自動で曜日(金)が追記されます（`time` / `date` / `day` 別名対応）。' },
+  what: { title: 'what (何をした)', contents: '出来事の内容を指定します（`"..."` で省略記述可、`event` / `action` 別名対応）。' },
+  why: { title: 'why (なぜ・動機)', contents: 'キャラクター側の動機・原因を記述します（`reason` / `motive` / `cause` 別名対応）。' },
+  how: { title: 'how (どうやって・手段)', contents: '手段・トリックを記述します（`method` / `means` 別名対応）。' },
+  flag: { title: 'flag (フラグ・アイテム)', contents: 'アイテムや伏線など人物以外の追跡対象を定義・参照します（`item` / `clue` / `prop` 別名対応）。' },
+  thread: { title: 'thread (話の糸・スレッド)', contents: '作者側の視点による話の筋・分類を定義・付与します（`arc` / `plotline` / `tag` 別名対応）。' },
   group: { title: 'group (グループ枠)', contents: '複数の人物を破線枠で囲んで勢力・組織を表現します。\n例: `group 勇者一行 { ... }`' },
   room: { title: 'room (部屋)', contents: '間取り図の部屋を宣言します。サイズは `[2x2]` のように幅×高さで指定します。' },
   window: { title: 'window (窓)', contents: '部屋の壁（N/S/E/W）に窓を配置します。例: `window 北窓 [N, locked]`' },
@@ -957,27 +1162,44 @@ export function getHoverInfo(
   const token = extractTokenAtColumn(lineText, column1Based);
   if (!token) return undefined;
 
-  // 1. 定義済みシンボル（ID / 表示名 / ルビ除去名 / エイリアス）と照合
+  // 1. 定義済みシンボル（@付きは place、#付きは event を優先照合）
   const symbols = extractSymbols(code);
-  const strippedToken = stripNovelSyntax(token);
-  const matchedSymbol = symbols.find((sym) => {
-    if (sym.id === token || sym.displayName === token || sym.canonicalName === strippedToken) {
+  const preferredKind: NovelaidrawSymbolKind | undefined = token.startsWith('@')
+    ? 'place'
+    : token.startsWith('#')
+      ? 'event'
+      : undefined;
+  const unprefixed = preferredKind ? token.slice(1) : token;
+  const strippedToken = stripNovelSyntax(unprefixed);
+  const matchesSym = (sym: NovelaidrawSymbol) => {
+    if (
+      sym.id === token ||
+      sym.id === unprefixed ||
+      sym.displayName === token ||
+      sym.canonicalName === strippedToken
+    ) {
       return true;
     }
-    return sym.aliases.some((a) => a === token || stripNovelSyntax(a) === strippedToken);
-  });
+    return sym.aliases.some((a) => a === token || a === unprefixed || stripNovelSyntax(a) === strippedToken);
+  };
+  const matchedSymbol =
+    (preferredKind ? symbols.find((sym) => sym.kind === preferredKind && matchesSym(sym)) : undefined) ??
+    symbols.find(matchesSym);
 
   if (matchedSymbol) {
-    const kindLabel =
-      matchedSymbol.kind === 'person'
-        ? '登場人物'
-        : matchedSymbol.kind === 'room'
-          ? '部屋'
-          : matchedSymbol.kind === 'group'
-            ? 'グループ'
-            : matchedSymbol.kind === 'item'
-              ? '家具・要素'
-              : '窓';
+    const kindLabelMap: Record<NovelaidrawSymbolKind, string> = {
+      person: '登場人物',
+      room: '部屋',
+      group: 'グループ',
+      item: '家具・要素',
+      window: '窓',
+      place: '場所',
+      flag: 'フラグ・アイテム',
+      thread: 'スレッド',
+      scene: 'シーン',
+      event: 'イベント'
+    };
+    const kindLabel = kindLabelMap[matchedSymbol.kind];
     const details = [
       `- 種別: ${kindLabel}`,
       `- 内部ID: \`${matchedSymbol.id}\``

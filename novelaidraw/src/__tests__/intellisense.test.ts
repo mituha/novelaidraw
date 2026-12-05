@@ -137,7 +137,7 @@ alice "有栖川《ありすがわ》アリス" アリス [探偵]
 
     // 2. 図種未宣言時
     const emptyComps = getCompletions('', 1, 1);
-    expect(emptyComps.map((c) => c.label)).toEqual(['relation', 'family', 'floor']);
+    expect(emptyComps.map((c) => c.label)).toEqual(['relation', 'family', 'floor', 'plot']);
 
     // 3. 矢印直後の人物補完（入力途中行）
     const relDsl = `relation
@@ -216,5 +216,69 @@ note for `;
     expect(NOVELAIDRAW_MONARCH_LANGUAGE.operators).toContain('<-->');
     expect(NOVELAIDRAW_MONARCH_LANGUAGE.tokenizer.root.length).toBeGreaterThan(5);
     expect(NOVELAIDRAW_LANGUAGE_CONFIGURATION.autoClosingPairs.some((p) => p.open === '《' && p.close === '》')).toBe(true);
+  });
+
+  it('プロット図（plot）のシンボル抽出・フロントマター補完・@場所/#イベント/5W1H補完・ホバーが動作する', () => {
+    const plotDsl = `---
+title: 館の事件
+view: 
+padding: 
+---
+plot
+who carol "キャロル" キャロ [color: "#ef4444"]
+where 書斎 "館の書斎" [color: "#64748b"]
+item 手紙 [color: "#10b981"]
+thread 謎 [color: "#a855f7"]
+scene 書斎の夜 {
+  when: 2026/12/04 21:00
+  who: 
+  where: 
+  flag: 
+  thread: 
+  "手紙を読む" @
+  "手紙を読む" #
+  "手紙を読む" @書斎 #手紙
+}
+`;
+    // フロントマター補完 (view: / padding:)
+    const viewComps = getCompletions(plotDsl, 3, 7);
+    expect(viewComps.some((c) => c.label === 'scene')).toBe(true);
+    expect(viewComps.some((c) => c.label === 'swimlane')).toBe(true);
+
+    const padComps = getCompletions(plotDsl, 4, 10);
+    expect(padComps.some((c) => c.label === 'compact')).toBe(true);
+
+    // 図種未宣言時に plot が提案される
+    expect(getCompletions('', 1, 1).some((c) => c.label === 'plot')).toBe(true);
+
+    // 5W1H フィールド値補完 (who: / where: / flag: / thread:)
+    const whoComps = getCompletions(plotDsl, 13, 8);
+    expect(whoComps.some((c) => c.insertText === 'キャロ')).toBe(true);
+
+    const whereComps = getCompletions(plotDsl, 14, 10);
+    expect(whereComps.some((c) => c.insertText === '@館の書斎')).toBe(true);
+
+    const flagComps = getCompletions(plotDsl, 15, 9);
+    expect(flagComps.some((c) => c.insertText === '手紙')).toBe(true);
+
+    const threadComps = getCompletions(plotDsl, 16, 11);
+    expect(threadComps.some((c) => c.insertText === '謎')).toBe(true);
+
+    // @場所 と #イベント のインライン補完（`  "手紙を読む" @` の末尾 = 12列目）
+    const atComps = getCompletions(plotDsl, 17, 12);
+    expect(atComps.some((c) => c.insertText === '館の書斎')).toBe(true);
+
+    const hashComps = getCompletions(plotDsl, 18, 12);
+    expect(hashComps.some((c) => c.label === '#手紙')).toBe(true);
+
+    // ホバー情報（@書斎 / #手紙 / plot キーワード）
+    const hoverPlace = getHoverInfo(plotDsl, 19, 12);
+    expect(hoverPlace?.title).toContain('館の書斎');
+
+    const hoverEvent = getHoverInfo(plotDsl, 19, 16);
+    expect(hoverEvent?.title).toContain('#手紙');
+
+    const hoverPlotKw = getHoverInfo(plotDsl, 6, 2);
+    expect(hoverPlotKw?.title).toContain('plot');
   });
 });

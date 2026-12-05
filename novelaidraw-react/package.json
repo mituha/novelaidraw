@@ -1,6 +1,6 @@
 {
   "name": "novelaidraw-react",
-  "version": "0.12.0",
+  "version": "0.12.1",
   "description": "novelaidraw 用の React コンポーネントラッパー",
   "author": "Mizuki Mituha",
   "license": "MIT",

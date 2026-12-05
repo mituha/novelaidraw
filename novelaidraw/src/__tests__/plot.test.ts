@@ -553,4 +553,46 @@ bob {
     expect(keyLink?.isConflict).toBe(false);
     expect(pos.plot!.warnings.some((w) => w.kind === 'isolated-scene')).toBe(false);
   });
+
+  it('シーン図でイベントが0件のシーンも描画でき、時間・場所未設定時に「? 未定」チップを表示する', async () => {
+    const dsl = `---
+title: 構想メモ・シーン図
+view: scene
+---
+plot
+who carol "キャロル" color: "#ef4444"
+who bob "ボブ" color: "#38bdf8"
+
+scene プロローグ {
+  who: carol
+  where: @書斎
+}
+
+scene 決戦の夜 {
+  when: 2026/12/05 22:00
+  who: carol, bob
+}
+
+scene 舞台未定の幕間 {
+  who: bob
+}
+`;
+    const ir = parse(dsl);
+    expect(ir.plot!.mergedEvents).toHaveLength(0);
+    expect(ir.plot!.scenes).toHaveLength(3);
+
+    const pos = await layout(ir, { view: 'scene' });
+    const sg = pos.plot!.sceneGraph!;
+    expect(sg.scenes).toHaveLength(3);
+    // キャロル（プロローグ → 決戦の夜）とボブ（決戦の夜 → 舞台未定の幕間）で繋がる
+    expect(sg.links.length).toBeGreaterThanOrEqual(2);
+
+    const svg = await render(dsl, { view: 'scene' });
+    expect(svg).toContain('プロローグ');
+    expect(svg).toContain('決戦の夜');
+    expect(svg).toContain('舞台未定の幕間');
+    expect(svg).toContain('? 時間未定');
+    expect(svg).toContain('? @場所未定');
+    expect(svg).toContain('（出来事未定）');
+  });
 });

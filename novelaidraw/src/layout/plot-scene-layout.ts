@@ -173,11 +173,11 @@ export async function layoutPlotSceneView(
     }
   }
 
-  // 1. 各シーン（明示＋自動候補）のドラフトを構築
+  // 1. 各シーン（明示＋自動候補）のドラフトを構築（明示シーンはイベント 0 件でも表示する）
   const drafts: SceneDraft[] = [];
   for (const scene of plot.scenes) {
     const memberEvents = plot.mergedEvents.filter((ev) => ev.sceneIds.includes(scene.id));
-    if (memberEvents.length === 0) continue;
+    if (memberEvents.length === 0 && scene.isAuto) continue;
 
     memberEvents.sort((a, b) =>
       opts.order === 'appearance'
@@ -186,7 +186,10 @@ export async function layoutPlotSceneView(
     );
 
     const repTime = scene.when ?? memberEvents.find((ev) => ev.when)?.when;
-    const minOrderIndex = Math.min(...memberEvents.map((ev) => ev.orderIndex));
+    const minOrderIndex =
+      memberEvents.length > 0
+        ? Math.min(...memberEvents.map((ev) => ev.orderIndex))
+        : scene.orderIndex;
 
     const whereSet = new Set<string>(scene.where);
     const threadSet = new Set<string>(scene.thread);
@@ -451,8 +454,12 @@ export async function layoutPlotSceneView(
     let curY = 38;
 
     const metaChips: string[] = [];
-    if (d.timeLabel) metaChips.push(d.timeLabel);
-    for (const w of d.whereLabels) metaChips.push(`@${w}`);
+    metaChips.push(d.timeLabel ?? '? 時間未定');
+    if (d.whereLabels.length > 0) {
+      for (const w of d.whereLabels) metaChips.push(`@${w}`);
+    } else {
+      metaChips.push('? @場所未定');
+    }
     for (const t of d.threadLabels) metaChips.push(t);
 
     if (metaChips.length > 0) {
@@ -472,10 +479,14 @@ export async function layoutPlotSceneView(
     }
 
     curY += 6;
-    for (const ev of d.events) {
-      const title = ev.whats[0] ?? (ev.eventKey ? `#${ev.eventKey}` : '（イベント）');
-      const tb = measureTextBlock(title, 12, 16);
-      curY += Math.max(22, tb.height + 6);
+    if (d.events.length === 0) {
+      curY += 22;
+    } else {
+      for (const ev of d.events) {
+        const title = ev.whats[0] ?? (ev.eventKey ? `#${ev.eventKey}` : '（イベント）');
+        const tb = measureTextBlock(title, 12, 16);
+        curY += Math.max(22, tb.height + 6);
+      }
     }
 
     const relParticipants: SceneDraft['relParticipants'] = [];

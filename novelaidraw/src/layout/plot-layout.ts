@@ -154,7 +154,9 @@ export async function layoutPlotDiagram(
 
   const titleHeight = title ? (hasRubyOrBouten(title) ? 36 : 28) : 0;
 
-  if (!plot || plot.mergedEvents.length === 0) {
+  const hasExplicitScenes = view === 'scene' && Boolean(plot && plot.scenes.some((s) => !s.isAuto));
+
+  if (!plot || (plot.mergedEvents.length === 0 && !hasExplicitScenes)) {
     const emptyW = 520;
     const emptyH = 180 + titleHeight;
     return {

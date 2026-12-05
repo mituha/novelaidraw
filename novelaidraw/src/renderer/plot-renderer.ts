@@ -181,13 +181,19 @@ function renderSceneCard(scene: PositionedPlotSceneNode, palette: ThemePalette):
 
   let curY = scene.y + 38;
 
-  // メタチップ行（時刻・@場所・スレッド）
-  const metaChips: Array<{ text: string; bg: string; fg: string }> = [];
+  // メタチップ行（時刻・@場所・スレッド。未設定項目は「? 未定」チップで可視化）
+  const metaChips: Array<{ text: string; bg: string; fg: string; undecided?: boolean }> = [];
   if (scene.timeLabel) {
     metaChips.push({ text: scene.timeLabel, bg: palette.plotHeaderBg, fg: palette.textPrimary });
+  } else {
+    metaChips.push({ text: '? 時間未定', bg: palette.plotHeaderBg, fg: palette.textSecondary, undecided: true });
   }
-  for (const w of scene.whereLabels) {
-    metaChips.push({ text: `@${w}`, bg: palette.plotPlaceTagBg, fg: palette.plotPlaceTagText });
+  if (scene.whereLabels.length > 0) {
+    for (const w of scene.whereLabels) {
+      metaChips.push({ text: `@${w}`, bg: palette.plotPlaceTagBg, fg: palette.plotPlaceTagText });
+    }
+  } else {
+    metaChips.push({ text: '? @場所未定', bg: palette.plotHeaderBg, fg: palette.textSecondary, undecided: true });
   }
   for (const t of scene.threadLabels) {
     metaChips.push({ text: t, bg: palette.badgeBg, fg: palette.badgeText });
@@ -203,8 +209,12 @@ function renderSceneCard(scene: PositionedPlotSceneNode, palette: ThemePalette):
         chipX = scene.x + 12;
         chipY += 20;
       }
+      const strokeAttr = chip.undecided
+        ? ` stroke="${palette.textSecondary}" stroke-width="0.9" stroke-dasharray="3 2"`
+        : '';
+      const clsAttr = chip.undecided ? ' class="nd-plot-undecided-chip"' : '';
       parts.push(
-        `  <rect x="${chipX.toFixed(1)}" y="${chipY.toFixed(1)}" width="${cw}" height="16" rx="4" ry="4" fill="${chip.bg}" />`,
+        `  <rect${clsAttr} x="${chipX.toFixed(1)}" y="${chipY.toFixed(1)}" width="${cw}" height="16" rx="4" ry="4" fill="${chip.bg}"${strokeAttr} />`,
         `  <text x="${(chipX + cw / 2).toFixed(1)}" y="${(chipY + 11.5).toFixed(1)}" text-anchor="middle" fill="${chip.fg}" font-size="10" font-weight="600">${escapeXml(chip.text)}</text>`
       );
       chipX += cw + 4;
@@ -218,7 +228,13 @@ function renderSceneCard(scene: PositionedPlotSceneNode, palette: ThemePalette):
   );
   curY += 6;
 
-  // イベント一覧
+  // イベント一覧（イベント未記入時は控えめなプレースホルダーを表示）
+  if (scene.events.length === 0) {
+    parts.push(
+      `  <text class="nd-plot-empty-events" x="${(scene.x + 14).toFixed(1)}" y="${(curY + 14).toFixed(1)}" fill="${palette.textSecondary}" font-size="11" font-style="italic">（出来事未定）</text>`
+    );
+    curY += 22;
+  }
   for (const ev of scene.events) {
     const tb = measureTextBlock(ev.title, 12, 16);
     const rowH = Math.max(22, tb.height + 6);

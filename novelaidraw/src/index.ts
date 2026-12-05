@@ -28,6 +28,7 @@ export type {
   PlotSceneIR,
   PlotTimeCalendar,
   PlotTimeGranularity,
+  PlotTimeParts,
   PlotTimePoint,
   PlotTimeRange,
   PlotViewMode,
@@ -112,6 +113,7 @@ export {
   type MonarchLanguageDefinition
 } from './monarch';
 export { preprocessDsl } from './parser/preprocess';
+export { formatPlotTimeDiff } from './parser/plot-time';
 export {
   hasLineBreak,
   hasRubyOrBouten,

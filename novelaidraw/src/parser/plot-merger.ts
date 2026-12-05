@@ -331,9 +331,15 @@ export function mergePlotIR(rawPlot: PlotIR, sharedEntities?: PersonNodeIR[]): P
       const sharesPlace = a.where.some((p) => b.where.includes(p));
       if (sharesPlace) continue;
 
-      // 時刻が重なっているか（単なる年・月だけの粗い帯同士での過剰誤検知を避け、day以下または一致ラベルを対象）
-      const aCoarse = a.when.start.granularity === 'year' || a.when.start.granularity === 'month';
-      const bCoarse = b.when.start.granularity === 'year' || b.when.start.granularity === 'month';
+      // 時刻が重なっているか（単なる年・月・季節だけの粗い帯同士での過剰誤検知を避け、day以下または一致ラベルを対象）
+      const aCoarse =
+        a.when.start.granularity === 'year' ||
+        a.when.start.granularity === 'month' ||
+        a.when.start.granularity === 'season';
+      const bCoarse =
+        b.when.start.granularity === 'year' ||
+        b.when.start.granularity === 'month' ||
+        b.when.start.granularity === 'season';
       if (aCoarse || bCoarse) continue;
 
       if (doPlotTimesOverlap(a.when, b.when)) {

@@ -217,8 +217,10 @@ export interface NoteIR {
  */
 export type PlotTimeGranularity =
   | 'year'
+  | 'season'
   | 'month'
   | 'day'
+  | 'period'
   | 'datetime'
   | 'relative-week'
   | 'relative-day'
@@ -237,6 +239,38 @@ export type PlotTimeCalendar =
   | 'custom';
 
 /**
+ * プロット図の時間表現を構造化分解したパーツ（将来の差分表示・部分比較用）
+ */
+export interface PlotTimeParts {
+  /** 相対日・相対週・独自暦プレフィックス（例: "Day1", "Week2"） */
+  eraOrRelative?: string;
+  /** 西暦年 */
+  year?: number;
+  /** 季節（原文保持。例: "春", "夏", "秋", "冬"） */
+  season?: string;
+  /** 月 (1-12) */
+  month?: number;
+  /** 日 (1-31) */
+  day?: number;
+  /** 年月日が揃った実日付の曜日（'日'〜'土'） */
+  weekday?: string;
+  /** 時間帯（原文保持。例: "朝", "昼", "夕方", "夜", "深夜"） */
+  period?: string;
+  /** 時 (0-24) */
+  hour?: number;
+  /** 分 (0-59) */
+  minute?: number;
+  /** 上記以外の任意補助ラベル（例: "放課後", "上旬"） */
+  subLabel?: string;
+  /** 元の年月日区切り文字 ('/' | '-' | '年') */
+  dateSep?: '/' | '-' | '年';
+  yearText?: string;
+  monthText?: string;
+  dayText?: string;
+  timeText?: string;
+}
+
+/**
  * プロット図の単一時点／粒度区間
  */
 export interface PlotTimePoint {
@@ -249,10 +283,12 @@ export interface PlotTimePoint {
   weekday?: string;
   /** 曜日自動追記済みの表示ラベル */
   displayLabel: string;
-  /** 子要素の時刻のみ指定へ引き継ぐ日付/Day プレフィックス */
+  /** 子要素の時刻・時間帯のみ指定へ引き継ぐ日付/Day プレフィックス */
   datePrefix?: string;
   /** 実在しない日付（例: 2026/02/30）を検出した場合 true */
   isInvalidDate?: boolean;
+  /** 年・月・日・季節・時間帯・時・分・補助ラベルへ分解した構造化パーツ */
+  parts?: PlotTimeParts;
 }
 
 /**

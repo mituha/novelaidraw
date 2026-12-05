@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   detectDiagramKind,
+  formatPlotTimeDiff,
   isErrorSvg,
   layout,
   parse,
@@ -594,5 +595,61 @@ scene 舞台未定の幕間 {
     expect(svg).toContain('? 時間未定');
     expect(svg).toContain('? @場所未定');
     expect(svg).toContain('（出来事未定）');
+  });
+
+  it('空白区切りで年＋季節・年月日＋時間帯/任意ラベルを分解し、曜日自動挿入・時系列ソート・差分表示ができる', () => {
+    // 1. 年月日＋時間帯（2027/12/05 は日曜日）
+    const morning = parsePlotTimePoint('2027/12/05 朝');
+    const noon = parsePlotTimePoint('2027/12/05 昼');
+    const night = parsePlotTimePoint('2027/12/05 夜');
+    expect(morning.displayLabel).toBe('2027/12/05(日) 朝');
+    expect(noon.displayLabel).toBe('2027/12/05(日) 昼');
+    expect(night.displayLabel).toBe('2027/12/05(日) 夜');
+    expect(morning.granularity).toBe('period');
+    expect(morning.parts).toMatchObject({
+      year: 2027,
+      month: 12,
+      day: 5,
+      weekday: '日',
+      period: '朝'
+    });
+    expect(morning.startValue!).toBeLessThan(noon.startValue!);
+    expect(noon.startValue!).toBeLessThan(night.startValue!);
+
+    // 2. 年月日＋任意補助ラベルでも曜日自動挿入
+    const afterSchool = parsePlotTimePoint('2027/12/05 放課後');
+    expect(afterSchool.displayLabel).toBe('2027/12/05(日) 放課後');
+    expect(afterSchool.parts?.subLabel).toBe('放課後');
+
+    // 3. 年＋季節の分解と 春 < 夏 < 秋 < 冬 ソート
+    const spring = parsePlotTimePoint('2027 春');
+    const summer = parsePlotTimePoint('2027 夏');
+    const winter = parsePlotTimePoint('2027 冬');
+    expect(spring.granularity).toBe('season');
+    expect(winter.parts).toMatchObject({ year: 2027, season: '冬' });
+    expect(spring.startValue!).toBeLessThan(summer.startValue!);
+    expect(summer.startValue!).toBeLessThan(winter.startValue!);
+
+    // 4. 親シーンの日付を子イベントの単独時間帯（朝 / 深夜）へ継承
+    const parent = parsePlotTimeRange('2027/12/05');
+    const child = parsePlotTimeRange('朝', parent);
+    expect(child.displayLabel).toBe('2027/12/05(日) 朝');
+
+    // 5. 差分フォーマット（formatPlotTimeDiff）
+    const r1 = parsePlotTimeRange('2026/12/04 21:00');
+    const r2 = parsePlotTimeRange('2026/12/04 21:05');
+    const r3 = parsePlotTimeRange('2026/12/05 朝');
+    const r4 = parsePlotTimeRange('2027 春');
+    const r5 = parsePlotTimeRange('2027 夏');
+    const r6 = parsePlotTimeRange('2028 春');
+    const d1 = parsePlotTimeRange('Day1 朝');
+    const d2 = parsePlotTimeRange('Day1 夕方');
+
+    expect(formatPlotTimeDiff(undefined, r1)).toBe('2026/12/04(金) 21:00');
+    expect(formatPlotTimeDiff(r1, r2)).toBe('21:05');
+    expect(formatPlotTimeDiff(r2, r3)).toBe('12/05(土) 朝');
+    expect(formatPlotTimeDiff(r4, r5)).toBe('夏');
+    expect(formatPlotTimeDiff(r5, r6)).toBe('2028 春');
+    expect(formatPlotTimeDiff(d1, d2)).toBe('夕方');
   });
 });

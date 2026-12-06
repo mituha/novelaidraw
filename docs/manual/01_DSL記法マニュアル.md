@@ -35,6 +35,7 @@ direction: RIGHT   # DOWN | RIGHT | UP | LEFT (階層レイアウト・家系図
 | `groupBy` | `who` / `where` / `thread` / `flag` | プロット図スイムレーンの分類対象（省略時は `who`） |
 | `order` | `time` / `appearance` | プロット図の時間スロット・シーン並び順（省略時は `time`） |
 | `padding` | `0`〜`120` または `compact` / `normal` / `wide` | 外周余白 px（省略時は `14`、`compact` = 8、`wide` = 24） |
+| `compass` | `auto` / `true` / `false` | 間取り図の方位コンパス表示（既定 `auto`：東西南北表記を使ったときのみ表示し、TBLR / 上下左右のみのときは非表示） |
 
 #### テーマ比較イメージ（`light` テーマの例）
 
@@ -278,27 +279,39 @@ note for ルーカス : "養子縁組により/n王家へ迎え入れ"
 ### 5.1 部屋（`room`）の宣言
 
 ```text
-room <ID> "<部屋名>" [size: <幅>x<高さ>, color: "<色>"] {
-  # 窓・家具・人物・吹き出しなどを記述
+room <ID> "<部屋名>" [size: <幅>x<高さ>, shape: rect | circle, color: "<色>"] {
+  // ドア・窓・家具・人物・吹き出しなどを記述
 }
 ```
 
 * **`size`**: グリッド単位の縦横比（例: `2x2`, `4x1`）。省略時は室内要素数から自動決定されます。
+* **`shape`**: 部屋の形状。`rect`（長方形・既定）または `circle`（円形・`円` / `円形`）。
+  * `shape: circle` を指定すると、その部屋に接続される周囲の部屋・窓（`window`）・外部ドア（`door`）をすべて同一の円周スロットとして統合し、角度を明示指定することなく均等角度で放射状に自動配置します（斜めに配置された部屋でも文字・家具・人物は常に水平維持）。
 
-### 5.2 窓・家具（任意図形）・人物の配置
+### 5.2 外部ドア・窓・家具（任意図形）・人物の配置
 
 部屋ブロック `{ ... }` の内部、または部屋の外（`in: <部屋ID>` を指定）に記述できます。
 
+#### 向き指定（画面基準 TBLR と東西南北 NESW の併用）
+壁位置（`at` / `wall` / `dir`）や室内9方位（`at`）は、従来の東西南北（`N / NE / E / SE / S / SW / W / NW / C`・`北 / 東 / 南 / 西` 等）に加えて、建物の方角を問わない **画面基準表記（`T / TR / R / BR / B / BL / L / TL / C`・`top / bottom / left / right`・`上 / 下 / 左 / 右` 等）** が利用できます。
+TBLR / 上下左右のみで記述した場合、フロントマターの既定 `compass: auto` により右上の方位コンパス（`N ↑`）が自動的に非表示になります。
+
+#### 外部ドア（`door`：玄関・勝手口など）
+```text
+door "<ラベル>" [at: T | B | L | R | N | S | E | W, kind: door | sliding | double | secret | opening, open: in | out | ..., status: locked]
+```
+* 部屋の外壁に面した出入口（玄関ドア等）を配置します。既定 `open: in` で部屋内側へ、`open: out` で建物の外側へ開きます。
+
 #### 窓（`window`）
 ```text
-window "<ラベル>" [at: N | S | E | W, status: locked | open | broken]
+window "<ラベル>" [at: T | B | L | R | N | S | E | W, status: locked | open | broken]
 ```
 
 #### 家具・任意図形（`item`）
 ```text
 item <ID> "<表示名>" [at: <方位>, shape: <図形種別>, color: "<色>"]
 ```
-* **`at`（室内9方位）**: `N`, `NE`, `E`, `SE`, `S`, `SW`, `W`, `NW`, `C`（中央）。省略時は空きスペースへ自動配置されます（同一方位に複数要素があっても重ならないよう自動整列されます）。
+* **`at`（室内9方位）**: `T / TR / R / BR / B / BL / L / TL / C` または `N / NE / E / SE / S / SW / W / NW / C`（日本語の `上 / 右上 / ... / 中央`・`北 / 北東 / ...` も可）。省略時は空きスペースへ自動配置されます（同一方位に複数要素があっても重ならないよう自動整列されます）。
 * **`shape`（図形種別）**: `rect`（長方形・既定）、`rounded`（角丸）、`circle`（円形テーブル等）、`diamond`（ひし形）、`mark`（×印・現場マーカー）、`stairs`（階段）。
 
 #### 人物（`person`）
@@ -310,12 +323,12 @@ person <ID> "<名前>" [at: <方位>, role: "<役割>", status: deceased, color:
 ### 5.3 部屋の接続とドア（`--`）
 
 ```text
-<元部屋ID> -- <先部屋ID> : <種別> [dir: N | S | E | W, open: <開き方>, status: locked, label: "<注記>"]
+<元部屋ID> -- <先部屋ID> : <種別> [dir: T | B | L | R | N | S | E | W, open: <開き方>, status: locked, label: "<注記>"]
 ```
 
-* **ドア種別**: `door`（開き戸・既定）、`sliding`（引き戸）、`double`（両開き）、`secret`（隠し扉）、`opening`（通路開口）。
-* **`dir`**: 接続元から見た接続先の配置方角（`N`: 北/上、`S`: 南/下、`E`: 東/右、`W`: 西/左）。省略時は自動配置されます。
-* **`open`**: 開き戸の開く方向（`in` / `out` / `in-left` / `in-right` / `out-left` / `out-right`）。`in` は接続先側、`out` は接続元側へドアが開きます。
+* **ドア種別**: `door`（開き戸・既定）、`sliding`（引き戸）、`double`（両開き）、`secret`（隠し扉）、`opening`（通路開口）、`wall`（壁のみ・ドアなし隣接）。
+* **`dir`**: 接続元から見た接続先の配置方向（`T`/`N`: 上/北、`B`/`S`: 下/南、`R`/`E`: 右/東、`L`/`W`: 左/西）。省略時は自動配置されます。
+* **`open`**: 開き戸の開く方向（`in` / `out` / `in-left` / `in-right` / `out-left` / `out-right`）。既定の `in` は接続先側、`out` は接続元側へドアが開きます。さらに **開き先の部屋ID・部屋名（例: `open: 書斎`）** や **画面方向（例: `open: T | B | L | R`）** でも指定できます。
 * **`status: locked`**: 鍵マーク（🔒）を表示します。
 
 ### 5.4 動線・視線矢印
@@ -370,6 +383,36 @@ alice -.-> study : "扉の隙間から確認" [type: rival]
 **Web エディターでの編集・ライブプレビュー画面:**
 
 ![Webエディターでの間取り図編集画面](./images/07_Webエディター_間取り図.png)
+
+### 5.6 円形ホールと放射状配置の例（TBLR・外部ドア・窓統合）
+
+```text
+---
+title: 円形館の見取り図（6スロット均等放射）
+theme: dark
+---
+floor
+room hall "中央ホール" [circle, 2x2] {
+  door "玄関" [at: B, open: in, status: locked]
+  window "ステンドグラス" [at: T]
+  item "噴水" [at: C, circle]
+  person "探偵アリス" [at: L]
+}
+room study "書斎" [2x2] {
+  item "執務机" [at: C]
+  window "外窓" [at: T]
+}
+room salon "応接間" [2x2] { item "ソファ" [at: C, rounded] }
+room dining "食堂" [2x2] { item "長テーブル" [at: C] }
+room library "図書室" [2x2] { person "執事ボブ" [at: C] }
+
+hall -- study : door [open: in]
+hall -- salon : double [open: in]
+hall -- dining : door [open: out]
+hall -- library : secret [open: in, status: locked]
+```
+
+![円形館の見取り図プレビュー](./images/18_間取り図_円形館_プレビュー.png)
 
 ---
 

@@ -130,6 +130,10 @@ export interface PersonNodeIR {
   roomId?: string;
   /** 間取り図での室内配置方位 */
   at?: CompassPosition;
+  /** 間取り図で他要素との重ね描きを許容するか */
+  overlap?: boolean;
+  /** 間取り図での描画前後順（大きいほど手前） */
+  z?: number;
   attributes: Record<string, string>;
 }
 
@@ -221,6 +225,10 @@ export interface FloorItemIR {
   dir?: CompassPosition;
   /** 階段の昇降方向 ('up' | 'down') */
   flow?: FloorStairFlow;
+  /** 他要素との重ね描きを許容するか */
+  overlap?: boolean;
+  /** 描画前後順（大きいほど手前、既定 0） */
+  z?: number;
   color?: string;
   attributes: Record<string, string>;
 }

@@ -3,6 +3,7 @@ import type {
   CompassPosition,
   DiagramDirection,
   FloorConnectionIR,
+  FloorItemIR,
   FloorRoomIR,
   GraphIR,
   Point2D,
@@ -283,6 +284,21 @@ function measureItemBox(label: string, shape: string): { width: number; height: 
     return { width: Math.max(44, hasLbl ? metrics.width + 12 : 44), height: 38 + lblExtraH };
   }
   return { width: Math.max(74, metrics.width + 22), height: 34 + extraH };
+}
+
+const BOTTOM_LABEL_ITEM_SHAPES = new Set([
+  'spiral', 'toilet', 'bath', 'sink', 'kitchen', 'washer', 'bed', 'closet',
+  'body', 'evidence', 'blood', 'camera', 'footprint'
+]);
+
+/**
+ * アイテムのアイコン実体中心の Y オフセット（下部ラベル帯を持つシェイプでアイコン中心同士を揃えるため）
+ */
+function itemIconCenterOffsetY(item: FloorItemIR, height: number): number {
+  if (BOTTOM_LABEL_ITEM_SHAPES.has(item.shape) && item.label.trim().length > 0) {
+    return (height - 14) / 2;
+  }
+  return height / 2;
 }
 
 /**
@@ -1002,6 +1018,10 @@ function layoutCircularFloorDiagram(
       kind: 'item' | 'person';
       id: string;
       at?: CompassPosition;
+      overlap?: boolean;
+      dir?: CompassPosition;
+      iconCenterOffsetY: number;
+      prevId?: string;
       width: number;
       height: number;
       itemIdx?: number;
@@ -1009,21 +1029,48 @@ function layoutCircularFloorDiagram(
     }
 
     const entries: RoomElementEntry[] = [];
+    let lastEntryId: string | undefined;
     rPos.room.items.forEach((it, idx) => {
       const sz = measureItemBox(it.label, it.shape);
-      entries.push({ kind: 'item', id: it.id, at: it.at, width: sz.width, height: sz.height, itemIdx: idx });
+      entries.push({
+        kind: 'item',
+        id: it.id,
+        at: it.at,
+        overlap: it.overlap,
+        dir: it.dir,
+        iconCenterOffsetY: itemIconCenterOffsetY(it, sz.height),
+        prevId: lastEntryId,
+        width: sz.width,
+        height: sz.height,
+        itemIdx: idx
+      });
+      lastEntryId = it.id;
     });
     for (const pid of rPos.room.personIds) {
       const p = personMap.get(pid);
       if (!p) continue;
       const sz = measureFloorPersonBox(p.name, p.role, p.status);
-      entries.push({ kind: 'person', id: p.id, at: p.at, width: sz.width, height: sz.height, personId: p.id });
+      entries.push({
+        kind: 'person',
+        id: p.id,
+        at: p.at,
+        overlap: p.overlap,
+        iconCenterOffsetY: sz.height / 2,
+        prevId: lastEntryId,
+        width: sz.width,
+        height: sz.height,
+        personId: p.id
+      });
+      lastEntryId = p.id;
     }
 
+    const normalEntries = entries.filter((e) => !e.overlap);
+    const overlapEntries = entries.filter((e) => e.overlap);
+
     const usedSlots = new Set<CompassPosition>();
-    for (const e of entries) if (e.at) usedSlots.add(e.at);
+    for (const e of normalEntries) if (e.at) usedSlots.add(e.at);
     const slotGroups = new Map<CompassPosition, RoomElementEntry[]>();
-    for (const e of entries) {
+    for (const e of normalEntries) {
       let slot = e.at;
       if (!slot) {
         slot = FALLBACK_COMPASS_ORDER.find((c) => !usedSlots.has(c)) ?? 'C';
@@ -1038,6 +1085,37 @@ function layoutCircularFloorDiagram(
     const rcy = rPos.cy ?? (rPos.y + rPos.height / 2);
     const rot = rPos.rotationDeg ?? 0;
     const roomLocalBoxes: BoxRect[] = [];
+    const placedCenterById = new Map<string, { cx: number; iconCy: number; dir?: CompassPosition }>();
+
+    const resolveRadialSlotAnchor = (slot: CompassPosition): Point2D => {
+      if (rPos.shape === 'circle' && rPos.radius !== undefined) {
+        const innerR = rPos.radius * 0.52;
+        if (slot === 'C') {
+          return { x: rcx, y: rcy };
+        }
+        const slotDegMap: Record<Exclude<CompassPosition, 'C'>, number> = {
+          N: -90, NE: -45, E: 0, SE: 45, S: 90, SW: 135, W: 180, NW: -135
+        };
+        const sRad = (slotDegMap[slot] * Math.PI) / 180;
+        return {
+          x: rcx + Math.cos(sRad) * innerR,
+          y: rcy + Math.sin(sRad) * innerR + (slot === 'N' ? 14 : 0)
+        };
+      }
+      const lw = rPos.localWidth ?? rPos.width;
+      const lh = rPos.localHeight ?? rPos.height;
+      const anchor = compassAnchor(slot);
+      const localDx = (anchor.rx - 0.5) * Math.max(40, lw - 52);
+      const localDy = (anchor.ry - 0.5) * Math.max(36, lh - 56) + 8;
+      const rotPt = rotatePoint(localDx, localDy, rot);
+      const radialDeg = roomRadialAngle.get(rPos.id);
+      const outShift = radialDeg !== undefined && slot === 'C' ? 12 : 0;
+      const outRad = ((radialDeg ?? 0) * Math.PI) / 180;
+      return {
+        x: rcx + rotPt.x + Math.cos(outRad) * outShift,
+        y: rcy + rotPt.y + Math.sin(outRad) * outShift
+      };
+    };
 
     // この部屋の内側へ開くドアの開閉アーク領域を簡易回避ボックスとして登録
     for (const d of doors) {
@@ -1055,38 +1133,7 @@ function layoutCircularFloorDiagram(
     }
 
     for (const [slot, list] of slotGroups.entries()) {
-      let anchorWorld: Point2D;
-      if (rPos.shape === 'circle' && rPos.radius !== undefined) {
-        const innerR = rPos.radius * 0.52;
-        if (slot === 'C') {
-          anchorWorld = { x: rcx, y: rcy };
-        } else {
-          const slotDegMap: Record<Exclude<CompassPosition, 'C'>, number> = {
-            N: -90, NE: -45, E: 0, SE: 45, S: 90, SW: 135, W: 180, NW: -135
-          };
-          const sRad = (slotDegMap[slot] * Math.PI) / 180;
-          anchorWorld = {
-            x: rcx + Math.cos(sRad) * innerR,
-            y: rcy + Math.sin(sRad) * innerR + (slot === 'N' ? 14 : 0)
-          };
-        }
-      } else {
-        const lw = rPos.localWidth ?? rPos.width;
-        const lh = rPos.localHeight ?? rPos.height;
-        const anchor = compassAnchor(slot);
-        const localDx = (anchor.rx - 0.5) * Math.max(40, lw - 52);
-        const localDy = (anchor.ry - 0.5) * Math.max(36, lh - 56) + 8;
-        const rotPt = rotatePoint(localDx, localDy, rot);
-        // 放射部屋の中央要素はハブからわずかに外側へ寄せてドア開閉軌跡を空ける
-        const radialDeg = roomRadialAngle.get(rPos.id);
-        const outShift = radialDeg !== undefined && slot === 'C' ? 12 : 0;
-        const outRad = ((radialDeg ?? 0) * Math.PI) / 180;
-        anchorWorld = {
-          x: rcx + rotPt.x + Math.cos(outRad) * outShift,
-          y: rcy + rotPt.y + Math.sin(outRad) * outShift
-        };
-      }
-
+      const anchorWorld = resolveRadialSlotAnchor(slot);
       const totalH = list.reduce((sum, e) => sum + e.height, 0) + Math.max(0, list.length - 1) * 6;
       let cursorY = anchorWorld.y - totalH / 2;
 
@@ -1104,6 +1151,11 @@ function layoutCircularFloorDiagram(
         roomLocalBoxes.push(finalBox);
         targetBoxes.set(e.id, finalBox);
         occupiedBoxes.push(finalBox);
+        placedCenterById.set(e.id, {
+          cx: bx + e.width / 2,
+          iconCy: by + e.iconCenterOffsetY,
+          dir: e.dir
+        });
 
         if (e.kind === 'item' && e.itemIdx !== undefined) {
           const itemIr = rPos.room.items[e.itemIdx];
@@ -1115,7 +1167,46 @@ function layoutCircularFloorDiagram(
         cursorY += e.height + 6;
       }
     }
+
+    // 重ね描き要素（overlap: true）：衝突回避を行わず、at 省略時は直前要素の中心へ重ね配置
+    for (const e of overlapEntries) {
+      let bx: number;
+      let by: number;
+      let inheritedDir = e.dir;
+      const prevInfo = !e.at && e.prevId ? placedCenterById.get(e.prevId) : undefined;
+      if (prevInfo) {
+        bx = prevInfo.cx - e.width / 2;
+        by = prevInfo.iconCy - e.iconCenterOffsetY;
+        if (!inheritedDir && prevInfo.dir) inheritedDir = prevInfo.dir;
+      } else {
+        const anchorWorld = resolveRadialSlotAnchor(e.at ?? 'C');
+        bx = anchorWorld.x - e.width / 2;
+        by = anchorWorld.y - e.height / 2;
+      }
+
+      const finalBox: BoxRect = { x: bx, y: by, width: e.width, height: e.height };
+      targetBoxes.set(e.id, finalBox);
+      occupiedBoxes.push(finalBox);
+      placedCenterById.set(e.id, {
+        cx: bx + e.width / 2,
+        iconCy: by + e.iconCenterOffsetY,
+        dir: inheritedDir
+      });
+
+      if (e.kind === 'item' && e.itemIdx !== undefined) {
+        const rawItemIr = rPos.room.items[e.itemIdx];
+        const itemIr = inheritedDir && !rawItemIr.dir ? { ...rawItemIr, dir: inheritedDir } : rawItemIr;
+        items.push({ id: itemIr.id, item: itemIr, x: bx, y: by, width: e.width, height: e.height });
+      } else if (e.kind === 'person' && e.personId) {
+        const personIr = personMap.get(e.personId)!;
+        nodes.push({ id: personIr.id, node: personIr, x: bx, y: by, width: e.width, height: e.height });
+      }
+    }
   }
+
+  // Z-order ソート（z 昇順、同一 z は記述順を維持）
+  items.sort((a, b) => (a.item.z ?? 0) - (b.item.z ?? 0));
+  nodes.sort((a, b) => (a.node.z ?? 0) - (b.node.z ?? 0));
 
   // 部屋に属さない人物を右外側に配置
   let maxRoomX = 0;
@@ -1569,6 +1660,10 @@ export function layoutFloorDiagram(
       kind: 'item' | 'person';
       id: string;
       at?: CompassPosition;
+      overlap?: boolean;
+      dir?: CompassPosition;
+      iconCenterOffsetY: number;
+      prevId?: string;
       width: number;
       height: number;
       itemIdx?: number;
@@ -1576,25 +1671,52 @@ export function layoutFloorDiagram(
     }
 
     const entries: RoomElementEntry[] = [];
+    let lastEntryId: string | undefined;
     rPos.room.items.forEach((it, idx) => {
       const sz = measureItemBox(it.label, it.shape);
-      entries.push({ kind: 'item', id: it.id, at: it.at, width: sz.width, height: sz.height, itemIdx: idx });
+      entries.push({
+        kind: 'item',
+        id: it.id,
+        at: it.at,
+        overlap: it.overlap,
+        dir: it.dir,
+        iconCenterOffsetY: itemIconCenterOffsetY(it, sz.height),
+        prevId: lastEntryId,
+        width: sz.width,
+        height: sz.height,
+        itemIdx: idx
+      });
+      lastEntryId = it.id;
     });
     for (const pid of rPos.room.personIds) {
       const p = personMap.get(pid);
       if (!p) continue;
       const sz = measureFloorPersonBox(p.name, p.role, p.status);
-      entries.push({ kind: 'person', id: p.id, at: p.at, width: sz.width, height: sz.height, personId: p.id });
+      entries.push({
+        kind: 'person',
+        id: p.id,
+        at: p.at,
+        overlap: p.overlap,
+        iconCenterOffsetY: sz.height / 2,
+        prevId: lastEntryId,
+        width: sz.width,
+        height: sz.height,
+        personId: p.id
+      });
+      lastEntryId = p.id;
     }
 
-    // 方位スロット割り当て
+    const normalEntries = entries.filter((e) => !e.overlap);
+    const overlapEntries = entries.filter((e) => e.overlap);
+
+    // 方位スロット割り当て（通常要素のみ）
     const usedSlots = new Set<CompassPosition>();
-    for (const e of entries) {
+    for (const e of normalEntries) {
       if (e.at) usedSlots.add(e.at);
     }
 
     const slotGroups = new Map<CompassPosition, RoomElementEntry[]>();
-    for (const e of entries) {
+    for (const e of normalEntries) {
       let slot = e.at;
       if (!slot) {
         slot = FALLBACK_COMPASS_ORDER.find((c) => !usedSlots.has(c)) ?? 'C';
@@ -1606,6 +1728,7 @@ export function layoutFloorDiagram(
     }
 
     const roomLocalBoxes: BoxRect[] = [];
+    const placedCenterById = new Map<string, { cx: number; iconCy: number; dir?: CompassPosition }>();
 
     for (const [slot, list] of slotGroups.entries()) {
       const anchor = compassAnchor(slot);
@@ -1645,6 +1768,11 @@ export function layoutFloorDiagram(
         roomLocalBoxes.push(finalBox);
         targetBoxes.set(e.id, finalBox);
         occupiedBoxes.push(finalBox);
+        placedCenterById.set(e.id, {
+          cx: bx + e.width / 2,
+          iconCy: by + e.iconCenterOffsetY,
+          dir: e.dir
+        });
 
         if (e.kind === 'item' && e.itemIdx !== undefined) {
           const itemIr = rPos.room.items[e.itemIdx];
@@ -1671,7 +1799,62 @@ export function layoutFloorDiagram(
         cursorY += e.height + 8;
       }
     }
+
+    // 重ね描き要素（overlap: true）：衝突回避を行わず、at 省略時は直前要素の中心へ重ね配置
+    for (const e of overlapEntries) {
+      let bx: number;
+      let by: number;
+      let inheritedDir = e.dir;
+      const prevInfo = !e.at && e.prevId ? placedCenterById.get(e.prevId) : undefined;
+      if (prevInfo) {
+        bx = prevInfo.cx - e.width / 2;
+        by = prevInfo.iconCy - e.iconCenterOffsetY;
+        if (!inheritedDir && prevInfo.dir) inheritedDir = prevInfo.dir;
+      } else {
+        const anchor = compassAnchor(e.at ?? 'C');
+        bx = innerX + anchor.rx * innerW - e.width / 2;
+        by = innerY + anchor.ry * innerH - e.height / 2;
+        bx = Math.max(innerX, Math.min(innerX + innerW - e.width, bx));
+        by = Math.max(innerY, Math.min(innerY + innerH - e.height, by));
+      }
+
+      const finalBox: BoxRect = { x: bx, y: by, width: e.width, height: e.height };
+      targetBoxes.set(e.id, finalBox);
+      occupiedBoxes.push(finalBox);
+      placedCenterById.set(e.id, {
+        cx: bx + e.width / 2,
+        iconCy: by + e.iconCenterOffsetY,
+        dir: inheritedDir
+      });
+
+      if (e.kind === 'item' && e.itemIdx !== undefined) {
+        const rawItemIr = rPos.room.items[e.itemIdx];
+        const itemIr = inheritedDir && !rawItemIr.dir ? { ...rawItemIr, dir: inheritedDir } : rawItemIr;
+        items.push({
+          id: itemIr.id,
+          item: itemIr,
+          x: bx,
+          y: by,
+          width: e.width,
+          height: e.height
+        });
+      } else if (e.kind === 'person' && e.personId) {
+        const personIr = personMap.get(e.personId)!;
+        nodes.push({
+          id: personIr.id,
+          node: personIr,
+          x: bx,
+          y: by,
+          width: e.width,
+          height: e.height
+        });
+      }
+    }
   }
+
+  // Z-order ソート（z 昇順、同一 z は記述順を維持）
+  items.sort((a, b) => (a.item.z ?? 0) - (b.item.z ?? 0));
+  nodes.sort((a, b) => (a.node.z ?? 0) - (b.node.z ?? 0));
 
   // 部屋に属さない人物（例：動線参照のみの人物）があれば右外側に並べる
   let strayY = originY + 20;

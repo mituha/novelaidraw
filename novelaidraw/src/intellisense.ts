@@ -910,6 +910,8 @@ export function getCompletions(
         rooms.forEach((r) => suggestions.push(symbolToCompletionItem(r, '01')));
       } else if (key === 'color') {
         addValueCandidates(suggestions, COLOR_EXAMPLES, 'アクセントカラー例', '01');
+      } else if (key === 'overlap') {
+        addValueCandidates(suggestions, ['true', 'false'], '他要素との重ね描きを許容', '01');
       }
       return dedupeCompletions(suggestions);
     }
@@ -967,7 +969,10 @@ export function getCompletions(
         suggestions,
         [
           { key: 'at', detail: '室内9方位' },
-          { key: 'shape', detail: '図形種別 (rect/rounded/circle/diamond/mark/stairs)' },
+          { key: 'shape', detail: '図形種別 (rect/bed/body/blood/caution/evidence/stairs 等)' },
+          { key: 'dir', detail: 'アイテムの向き (T/B/L/R または N/S/E/W 等)' },
+          { key: 'overlap', detail: '重ね描き許容 (true: 衝突回避なし・at省略時は直前要素と同位置)' },
+          { key: 'z', detail: '描画前後順 (数値が大きいほど手前、既定 0)' },
           { key: 'color', detail: '図形カラー' },
           { key: 'in', detail: '所属部屋ID' }
         ],

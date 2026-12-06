@@ -221,6 +221,11 @@ export const SYNTAX_CHEATSHEET: CheatsheetSection[] = [
         description: '方位と図形を指定して室内に配置'
       },
       {
+        label: '重ね描き配置',
+        snippet: 'item "" [shape: bed, at: N]\nitem 遺体 [shape: body, overlap: true]',
+        description: 'overlap: true で衝突回避をせず直前要素（または指定方位）へ重ねて描画'
+      },
+      {
         label: '人物配置',
         snippet: 'person アリス [W, 探偵]',
         description: '室内の指定方位へ人物ピンを配置'

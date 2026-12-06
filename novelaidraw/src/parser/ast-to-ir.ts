@@ -538,6 +538,14 @@ class NodeRegistry {
       if (opts.attrs.in !== undefined) node.roomId = stripNovelSyntax(opts.attrs.in);
       const at = normalizeCompass(opts.attrs.at);
       if (at !== undefined) node.at = at;
+      if (opts.attrs.overlap !== undefined) {
+        const ov = opts.attrs.overlap.trim().toLowerCase();
+        node.overlap = ov === 'true' || ov === 'yes' || ov === 'on' || ov === '1' || ov === 'はい';
+      }
+      if (opts.attrs.z !== undefined) {
+        const zVal = Number(opts.attrs.z);
+        if (Number.isFinite(zVal)) node.z = zVal;
+      }
     }
   }
 
@@ -995,6 +1003,7 @@ function buildFloorIR(
 
   let windowSeq = 1;
   let doorSeq = 1;
+  let itemAutoSeq = 1;
   let connSeq = 1;
   let edgeSeq = 1;
   let noteSeq = 1;
@@ -1206,7 +1215,8 @@ function buildFloorIR(
     const room = ensureRoom(targetRoomId);
     const decl = resolveDeclaredNames(rawNames);
     const rawId = decl.explicitId ?? decl.displayName;
-    const id = stripNovelSyntax(rawId);
+    const strippedId = stripNovelSyntax(rawId);
+    const id = strippedId.length > 0 ? strippedId : `item_${itemAutoSeq++}`;
     const finalLabel = decl.explicitId
       ? decl.displayName
       : (attrs.label ?? decl.displayName);
@@ -1214,6 +1224,14 @@ function buildFloorIR(
     const rawShape = (attrs.shape ?? 'rect').toLowerCase();
     const mappedShape = ITEM_SHAPE_MAP[rawShape] ?? ITEM_SHAPE_MAP[attrs.shape ?? ''];
     const shape: FloorItemShape = mappedShape ?? 'rect';
+
+    const rawOverlap = attrs.overlap?.trim().toLowerCase();
+    const overlap =
+      rawOverlap === 'true' || rawOverlap === 'yes' || rawOverlap === 'on' || rawOverlap === '1' || rawOverlap === 'はい'
+        ? true
+        : undefined;
+    const rawZ = attrs.z !== undefined ? Number(attrs.z) : NaN;
+    const z = Number.isFinite(rawZ) ? rawZ : undefined;
 
     const item: FloorItemIR = {
       id,
@@ -1226,13 +1244,17 @@ function buildFloorIR(
       flow: attrs.flow
         ? (STAIR_FLOW_EXPLICIT_MAP[attrs.flow.toLowerCase()] ?? STAIR_FLOW_EXPLICIT_MAP[attrs.flow])
         : undefined,
+      overlap,
+      z,
       color: attrs.color,
       attributes: attrs
     };
     itemIds.add(id);
     itemByCanonical.set(id, id);
-    itemByCanonical.set(finalLabel, id);
-    itemByCanonical.set(stripNovelSyntax(finalLabel), id);
+    if (finalLabel.length > 0) {
+      itemByCanonical.set(finalLabel, id);
+      itemByCanonical.set(stripNovelSyntax(finalLabel), id);
+    }
     for (const alias of decl.aliases) {
       if (!alias) continue;
       itemByCanonical.set(alias, id);
@@ -1412,10 +1434,12 @@ function buildFloorIR(
     }
   }
 
-  // size 未指定の部屋は室内要素数に応じて最低限の大きさを確保
+  // size 未指定の部屋は室内要素数（重ね描き要素は床面積を消費しないため除外）に応じて最低限の大きさを確保
   for (const room of rooms) {
     if (explicitSizeRooms.has(room.id)) continue;
-    const count = room.items.length + room.personIds.length;
+    const itemCount = room.items.filter((it) => !it.overlap).length;
+    const personCount = room.personIds.filter((pid) => !registry.get(pid)?.overlap).length;
+    const count = itemCount + personCount;
     if (count >= 6) {
       room.gridW = 3;
       room.gridH = 3;

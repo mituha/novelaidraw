@@ -712,4 +712,60 @@ apt -- crime : door [dir: R]
       expect(svg).toContain(cls);
     }
   });
+
+  it('間取り図: overlap: true で直前アイテム同位置重ね（向き自動継承・空ラベル安全化）および z 描画順が動作する', async () => {
+    const dsl = `---
+title: 重ね描きテスト
+---
+floor
+
+room 寝室 [size: 2x2] {
+  item "" [shape: bed, at: N, dir: S]
+  item 遺体 [shape: body, overlap: true]
+  item 血痕 [shape: blood, at: C, overlap: true, z: -1]
+  item 規制線 [shape: caution, at: C, overlap: true, z: 10]
+  item 証拠 [shape: evidence, at: C, overlap: true, z: 5]
+}
+`;
+    const ir = parse(dsl);
+    const graph = await layout(ir);
+    const svg = await render(dsl);
+
+    const bedPos = graph.items.find((it) => it.item.shape === 'bed');
+    const bodyPos = graph.items.find((it) => it.item.shape === 'body');
+    expect(bedPos).toBeDefined();
+    expect(bodyPos).toBeDefined();
+    // 空ラベルでも自動IDが付与される
+    expect(bedPos!.id.length).toBeGreaterThan(0);
+    // 水平中心が直前ベッドと一致し、向き dir: S を自動継承する
+    expect(Math.abs((bedPos!.x + bedPos!.width / 2) - (bodyPos!.x + bodyPos!.width / 2))).toBeLessThan(0.5);
+    expect(bodyPos!.item.dir).toBe('S');
+    // z 昇順（blood:-1 -> bed:0 -> body:0 -> evidence:5 -> caution:10）で描画される
+    const idxBlood = svg.indexOf('nd-shape-blood');
+    const idxBed = svg.indexOf('nd-shape-bed');
+    const idxBody = svg.indexOf('nd-shape-body');
+    const idxEvidence = svg.indexOf('nd-shape-evidence');
+    const idxCaution = svg.indexOf('nd-shape-caution');
+    expect(idxBlood).toBeGreaterThan(-1);
+    expect(idxBlood).toBeLessThan(idxBed);
+    expect(idxBed).toBeLessThan(idxBody);
+    expect(idxBody).toBeLessThan(idxEvidence);
+    expect(idxEvidence).toBeLessThan(idxCaution);
+  });
+
+  it('間取り図: 円形部屋内でも overlap: true で直前アイテムに重ね配置できる', async () => {
+    const dsl = `floor
+room ホール [shape: circle, size: 2x2] {
+  item "" [shape: bed, at: C]
+  item 遺体 [shape: body, overlap: true]
+}
+`;
+    const ir = parse(dsl);
+    const graph = await layout(ir);
+    const bedPos = graph.items.find((it) => it.item.shape === 'bed');
+    const bodyPos = graph.items.find((it) => it.item.shape === 'body');
+    expect(bedPos).toBeDefined();
+    expect(bodyPos).toBeDefined();
+    expect(Math.abs((bedPos!.x + bedPos!.width / 2) - (bodyPos!.x + bodyPos!.width / 2))).toBeLessThan(0.5);
+  });
 });

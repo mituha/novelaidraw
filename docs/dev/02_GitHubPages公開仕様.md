@@ -80,11 +80,11 @@ flowchart LR
 * **トリガー**: `main` ブランチへのプッシュ、および手動実行（`workflow_dispatch`）
 * **権限**: `contents: read`, `pages: write`, `id-token: write`
 * **実行順序**:
-  1. `actions/setup-node@v4`（Node.js 22）＋ `npm ci` ＋ `npm run build`
-  2. `public_site/` を構築し、`actions/jekyll-build-pages@v1` で `_site/` を生成
+  1. `actions/checkout@v7` ＋ `actions/setup-node@v7`（Node.js 22）＋ `npm ci` ＋ `npm run build`
+  2. `actions/configure-pages@v6` 実行後、`public_site/` を構築し、`actions/jekyll-build-pages@v1` で `_site/` を生成
   3. `sudo chown -R "$(id -u):$(id -g)" _site` で `_site/` の所有権を実行ユーザー（`runner`）に戻した上で、`cp -r novelaidraw-editor/dist/* _site/` でエディターをルート直下に配置
      （※`actions/jekyll-build-pages@v1` は Docker コンテナ内の `root` 権限で実行されるため、所有権変更を行わないと後続ステップでのファイルコピーが `Permission denied` になります。また、エディター側のアセットは `_site/assets/index-*.js`、Jekyll 側の CSS は `_site/assets/css/style.css` となるため衝突しません）
-  4. `actions/upload-pages-artifact@v3` および `actions/deploy-pages@v4` で公開
+  4. `actions/upload-pages-artifact@v5` および `actions/deploy-pages@v5` で公開
 
 ---
 

@@ -180,7 +180,14 @@ const ITEM_SHAPE_MAP: Record<string, FloorItemShape> = {
   stairs: 'stairs', 階段: 'stairs', 直階段: 'stairs',
   'stairs-u': 'stairs-u', 折り返し階段: 'stairs-u', 折返し階段: 'stairs-u', U字階段: 'stairs-u',
   'stairs-l': 'stairs-l', L字階段: 'stairs-l', かね折れ階段: 'stairs-l',
-  spiral: 'spiral', 螺旋階段: 'spiral', らせん階段: 'spiral', 螺旋: 'spiral'
+  spiral: 'spiral', 螺旋階段: 'spiral', らせん階段: 'spiral', 螺旋: 'spiral',
+  toilet: 'toilet', トイレ: 'toilet', 便器: 'toilet', wc: 'toilet',
+  bath: 'bath', 風呂: 'bath', 浴室: 'bath', 浴槽: 'bath', バスタブ: 'bath',
+  sink: 'sink', 洗面台: 'sink', 洗面: 'sink', 手洗い: 'sink',
+  kitchen: 'kitchen', キッチン: 'kitchen', 台所: 'kitchen', 流し台: 'kitchen',
+  washer: 'washer', 洗濯機: 'washer', 洗濯パン: 'washer',
+  bed: 'bed', ベッド: 'bed', 寝台: 'bed',
+  closet: 'closet', 収納: 'closet', クローゼット: 'closet', 押入: 'closet', 押入れ: 'closet'
 };
 
 const EDGE_TYPE_SET = new Set<string>(['love', 'rival', 'ally', 'family', 'hostile', 'trust']);

@@ -241,6 +241,29 @@ function measureItemBox(label: string, shape: string): { width: number; height: 
     const d = Math.max(58, Math.min(82, metrics.width + 22));
     return { width: d, height: d + (label ? 14 : 0) };
   }
+  const hasLbl = label.trim().length > 0;
+  const lblExtraH = hasLbl ? 14 + extraH : 0;
+  if (shape === 'toilet') {
+    return { width: Math.max(42, hasLbl ? metrics.width + 10 : 42), height: 38 + lblExtraH };
+  }
+  if (shape === 'bath') {
+    return { width: Math.max(76, hasLbl ? metrics.width + 16 : 76), height: 48 + lblExtraH };
+  }
+  if (shape === 'sink') {
+    return { width: Math.max(52, hasLbl ? metrics.width + 12 : 52), height: 34 + lblExtraH };
+  }
+  if (shape === 'kitchen') {
+    return { width: Math.max(88, hasLbl ? metrics.width + 16 : 88), height: 38 + lblExtraH };
+  }
+  if (shape === 'washer') {
+    return { width: Math.max(42, hasLbl ? metrics.width + 10 : 42), height: 38 + lblExtraH };
+  }
+  if (shape === 'bed') {
+    return { width: Math.max(76, hasLbl ? metrics.width + 18 : 76), height: 46 + lblExtraH };
+  }
+  if (shape === 'closet') {
+    return { width: Math.max(82, hasLbl ? metrics.width + 16 : 82), height: 34 + lblExtraH };
+  }
   return { width: Math.max(74, metrics.width + 22), height: 34 + extraH };
 }
 

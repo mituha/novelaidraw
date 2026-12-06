@@ -726,6 +726,173 @@ export function renderFloorItem(itemPos: PositionedFloorItem, palette: ThemePale
   ${labelEl}
 </g>`;
     }
+    case 'toilet': {
+      // 背面タンク＋楕円便座の建築平面図記号（dir で向き回転可、既定は上壁付け＝S向き）
+      const hasLbl = item.label.trim().length > 0;
+      const iconH = hasLbl ? height - 14 : height;
+      const icy = y + iconH / 2;
+      const rot = item.dir ? compassToAngleDeg(item.dir) - 90 : 0;
+      const rotAttr = rot !== 0 ? ` transform="rotate(${rot.toFixed(1)}, ${cx.toFixed(1)}, ${icy.toFixed(1)})"` : '';
+      const labelEl = hasLbl
+        ? renderRichTextSvg(item.label, { x: cx, y: y + height - 3, textAnchor: 'middle', fill: palette.textPrimary, fontSize: 10, rubyFill: palette.textSecondary })
+        : '';
+      return `<g class="nd-floor-item nd-shape-toilet" data-id="${escapeXml(item.id)}">
+  <g${rotAttr}>
+    <rect x="${(cx - 11).toFixed(1)}" y="${(icy - 15).toFixed(1)}" width="22" height="8" rx="2" fill="${fill}" stroke="${escapeXml(stroke)}" stroke-width="1.4" />
+    <ellipse cx="${cx.toFixed(1)}" cy="${(icy + 4).toFixed(1)}" rx="9.5" ry="11.5" fill="${fill}" stroke="${escapeXml(stroke)}" stroke-width="1.4" />
+    <ellipse cx="${cx.toFixed(1)}" cy="${(icy + 5).toFixed(1)}" rx="6" ry="7.5" fill="none" stroke="${escapeXml(stroke)}" stroke-width="1" opacity="0.65" />
+  </g>
+  ${labelEl}
+</g>`;
+    }
+    case 'bath': {
+      // 浴室外枠＋角丸バスタブ＋排水口＋蛇口（洗い場付き）
+      const hasLbl = item.label.trim().length > 0;
+      const iconH = hasLbl ? height - 14 : height;
+      const icy = y + iconH / 2;
+      const bw = Math.min(width - 4, 72);
+      const bh = Math.min(iconH - 4, 42);
+      const bx = cx - bw / 2;
+      const by = icy - bh / 2;
+      const tubW = bw * 0.62;
+      const rot = item.dir ? compassToAngleDeg(item.dir) : 0;
+      const rotAttr = rot !== 0 ? ` transform="rotate(${rot.toFixed(1)}, ${cx.toFixed(1)}, ${icy.toFixed(1)})"` : '';
+      const labelEl = hasLbl
+        ? renderRichTextSvg(item.label, { x: cx, y: y + height - 3, textAnchor: 'middle', fill: palette.textPrimary, fontSize: 10, rubyFill: palette.textSecondary })
+        : '';
+      return `<g class="nd-floor-item nd-shape-bath" data-id="${escapeXml(item.id)}">
+  <g${rotAttr}>
+    <rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="${fill}" stroke="${escapeXml(stroke)}" stroke-width="1.4" />
+    <rect x="${(bx + 3).toFixed(1)}" y="${(by + 4).toFixed(1)}" width="${tubW.toFixed(1)}" height="${(bh - 8).toFixed(1)}" rx="8" fill="${palette.floorRoomBg}" stroke="${escapeXml(stroke)}" stroke-width="1.3" />
+    <circle cx="${(bx + 11).toFixed(1)}" cy="${icy.toFixed(1)}" r="2.2" fill="none" stroke="${escapeXml(stroke)}" stroke-width="1.1" />
+    <line x1="${(bx + 3).toFixed(1)}" y1="${icy.toFixed(1)}" x2="${(bx + 8).toFixed(1)}" y2="${icy.toFixed(1)}" stroke="${escapeXml(stroke)}" stroke-width="1.5" />
+    <circle cx="${(bx + bw - 9).toFixed(1)}" cy="${icy.toFixed(1)}" r="2" fill="${escapeXml(stroke)}" opacity="0.5" />
+  </g>
+  ${labelEl}
+</g>`;
+    }
+    case 'sink': {
+      // 洗面台カウンター＋楕円ボウル＋蛇口
+      const hasLbl = item.label.trim().length > 0;
+      const iconH = hasLbl ? height - 14 : height;
+      const icy = y + iconH / 2;
+      const sw = Math.min(width - 4, 48);
+      const sh = Math.min(iconH - 4, 28);
+      const sx = cx - sw / 2;
+      const sy = icy - sh / 2;
+      const rot = item.dir ? compassToAngleDeg(item.dir) - 90 : 0;
+      const rotAttr = rot !== 0 ? ` transform="rotate(${rot.toFixed(1)}, ${cx.toFixed(1)}, ${icy.toFixed(1)})"` : '';
+      const labelEl = hasLbl
+        ? renderRichTextSvg(item.label, { x: cx, y: y + height - 3, textAnchor: 'middle', fill: palette.textPrimary, fontSize: 10, rubyFill: palette.textSecondary })
+        : '';
+      return `<g class="nd-floor-item nd-shape-sink" data-id="${escapeXml(item.id)}">
+  <g${rotAttr}>
+    <rect x="${sx.toFixed(1)}" y="${sy.toFixed(1)}" width="${sw.toFixed(1)}" height="${sh.toFixed(1)}" rx="3" fill="${fill}" stroke="${escapeXml(stroke)}" stroke-width="1.4" />
+    <ellipse cx="${cx.toFixed(1)}" cy="${(icy + 1.5).toFixed(1)}" rx="${(sw * 0.34).toFixed(1)}" ry="${(sh * 0.32).toFixed(1)}" fill="${palette.floorRoomBg}" stroke="${escapeXml(stroke)}" stroke-width="1.2" />
+    <line x1="${cx.toFixed(1)}" y1="${(sy + 2).toFixed(1)}" x2="${cx.toFixed(1)}" y2="${(sy + 8).toFixed(1)}" stroke="${escapeXml(stroke)}" stroke-width="1.6" />
+  </g>
+  ${labelEl}
+</g>`;
+    }
+    case 'kitchen': {
+      // 調理台＋シンク＋2口コンロ丸記号
+      const hasLbl = item.label.trim().length > 0;
+      const iconH = hasLbl ? height - 14 : height;
+      const icy = y + iconH / 2;
+      const kw = Math.min(width - 4, 84);
+      const kh = Math.min(iconH - 4, 32);
+      const kx = cx - kw / 2;
+      const ky = icy - kh / 2;
+      const rot = item.dir ? compassToAngleDeg(item.dir) : 0;
+      const rotAttr = rot !== 0 ? ` transform="rotate(${rot.toFixed(1)}, ${cx.toFixed(1)}, ${icy.toFixed(1)})"` : '';
+      const labelEl = hasLbl
+        ? renderRichTextSvg(item.label, { x: cx, y: y + height - 3, textAnchor: 'middle', fill: palette.textPrimary, fontSize: 10, rubyFill: palette.textSecondary })
+        : '';
+      return `<g class="nd-floor-item nd-shape-kitchen" data-id="${escapeXml(item.id)}">
+  <g${rotAttr}>
+    <rect x="${kx.toFixed(1)}" y="${ky.toFixed(1)}" width="${kw.toFixed(1)}" height="${kh.toFixed(1)}" rx="2" fill="${fill}" stroke="${escapeXml(stroke)}" stroke-width="1.4" />
+    <rect x="${(kx + 4).toFixed(1)}" y="${(ky + 4).toFixed(1)}" width="${(kw * 0.36).toFixed(1)}" height="${(kh - 8).toFixed(1)}" rx="3" fill="${palette.floorRoomBg}" stroke="${escapeXml(stroke)}" stroke-width="1.1" />
+    <circle cx="${(kx + 4 + kw * 0.18).toFixed(1)}" cy="${icy.toFixed(1)}" r="2" fill="none" stroke="${escapeXml(stroke)}" stroke-width="1" />
+    <circle cx="${(kx + kw - 26).toFixed(1)}" cy="${(icy - 4).toFixed(1)}" r="5" fill="none" stroke="${escapeXml(stroke)}" stroke-width="1.2" />
+    <circle cx="${(kx + kw - 12).toFixed(1)}" cy="${(icy + 4).toFixed(1)}" r="4.5" fill="none" stroke="${escapeXml(stroke)}" stroke-width="1.2" />
+  </g>
+  ${labelEl}
+</g>`;
+    }
+    case 'washer': {
+      // 洗濯パン＋ドラム円
+      const hasLbl = item.label.trim().length > 0;
+      const iconH = hasLbl ? height - 14 : height;
+      const icy = y + iconH / 2;
+      const d = Math.min(width - 6, iconH - 4, 32);
+      const wx = cx - d / 2;
+      const wy = icy - d / 2;
+      const labelEl = hasLbl
+        ? renderRichTextSvg(item.label, { x: cx, y: y + height - 3, textAnchor: 'middle', fill: palette.textPrimary, fontSize: 10, rubyFill: palette.textSecondary })
+        : '';
+      return `<g class="nd-floor-item nd-shape-washer" data-id="${escapeXml(item.id)}">
+  <rect x="${wx.toFixed(1)}" y="${wy.toFixed(1)}" width="${d.toFixed(1)}" height="${d.toFixed(1)}" rx="3" fill="${fill}" stroke="${escapeXml(stroke)}" stroke-width="1.4" />
+  <circle cx="${cx.toFixed(1)}" cy="${icy.toFixed(1)}" r="${(d * 0.32).toFixed(1)}" fill="${palette.floorRoomBg}" stroke="${escapeXml(stroke)}" stroke-width="1.2" />
+  <circle cx="${cx.toFixed(1)}" cy="${icy.toFixed(1)}" r="${(d * 0.14).toFixed(1)}" fill="none" stroke="${escapeXml(stroke)}" stroke-width="0.9" opacity="0.65" />
+  ${labelEl}
+</g>`;
+    }
+    case 'bed': {
+      // ベッド枠＋枕＋掛け布団折り返し
+      const hasLbl = item.label.trim().length > 0;
+      const iconH = hasLbl ? height - 14 : height;
+      const icy = y + iconH / 2;
+      const bw = Math.min(width - 4, 72);
+      const bh = Math.min(iconH - 4, 40);
+      const bx = cx - bw / 2;
+      const by = icy - bh / 2;
+      const rot = item.dir ? compassToAngleDeg(item.dir) : 0;
+      const rotAttr = rot !== 0 ? ` transform="rotate(${rot.toFixed(1)}, ${cx.toFixed(1)}, ${icy.toFixed(1)})"` : '';
+      const labelEl = hasLbl
+        ? renderRichTextSvg(item.label, { x: cx, y: y + height - 3, textAnchor: 'middle', fill: palette.textPrimary, fontSize: 10, rubyFill: palette.textSecondary })
+        : '';
+      return `<g class="nd-floor-item nd-shape-bed" data-id="${escapeXml(item.id)}">
+  <g${rotAttr}>
+    <rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="4" fill="${fill}" stroke="${escapeXml(stroke)}" stroke-width="1.4" />
+    <rect x="${(bx + 4).toFixed(1)}" y="${(by + 5).toFixed(1)}" width="12" height="${(bh - 10).toFixed(1)}" rx="3" fill="${palette.floorRoomBg}" stroke="${escapeXml(stroke)}" stroke-width="1.1" />
+    <line x1="${(bx + 22).toFixed(1)}" y1="${by.toFixed(1)}" x2="${(bx + 22).toFixed(1)}" y2="${(by + bh).toFixed(1)}" stroke="${escapeXml(stroke)}" stroke-width="1.1" opacity="0.7" />
+    <line x1="${(bx + 27).toFixed(1)}" y1="${by.toFixed(1)}" x2="${(bx + 27).toFixed(1)}" y2="${(by + bh).toFixed(1)}" stroke="${escapeXml(stroke)}" stroke-width="0.9" stroke-dasharray="3 2" opacity="0.55" />
+  </g>
+  ${labelEl}
+</g>`;
+    }
+    case 'closet': {
+      // クローゼット・収納（折れ戸の連続半円アーク記号）
+      const hasLbl = item.label.trim().length > 0;
+      const iconH = hasLbl ? height - 14 : height;
+      const icy = y + iconH / 2;
+      const cw = Math.min(width - 4, 78);
+      const ch = Math.min(iconH - 4, 28);
+      const cx0 = cx - cw / 2;
+      const cy0 = icy - ch / 2;
+      const seg = cw / 4;
+      const arcY = cy0 + ch;
+      const arcs = [0, 1, 2, 3]
+        .map((i) => {
+          const ax1 = cx0 + i * seg;
+          const ax2 = ax1 + seg;
+          return `M ${ax1.toFixed(1)} ${arcY.toFixed(1)} Q ${((ax1 + ax2) / 2).toFixed(1)} ${(arcY - 7).toFixed(1)} ${ax2.toFixed(1)} ${arcY.toFixed(1)}`;
+        })
+        .join(' ');
+      const rot = item.dir ? compassToAngleDeg(item.dir) - 90 : 0;
+      const rotAttr = rot !== 0 ? ` transform="rotate(${rot.toFixed(1)}, ${cx.toFixed(1)}, ${icy.toFixed(1)})"` : '';
+      const labelEl = hasLbl
+        ? renderRichTextSvg(item.label, { x: cx, y: y + height - 3, textAnchor: 'middle', fill: palette.textPrimary, fontSize: 10, rubyFill: palette.textSecondary })
+        : '';
+      return `<g class="nd-floor-item nd-shape-closet" data-id="${escapeXml(item.id)}">
+  <g${rotAttr}>
+    <rect x="${cx0.toFixed(1)}" y="${cy0.toFixed(1)}" width="${cw.toFixed(1)}" height="${ch.toFixed(1)}" rx="1" fill="${fill}" stroke="${escapeXml(stroke)}" stroke-width="1.3" />
+    <line x1="${(cx0 + 4).toFixed(1)}" y1="${(cy0 + ch * 0.36).toFixed(1)}" x2="${(cx0 + cw - 4).toFixed(1)}" y2="${(cy0 + ch * 0.36).toFixed(1)}" stroke="${escapeXml(stroke)}" stroke-width="0.9" stroke-dasharray="3 2" opacity="0.55" />
+    <path d="${arcs}" fill="none" stroke="${escapeXml(stroke)}" stroke-width="1.2" />
+  </g>
+  ${labelEl}
+</g>`;
+    }
     case 'rounded':
     case 'rect':
     default: {

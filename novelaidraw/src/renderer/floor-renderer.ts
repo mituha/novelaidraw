@@ -119,6 +119,7 @@ function buildSwingDoorSvg(
  */
 export function renderDoor(doorPos: PositionedFloorDoor, palette: ThemePalette): string {
   const { connection: conn, x, y, width, orientation, swingDir, hingeSide } = doorPos;
+  if (conn.kind === 'wall') return '';
   const isSecret = conn.kind === 'secret';
   const isLocked = conn.status === 'locked';
   const color = isSecret ? palette.floorSecretColor : palette.floorDoorColor;

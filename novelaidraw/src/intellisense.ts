@@ -443,6 +443,15 @@ interface ValueSpec {
 }
 
 const COMPASS_9_SPECS: ValueSpec[] = [
+  { value: 'T', detail: '上（画面基準）', keywords: '上 top 北' },
+  { value: 'TR', detail: '右上（画面基準）', keywords: '右上 top-right 北東' },
+  { value: 'R', detail: '右（画面基準）', keywords: '右 right 東' },
+  { value: 'BR', detail: '右下（画面基準）', keywords: '右下 bottom-right 南東' },
+  { value: 'B', detail: '下（画面基準）', keywords: '下 bottom 南' },
+  { value: 'BL', detail: '左下（画面基準）', keywords: '左下 bottom-left 南西' },
+  { value: 'L', detail: '左（画面基準）', keywords: '左 left 西' },
+  { value: 'TL', detail: '左上（画面基準）', keywords: '左上 top-left 北西' },
+  { value: 'C', detail: '中央', keywords: '中央 真ん中 center' },
   { value: 'N', detail: '北（上）', keywords: '北 上' },
   { value: 'NE', detail: '北東（右上）', keywords: '北東 右上' },
   { value: 'E', detail: '東（右）', keywords: '東 右' },
@@ -450,14 +459,22 @@ const COMPASS_9_SPECS: ValueSpec[] = [
   { value: 'S', detail: '南（下）', keywords: '南 下' },
   { value: 'SW', detail: '南西（左下）', keywords: '南西 左下' },
   { value: 'W', detail: '西（左）', keywords: '西 左' },
-  { value: 'NW', detail: '北西（左上）', keywords: '北西 左上' },
-  { value: 'C', detail: '中央', keywords: '中央 真ん中' }
+  { value: 'NW', detail: '北西（左上）', keywords: '北西 左上' }
 ];
 const COMPASS_4_SPECS: ValueSpec[] = [
+  { value: 'T', detail: '上壁（画面基準）', keywords: '上 top 北' },
+  { value: 'B', detail: '下壁（画面基準）', keywords: '下 bottom 南' },
+  { value: 'R', detail: '右壁（画面基準）', keywords: '右 right 東' },
+  { value: 'L', detail: '左壁（画面基準）', keywords: '左 left 西' },
   { value: 'N', detail: '北（上壁）', keywords: '北 上' },
   { value: 'S', detail: '南（下壁）', keywords: '南 下' },
   { value: 'E', detail: '東（右壁）', keywords: '東 右' },
   { value: 'W', detail: '西（左壁）', keywords: '西 左' }
+];
+const COMPASS_MODE_SPECS: ValueSpec[] = [
+  { value: 'auto', detail: '東西南北表記の使用時のみコンパス表示（既定）', keywords: '自動' },
+  { value: 'true', detail: '方位コンパスを常に表示', keywords: '表示 on show' },
+  { value: 'false', detail: '方位コンパスを非表示', keywords: '非表示 off hide' }
 ];
 const THEME_SPECS: ValueSpec[] = [
   { value: 'dark', detail: 'ダークテーマ', keywords: 'ダーク 黒 暗い' },
@@ -743,6 +760,10 @@ export function getCompletions(
       addValueSpecCandidates(suggestions, PADDING_SPECS, '01');
       return dedupeCompletions(suggestions);
     }
+    if (/(?:compass|方位|コンパス)\s*:\s*[^:\n]*$/.test(linePrefix)) {
+      addValueSpecCandidates(suggestions, COMPASS_MODE_SPECS, '01');
+      return dedupeCompletions(suggestions);
+    }
     addPropertyCandidates(
       suggestions,
       [
@@ -753,7 +774,8 @@ export function getCompletions(
         { key: 'view', detail: 'プロット図表示 (swimlane / scene)', keywords: '表示 ビュー シーン図' },
         { key: 'groupBy', detail: 'プロット図レーン分類 (who / where / thread / flag)', keywords: '分類 レーン' },
         { key: 'order', detail: 'プロット図並び順 (time / appearance)', keywords: '並び順 時系列 出現順' },
-        { key: 'padding', detail: '外周余白 (compact / normal / wide / 数値)', keywords: '余白 パディング' }
+        { key: 'padding', detail: '外周余白 (compact / normal / wide / 数値)', keywords: '余白 パディング' },
+        { key: 'compass', detail: '間取り図の方位コンパス (auto / true / false)', keywords: '方位 コンパス' }
       ],
       '01'
     );
@@ -823,7 +845,7 @@ export function getCompletions(
     if (kvMatch) {
       const key = kvMatch[1].toLowerCase();
       if (key === 'at') {
-        const specs = /^\s*window\b/.test(beforeBracket) ? COMPASS_4_SPECS : COMPASS_9_SPECS;
+        const specs = /^\s*(?:window|door)\b/.test(beforeBracket) ? COMPASS_4_SPECS : COMPASS_9_SPECS;
         addValueSpecCandidates(suggestions, specs, '01');
       } else if (key === 'dir' || key === 'wall') {
         addValueSpecCandidates(suggestions, COMPASS_4_SPECS, '01');
@@ -832,7 +854,18 @@ export function getCompletions(
       } else if (key === 'open') {
         addValueSpecCandidates(suggestions, OPEN_DIR_SPECS, '01');
       } else if (key === 'shape') {
-        addValueSpecCandidates(suggestions, ITEM_SHAPE_SPECS, '01');
+        if (/^\s*room\b/.test(beforeBracket)) {
+          addValueSpecCandidates(
+            suggestions,
+            [
+              { value: 'rect', detail: '長方形の部屋（既定）', keywords: '四角 長方形' },
+              { value: 'circle', detail: '円形の部屋（周囲を放射状均等配置）', keywords: '円 円形 丸' }
+            ],
+            '01'
+          );
+        } else {
+          addValueSpecCandidates(suggestions, ITEM_SHAPE_SPECS, '01');
+        }
       } else if (key === 'kind') {
         addValueSpecCandidates(suggestions, DOOR_KIND_SPECS, '01');
       } else if (key === 'type') {
@@ -848,14 +881,36 @@ export function getCompletions(
     // キー省略時（要素種別・コンテキストに応じた英字定数キーワード提案＋主要属性キー）
     if (/^\s*room\b/.test(beforeBracket)) {
       addValueCandidates(suggestions, ['2x2', '3x2', '4x1', '2x1'], '部屋グリッドサイズ', '01');
+      addValueSpecCandidates(
+        suggestions,
+        [{ value: 'circle', detail: '円形の部屋（周囲を放射状均等配置）', keywords: '円 円形 丸' }],
+        '01b'
+      );
       addPropertyCandidates(
         suggestions,
         [
           { key: 'size', detail: '部屋サイズ (例: 2x2)' },
+          { key: 'shape', detail: '部屋形状 (rect / circle)' },
           { key: 'color', detail: '枠線カラー' },
           { key: 'label', detail: '部屋表示名' }
         ],
         '02'
+      );
+    } else if (/^\s*door\b/.test(beforeBracket)) {
+      addValueSpecCandidates(suggestions, COMPASS_4_SPECS, '01');
+      addValueSpecCandidates(suggestions, OPEN_DIR_SPECS, '02');
+      addValueSpecCandidates(suggestions, STATUS_DOOR_SPECS, '03');
+      addValueSpecCandidates(suggestions, DOOR_KIND_SPECS, '04');
+      addPropertyCandidates(
+        suggestions,
+        [
+          { key: 'at', detail: '壁位置 (T/B/L/R または N/S/E/W)' },
+          { key: 'open', detail: '開き方 (in/out/in-left/in-right/out-left/out-right)' },
+          { key: 'kind', detail: 'ドア種別 (door/sliding/double/secret/opening)' },
+          { key: 'status', detail: '施錠状態 (locked)' },
+          { key: 'in', detail: '所属部屋ID' }
+        ],
+        '05'
       );
     } else if (/^\s*window\b/.test(beforeBracket)) {
       addValueSpecCandidates(suggestions, COMPASS_4_SPECS, '01');
@@ -1035,7 +1090,7 @@ export function getCompletions(
       '01p'
     );
   } else if (diagramKind === 'floor') {
-    ['room', 'window', 'item', 'person', 'who', 'note for'].forEach((kw, idx) => {
+    ['room', 'door', 'window', 'item', 'person', 'who', 'note for'].forEach((kw, idx) => {
       suggestions.push({
         label: kw,
         kind: 'keyword',
@@ -1100,7 +1155,8 @@ const KEYWORD_HOVER_DOCS: Record<string, { title: string; contents: string }> = 
   thread: { title: 'thread (話の糸・スレッド)', contents: '作者側の視点による話の筋・分類を定義・付与します（`arc` / `plotline` / `tag` 別名対応）。' },
   group: { title: 'group (グループ枠)', contents: '複数の人物を破線枠で囲んで勢力・組織を表現します。\n例: `group 勇者一行 { ... }`' },
   room: { title: 'room (部屋)', contents: '間取り図の部屋を宣言します。サイズは `[2x2]` のように幅×高さで指定します。' },
-  window: { title: 'window (窓)', contents: '部屋の壁（N/S/E/W）に窓を配置します。例: `window 北窓 [N, locked]`' },
+  door: { title: 'door (外部ドア)', contents: '部屋の外壁に玄関・勝手口などの出入口を配置します。例: `door "玄関" [at: B, open: in, locked]`' },
+  window: { title: 'window (窓)', contents: '部屋の壁（T/B/L/R または N/S/E/W）に窓を配置します。例: `window 北窓 [N, locked]`' },
   item: { title: 'item (家具・マーカー)', contents: '室内の9方位ゾーンに家具や現場マーカーを配置します。\n図形: `rect`, `rounded`, `circle`, `diamond`, `mark`, `stairs`' },
   person: { title: 'person (人物配置)', contents: '部屋内の9方位ゾーンへ人物ピンを配置します。例: `person アリス [W, 探偵]`' },
   note: { title: 'note (吹き出し注釈)', contents: '`note for 対象 : メモ` で指定した人物・要素へ引き出し線付き吹き出しを表示します。`/n` で改行できます。' },

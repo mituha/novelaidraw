@@ -6,9 +6,11 @@ import type {
   FamilyUnionIR,
   FloorConnectionIR,
   FloorDoorKind,
+  FloorExteriorDoorIR,
   FloorItemIR,
   FloorItemShape,
   FloorRoomIR,
+  FloorRoomShape,
   FloorWindowIR,
   GraphIR,
   GroupNodeIR,
@@ -32,6 +34,7 @@ import { extractFrontmatter } from './frontmatter';
 import { isPlotBody, parsePlotBody } from './plot-parser';
 import { preprocessDsl } from './preprocess';
 import {
+  isDoorDecl,
   isFamilyDiagram,
   isFloorDiagram,
   isGroupDecl,
@@ -94,9 +97,10 @@ function normalizeAttrValue(raw: string): string {
   return raw;
 }
 
-type AttrContext = 'person' | 'edge' | 'group' | 'room' | 'window' | 'item' | 'connection' | 'note';
+type AttrContext = 'person' | 'edge' | 'group' | 'room' | 'door' | 'window' | 'item' | 'connection' | 'note';
 
 const COMPASS_ALIAS_MAP: Record<string, CompassPosition> = {
+  // 東西南北（地理方位）
   N: 'N', 北: 'N',
   NE: 'NE', 北東: 'NE',
   E: 'E', 東: 'E',
@@ -105,9 +109,28 @@ const COMPASS_ALIAS_MAP: Record<string, CompassPosition> = {
   SW: 'SW', 南西: 'SW',
   W: 'W', 西: 'W',
   NW: 'NW', 北西: 'NW',
-  C: 'C', 中央: 'C'
+  // 画面基準（TBLR / 上下左右）
+  T: 'N', TOP: 'N', 上: 'N',
+  B: 'S', BOTTOM: 'S', 下: 'S',
+  L: 'W', LEFT: 'W', 左: 'W',
+  R: 'E', RIGHT: 'E', 右: 'E',
+  TL: 'NW', LT: 'NW', 'TOP-LEFT': 'NW', 左上: 'NW',
+  TR: 'NE', RT: 'NE', 'TOP-RIGHT': 'NE', 右上: 'NE',
+  BL: 'SW', LB: 'SW', 'BOTTOM-LEFT': 'SW', 左下: 'SW',
+  BR: 'SE', RB: 'SE', 'BOTTOM-RIGHT': 'SE', 右下: 'SE',
+  // 中央
+  C: 'C', CENTER: 'C', M: 'C', MIDDLE: 'C', 中央: 'C', 中: 'C'
 };
+const GEOGRAPHIC_COMPASS_SET = new Set<string>([
+  'N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW',
+  '北', '北東', '東', '南東', '南', '南西', '西', '北西'
+]);
 const CARDINAL_SET = new Set<string>(['N', 'S', 'E', 'W']);
+
+const ROOM_SHAPE_MAP: Record<string, FloorRoomShape> = {
+  rect: 'rect', 長方形: 'rect', 四角: 'rect', 矩形: 'rect',
+  circle: 'circle', 円: 'circle', 円形: 'circle', 丸: 'circle'
+};
 
 const OPEN_DIR_MAP: Record<string, string> = {
   in: 'in', 内: 'in', 内開き: 'in',
@@ -144,6 +167,12 @@ const ITEM_SHAPE_MAP: Record<string, FloorItemShape> = {
 
 const EDGE_TYPE_SET = new Set<string>(['love', 'rival', 'ally', 'family', 'hostile', 'trust']);
 
+function isGeographicCompassRaw(raw?: string): boolean {
+  if (!raw) return false;
+  const trimmed = raw.trim();
+  return GEOGRAPHIC_COMPASS_SET.has(trimmed) || GEOGRAPHIC_COMPASS_SET.has(trimmed.toUpperCase());
+}
+
 function normalizeCompass(raw?: string): CompassPosition | undefined {
   if (!raw) return undefined;
   const trimmed = raw.trim();
@@ -158,18 +187,35 @@ function normalizeCardinal(raw?: string): CardinalDirection | undefined {
   return undefined;
 }
 
-function normalizeExplicitAttrValue(key: string, val: string): string {
+function normalizeExplicitAttrValue(
+  key: string,
+  val: string,
+  context: AttrContext,
+  geoTracker?: { used: boolean }
+): string {
   const lower = val.toLowerCase();
   switch (key) {
     case 'at':
     case 'dir':
     case 'wall':
+      if (geoTracker && isGeographicCompassRaw(val)) {
+        geoTracker.used = true;
+      }
       return normalizeCompass(val) ?? val;
-    case 'open':
-      return OPEN_DIR_MAP[lower] ?? OPEN_DIR_MAP[val] ?? val;
+    case 'open': {
+      const openMapped = OPEN_DIR_MAP[lower] ?? OPEN_DIR_MAP[val];
+      if (openMapped) return openMapped;
+      if (geoTracker && isGeographicCompassRaw(val)) {
+        geoTracker.used = true;
+      }
+      return val;
+    }
     case 'status':
       return STATUS_ALIAS_MAP[lower] ?? STATUS_ALIAS_MAP[val] ?? (val === '開放' ? 'open' : val);
     case 'shape':
+      if (context === 'room') {
+        return ROOM_SHAPE_MAP[lower] ?? ROOM_SHAPE_MAP[val] ?? val;
+      }
       return ITEM_SHAPE_MAP[lower] ?? ITEM_SHAPE_MAP[val] ?? val;
     case 'kind':
       return DOOR_KIND_MAP[lower] ?? DOOR_KIND_MAP[val] ?? val;
@@ -181,14 +227,18 @@ function normalizeExplicitAttrValue(key: string, val: string): string {
 /**
  * AttributeBlock AST ノードをキー・値マップへ変換する（キー省略時の値推論・日本語正規化を含む）
  */
-function extractAttributes(block?: AttributeBlock, context: AttrContext = 'person'): Record<string, string> {
+function extractAttributes(
+  block?: AttributeBlock,
+  context: AttrContext = 'person',
+  geoTracker?: { used: boolean }
+): Record<string, string> {
   const result: Record<string, string> = {};
   if (!block) return result;
 
   for (const entry of block.entries) {
     const val = normalizeAttrValue(entry.value);
     if (entry.key) {
-      result[entry.key] = normalizeExplicitAttrValue(entry.key, val);
+      result[entry.key] = normalizeExplicitAttrValue(entry.key, val, context, geoTracker);
       continue;
     }
 
@@ -198,9 +248,12 @@ function extractAttributes(block?: AttributeBlock, context: AttrContext = 'perso
       result.size = val;
       continue;
     }
-    // 2. 方位 (N..C / 北..中央)
+    // 2. 方位 (N..C / 北..中央 / T..BR / 上..右下)
     const compass = normalizeCompass(val);
     if (compass) {
+      if (geoTracker && isGeographicCompassRaw(val)) {
+        geoTracker.used = true;
+      }
       result[context === 'connection' ? 'dir' : 'at'] = compass;
       continue;
     }
@@ -220,7 +273,14 @@ function extractAttributes(block?: AttributeBlock, context: AttrContext = 'perso
       result.status = 'open';
       continue;
     }
-    // 5. 家具・図形シェイプ
+    // 5. 部屋・家具シェイプ
+    if (context === 'room') {
+      const roomShapeVal = ROOM_SHAPE_MAP[lower] ?? ROOM_SHAPE_MAP[val];
+      if (roomShapeVal) {
+        result.shape = roomShapeVal;
+        continue;
+      }
+    }
     if (context === 'item') {
       const shapeVal = ITEM_SHAPE_MAP[lower] ?? ITEM_SHAPE_MAP[val];
       if (shapeVal) {
@@ -241,7 +301,7 @@ function extractAttributes(block?: AttributeBlock, context: AttrContext = 'perso
     // 8. コンテキスト別フォールバック
     if (context === 'person') {
       result.role = val;
-    } else if (context === 'connection') {
+    } else if (context === 'connection' || context === 'door') {
       const doorKind = DOOR_KIND_MAP[lower] ?? DOOR_KIND_MAP[val];
       if (doorKind) {
         result.kind = doorKind;
@@ -271,9 +331,10 @@ function parseNoteDecl(
   stmt: NoteDecl,
   noteSeq: () => number,
   defaultRoomId?: string,
-  resolveTarget?: (rawTarget: string) => string
+  resolveTarget?: (rawTarget: string) => string,
+  geoTracker?: { used: boolean }
 ): NoteIR {
-  const attrs = extractAttributes(stmt.attrs, 'note');
+  const attrs = extractAttributes(stmt.attrs, 'note', geoTracker);
   const id = stmt.id ? stripNovelSyntax(stmt.id) : `note_${noteSeq()}`;
   const rawTarget = stmt.target !== undefined ? normalizeAttrValue(stmt.target) : undefined;
   const targetId = rawTarget !== undefined
@@ -888,9 +949,11 @@ function buildFloorIR(
   const notes: NoteIR[] = [];
 
   let windowSeq = 1;
+  let doorSeq = 1;
   let connSeq = 1;
   let edgeSeq = 1;
   let noteSeq = 1;
+  const geoTracker = { used: false };
 
   const resolveRoomId = (rawIdOrName: string): string => {
     const unquoted = normalizeAttrValue(rawIdOrName);
@@ -932,6 +995,7 @@ function buildFloorIR(
         gridW: 2,
         gridH: 2,
         windows: [],
+        doors: [],
         items: [],
         personIds: [],
         attributes: {}
@@ -969,6 +1033,10 @@ function buildFloorIR(
     if (attrs) {
       Object.assign(room.attributes, attrs);
       if (attrs.color !== undefined) room.color = attrs.color;
+      if (attrs.shape !== undefined) {
+        const mappedRoomShape = ROOM_SHAPE_MAP[attrs.shape.toLowerCase()] ?? ROOM_SHAPE_MAP[attrs.shape];
+        if (mappedRoomShape) room.shape = mappedRoomShape;
+      }
       const size = parseGridSize(attrs.size);
       if (size) {
         room.gridW = size.gridW;
@@ -987,7 +1055,8 @@ function buildFloorIR(
     const targetRoomId = attrs.in ?? roomId;
     if (!targetRoomId) return;
     const room = ensureRoom(targetRoomId);
-    const wall = normalizeCardinal(attrs.at ?? attrs.wall) ?? 'N';
+    const explicitWall = normalizeCardinal(attrs.at ?? attrs.wall);
+    const wall = explicitWall ?? 'N';
 
     let winId: string | undefined;
     let finalLabel: string | undefined = attrs.label;
@@ -1016,10 +1085,62 @@ function buildFloorIR(
       label: finalLabel,
       aliases: aliases.length > 0 ? aliases : undefined,
       wall,
+      explicitWall: Boolean(explicitWall),
       status: attrs.status,
       attributes: attrs
     };
     room.windows.push(win);
+  };
+
+  const attachExteriorDoor = (
+    roomId: string | undefined,
+    rawNames: string[],
+    attrs: Record<string, string>
+  ) => {
+    const targetRoomId = attrs.in ?? roomId;
+    if (!targetRoomId) return;
+    const room = ensureRoom(targetRoomId);
+    const explicitWall = normalizeCardinal(attrs.at ?? attrs.wall ?? attrs.dir);
+    const wall = explicitWall ?? 'S';
+
+    let doorId: string | undefined;
+    let finalLabel: string | undefined = attrs.label;
+    let aliases: string[] = [];
+
+    if (rawNames.length > 0) {
+      const decl = resolveDeclaredNames(rawNames);
+      if (decl.explicitId) {
+        doorId = decl.explicitId;
+        finalLabel = decl.displayName;
+        aliases = decl.aliases;
+      } else if (decl.isFirstQuoted && decl.isSingleToken) {
+        doorId = undefined;
+        finalLabel = decl.displayName;
+      } else {
+        doorId = stripNovelSyntax(decl.displayName);
+        finalLabel = attrs.label ?? decl.displayName;
+        aliases = decl.aliases;
+      }
+    }
+
+    const rawKind = attrs.kind ?? attrs.type;
+    const kind: FloorDoorKind =
+      (rawKind ? (DOOR_KIND_MAP[rawKind.toLowerCase()] ?? DOOR_KIND_MAP[rawKind]) : undefined) ?? 'door';
+
+    const door: FloorExteriorDoorIR = {
+      id: doorId ?? `ext_door_${doorSeq++}`,
+      roomId: room.id,
+      label: finalLabel,
+      aliases: aliases.length > 0 ? aliases : undefined,
+      wall,
+      explicitWall: Boolean(explicitWall),
+      kind,
+      open: attrs.open,
+      status: attrs.status,
+      attributes: attrs
+    };
+    if (!room.doors) room.doors = [];
+    room.doors.push(door);
   };
 
   const attachItem = (
@@ -1087,7 +1208,7 @@ function buildFloorIR(
   // 第1パス（前半）：すべての room 宣言とエイリアスを先に登録（他要素の in: 解決のため）
   for (const stmt of statements) {
     if (!isRoomDecl(stmt)) continue;
-    const attrs = extractAttributes(stmt.attrs, 'room');
+    const attrs = extractAttributes(stmt.attrs, 'room', geoTracker);
     const decl = resolveDeclaredNames(stmt.names);
     const rawRoomId = decl.explicitId ?? decl.displayName;
     const roomLabel = decl.explicitId
@@ -1102,23 +1223,27 @@ function buildFloorIR(
       const decl = resolveDeclaredNames(stmt.names);
       const roomId = resolveRoomId(decl.explicitId ?? decl.displayName);
       for (const inner of stmt.statements) {
-        if (isWindowDecl(inner)) {
-          attachWindow(roomId, inner.names, extractAttributes(inner.attrs, 'window'));
+        if (isDoorDecl(inner)) {
+          attachExteriorDoor(roomId, inner.names, extractAttributes(inner.attrs, 'door', geoTracker));
+        } else if (isWindowDecl(inner)) {
+          attachWindow(roomId, inner.names, extractAttributes(inner.attrs, 'window', geoTracker));
         } else if (isItemDecl(inner)) {
-          attachItem(roomId, inner.names, extractAttributes(inner.attrs, 'item'));
+          attachItem(roomId, inner.names, extractAttributes(inner.attrs, 'item', geoTracker));
         } else if (isPersonDecl(inner)) {
-          attachPerson(roomId, inner.names, extractAttributes(inner.attrs, 'person'));
+          attachPerson(roomId, inner.names, extractAttributes(inner.attrs, 'person', geoTracker));
         }
       }
+    } else if (isDoorDecl(stmt)) {
+      attachExteriorDoor(undefined, stmt.names, extractAttributes(stmt.attrs, 'door', geoTracker));
     } else if (isWindowDecl(stmt)) {
-      attachWindow(undefined, stmt.names, extractAttributes(stmt.attrs, 'window'));
+      attachWindow(undefined, stmt.names, extractAttributes(stmt.attrs, 'window', geoTracker));
     } else if (isItemDecl(stmt)) {
-      attachItem(undefined, stmt.names, extractAttributes(stmt.attrs, 'item'));
+      attachItem(undefined, stmt.names, extractAttributes(stmt.attrs, 'item', geoTracker));
     } else if (isPersonDecl(stmt)) {
-      attachPerson(undefined, stmt.names, extractAttributes(stmt.attrs, 'person'));
+      attachPerson(undefined, stmt.names, extractAttributes(stmt.attrs, 'person', geoTracker));
     } else if (!isNoteDecl(stmt) && !stmt.target && !stmt.arrow) {
       // 短縮人物宣言
-      attachPerson(undefined, stmt.names, extractAttributes(stmt.attrs, 'person'));
+      attachPerson(undefined, stmt.names, extractAttributes(stmt.attrs, 'person', geoTracker));
     }
   }
 
@@ -1129,13 +1254,13 @@ function buildFloorIR(
       const roomId = resolveRoomId(decl.explicitId ?? decl.displayName);
       for (const inner of stmt.statements) {
         if (isNoteDecl(inner)) {
-          const note = parseNoteDecl(inner, () => noteSeq++, roomId, resolveFloorTargetId);
+          const note = parseNoteDecl(inner, () => noteSeq++, roomId, resolveFloorTargetId, geoTracker);
           if (note.roomId) note.roomId = resolveRoomId(note.roomId);
           notes.push(note);
         }
       }
     } else if (isNoteDecl(stmt)) {
-      const note = parseNoteDecl(stmt, () => noteSeq++, undefined, resolveFloorTargetId);
+      const note = parseNoteDecl(stmt, () => noteSeq++, undefined, resolveFloorTargetId, geoTracker);
       if (note.roomId) {
         note.roomId = resolveRoomId(note.roomId);
       } else if (note.targetId) {
@@ -1148,10 +1273,10 @@ function buildFloorIR(
         }
       }
       notes.push(note);
-    } else if (!isWindowDecl(stmt) && !isItemDecl(stmt) && !isPersonDecl(stmt)) {
+    } else if (!isDoorDecl(stmt) && !isWindowDecl(stmt) && !isItemDecl(stmt) && !isPersonDecl(stmt)) {
       if (stmt.target && !stmt.arrow) {
         // 部屋同士の接続 (--): hall -- study : door [dir: N, open: in-left, status: locked]
-        const edgeAttrs = extractAttributes(stmt.edgeAttrs, 'connection');
+        const edgeAttrs = extractAttributes(stmt.edgeAttrs, 'connection', geoTracker);
         const fromRoom = ensureRoom(stmt.names[0]);
         const toRoom = ensureRoom(stmt.target);
 
@@ -1173,6 +1298,22 @@ function buildFloorIR(
           }
         }
 
+        // open 属性の拡張解決（部屋ID/名前・方向指定を in/out または N/S/E/W へ正規化）
+        let resolvedOpen = edgeAttrs.open;
+        if (resolvedOpen && !OPEN_DIR_MAP[resolvedOpen.toLowerCase()] && !OPEN_DIR_MAP[resolvedOpen]) {
+          const openRoomId = resolveRoomId(resolvedOpen);
+          if (openRoomId === fromRoom.id) {
+            resolvedOpen = 'out';
+          } else if (openRoomId === toRoom.id) {
+            resolvedOpen = 'in';
+          } else {
+            const openDirCardinal = normalizeCardinal(resolvedOpen);
+            if (openDirCardinal) {
+              resolvedOpen = openDirCardinal;
+            }
+          }
+        }
+
         const rawEdgeLabel = stmt.edgeLabel !== undefined ? normalizeAttrValue(stmt.edgeLabel) : undefined;
         connections.push({
           id: `c_${connSeq++}`,
@@ -1180,14 +1321,14 @@ function buildFloorIR(
           to: toRoom.id,
           kind,
           dir: normalizeCardinal(edgeAttrs.dir),
-          open: edgeAttrs.open,
+          open: resolvedOpen,
           status: edgeAttrs.status,
           label: rawEdgeLabel ?? edgeAttrs.label ?? fallbackConnLabel,
           attributes: edgeAttrs
         });
       } else if (stmt.arrow && stmt.target) {
         // 動線・視線矢印
-        const edgeAttrs = extractAttributes(stmt.edgeAttrs, 'edge');
+        const edgeAttrs = extractAttributes(stmt.edgeAttrs, 'edge', geoTracker);
         const fromId = resolveFloorTargetId(stmt.names[0]);
         const toId = resolveFloorTargetId(stmt.target);
         const rawEdgeLabel = stmt.edgeLabel !== undefined ? normalizeAttrValue(stmt.edgeLabel) : undefined;
@@ -1227,6 +1368,14 @@ function buildFloorIR(
     }
   }
 
+  // 方位コンパスの表示可否を決定（auto 時は東西南北表記の使用有無で自動判定）
+  const showCompass =
+    metadata.compass === true
+      ? true
+      : metadata.compass === false
+        ? false
+        : geoTracker.used;
+
   return {
     kind: 'floor',
     metadata,
@@ -1236,6 +1385,7 @@ function buildFloorIR(
     unions: [],
     rooms,
     connections,
-    notes
+    notes,
+    showCompass
   };
 }

@@ -500,3 +500,72 @@ b --> c : 対峙
     expect(spline.segments.length).toBeGreaterThanOrEqual(2);
   });
 });
+
+describe('floor Phase 1: TBLR directions, compass control, exterior doors, and wall kind', () => {
+  it('TBLR / 上下左右のみの指定では compass: auto によりコンパスが自動非表示になる', async () => {
+    const dsl = `floor
+room hall "ホール" [2x2] {
+  door "玄関" [at: B, open: in, status: locked]
+  window "上窓" [at: T]
+  item "ソファ" [at: TL]
+  person "アリス" [at: BR]
+}
+room study "書斎" [2x2]
+hall -- study : door [dir: R, open: study]
+`;
+    const ir = parse(dsl);
+    expect(ir.showCompass).toBe(false);
+    expect(ir.rooms[0].doors).toHaveLength(1);
+    expect(ir.rooms[0].doors![0]).toMatchObject({ label: '玄関', wall: 'S', open: 'in', status: 'locked' });
+    expect(ir.connections[0]).toMatchObject({ dir: 'E', open: 'in' });
+
+    const svg = await render(dsl);
+    expect(svg).not.toContain('nd-floor-compass');
+    expect(svg).toContain('玄関');
+    expect(svg).toContain('nd-door-door');
+  });
+
+  it('東西南北表記を含む場合または compass: true でコンパスが表示され、compass: false で強制非表示になる', async () => {
+    const geoDsl = `floor
+room hall "ホール" [2x2]
+room study "書斎" [2x2]
+hall -- study : door [dir: N]
+`;
+    expect(await render(geoDsl)).toContain('nd-floor-compass');
+
+    const forceOff = `---
+compass: false
+---
+${geoDsl}`;
+    expect(await render(forceOff)).not.toContain('nd-floor-compass');
+
+    const forceOn = `---
+compass: true
+---
+floor
+room hall "ホール" [2x2] {
+  door "玄関" [at: B]
+}
+`;
+    expect(await render(forceOn)).toContain('nd-floor-compass');
+  });
+
+  it('open: <部屋名>・open: T/B/L/R で開き方向を制御でき、kind: wall はドアを描画しない', async () => {
+    const dsl = `floor
+room hall "ホール" [2x2]
+room study "書斎" [2x2]
+room storage "物置" [2x2]
+hall -- study : door [dir: T, open: hall]
+hall -- storage : wall [dir: R]
+`;
+    const ir = parse(dsl);
+    expect(ir.connections[0].open).toBe('out');
+    const pos = await layout(ir);
+    // hall -- study のみドア化され、wall はドア化されない
+    expect(pos.doors).toHaveLength(1);
+    expect(pos.doors[0].swingDir).toBe('S');
+
+    const svg = await render(dsl);
+    expect(svg).not.toContain('nd-door-wall');
+  });
+});

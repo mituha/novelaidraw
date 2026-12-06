@@ -206,9 +206,14 @@ export const SYNTAX_CHEATSHEET: CheatsheetSection[] = [
         description: 'サイズ（幅x高さ）と室内要素をまとめて定義'
       },
       {
+        label: '外部ドア（玄関等）',
+        snippet: 'door 玄関 [B, in, locked]',
+        description: '部屋の外壁に玄関や勝手口などの出入口を配置'
+      },
+      {
         label: '窓',
         snippet: 'window 北窓 [N, locked]',
-        description: '指定方角の壁に窓と施錠/開放状態を配置'
+        description: '指定方向の壁に窓と施錠/開放状態を配置'
       },
       {
         label: '家具・印',
@@ -232,7 +237,18 @@ export const SYNTAX_CHEATSHEET: CheatsheetSection[] = [
       }
     ],
     keywords: [
-      kwGroup('室内9方位', [
+      kwGroup('画面基準9方位（TBLR）', [
+        { value: 'T', description: '上（画面基準）' },
+        { value: 'TR', description: '右上（画面基準）' },
+        { value: 'R', description: '右（画面基準）' },
+        { value: 'BR', description: '右下（画面基準）' },
+        { value: 'B', description: '下（画面基準）' },
+        { value: 'BL', description: '左下（画面基準）' },
+        { value: 'L', description: '左（画面基準）' },
+        { value: 'TL', description: '左上（画面基準）' },
+        { value: 'C', description: '中央' }
+      ]),
+      kwGroup('東西南北9方位（NESW）', [
         { value: 'N', description: '北（上）' },
         { value: 'NE', description: '北東（右上）' },
         { value: 'E', description: '東（右）' },
@@ -240,8 +256,7 @@ export const SYNTAX_CHEATSHEET: CheatsheetSection[] = [
         { value: 'S', description: '南（下）' },
         { value: 'SW', description: '南西（左下）' },
         { value: 'W', description: '西（左）' },
-        { value: 'NW', description: '北西（左上）' },
-        { value: 'C', description: '中央' }
+        { value: 'NW', description: '北西（左上）' }
       ]),
       kwGroup('家具図形', [
         { value: 'rect', description: '長方形（机・棚など）' },

@@ -43,6 +43,7 @@ export const NOVELAIDRAW_MONARCH_LANGUAGE: MonarchLanguageDefinition = {
     'plot',
     'group',
     'room',
+    'door',
     'window',
     'item',
     'person',
@@ -106,7 +107,7 @@ export const NOVELAIDRAW_MONARCH_LANGUAGE: MonarchLanguageDefinition = {
       [/-?[0-9]+(\.[0-9]+)?/, 'number'],
       [/[{}\[\]]/, 'delimiter.bracket'],
       [/[:,;]/, 'delimiter'],
-      [/\b(relation|family|floor|plot|group|room|window|item|person|note|for|scene|who|flag|thread|when|where|what|why|how)\b/, 'keyword'],
+      [/\b(relation|family|floor|plot|group|room|door|window|item|person|note|for|scene|who|flag|thread|when|where|what|why|how)\b/, 'keyword'],
       [/[a-zA-Z_][a-zA-Z0-9_]*/, 'identifier']
     ],
     frontmatter: [

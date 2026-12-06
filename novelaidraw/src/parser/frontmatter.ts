@@ -301,6 +301,34 @@ export function extractFrontmatter(input: string): FrontmatterResult {
     }
   }
 
+  const rawCompass = record.compass ?? record['方位'] ?? record['コンパス'];
+  if (rawCompass !== undefined && rawCompass !== null) {
+    if (typeof rawCompass === 'boolean') {
+      metadata.compass = rawCompass;
+    } else {
+      const compassKey = String(rawCompass).trim().toLowerCase();
+      if (compassKey === 'auto' || compassKey === '自動') {
+        metadata.compass = 'auto';
+      } else if (['true', 'on', 'show', 'yes', '表示'].includes(compassKey)) {
+        metadata.compass = true;
+      } else if (['false', 'off', 'hide', 'none', 'no', '非表示'].includes(compassKey)) {
+        metadata.compass = false;
+      } else {
+        const compassLine = findYamlKeyLine(yamlText, ['compass', '方位', 'コンパス'], yamlStartLine);
+        throw new NovelaidrawError([
+          createDiagnostic(
+            input,
+            'frontmatter',
+            compassLine,
+            1,
+            `未対応の compass 指定です: "${String(rawCompass)}"`,
+            'compass には auto（自動）/ true（表示）/ false（非表示）のいずれかを指定してください。'
+          )
+        ]);
+      }
+    }
+  }
+
   return {
     metadata,
     body,

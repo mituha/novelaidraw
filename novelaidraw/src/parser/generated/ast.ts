@@ -32,6 +32,9 @@ export type NovelaidrawKeywordNames =
     | "==>"
     | "["
     | "]"
+    | "bottom-left"
+    | "bottom-right"
+    | "door"
     | "family"
     | "floor"
     | "for"
@@ -45,6 +48,8 @@ export type NovelaidrawKeywordNames =
     | "person"
     | "relation"
     | "room"
+    | "top-left"
+    | "top-right"
     | "who"
     | "window"
     | "{"
@@ -53,7 +58,7 @@ export type NovelaidrawKeywordNames =
 export type NovelaidrawTokenNames = NovelaidrawTerminalNames | NovelaidrawKeywordNames;
 
 export interface AttributeBlock extends langium.AstNode {
-    readonly $container: FamilyEntityStatement | FloorEntityStatement | GroupDecl | ItemDecl | NoteDecl | PersonDecl | RelationEntityStatement | RoomDecl | WhoDecl | WindowDecl;
+    readonly $container: DoorDecl | FamilyEntityStatement | FloorEntityStatement | GroupDecl | ItemDecl | NoteDecl | PersonDecl | RelationEntityStatement | RoomDecl | WhoDecl | WindowDecl;
     readonly $type: 'AttributeBlock';
     entries: Array<AttributeEntry>;
 }
@@ -84,10 +89,10 @@ export function isAttributeEntry(item: unknown): item is AttributeEntry {
     return reflection.isInstance(item, AttributeEntry.$type);
 }
 
-export type AttrValue = IdentifierOrKeyword | OpenDirection | string;
+export type AttrValue = DirectionHyphen | IdentifierOrKeyword | OpenDirection | string;
 
 export function isAttrValue(item: unknown): item is AttrValue {
-    return isIdentifierOrKeyword(item) || isOpenDirection(item) || (typeof item === 'string' && (/"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/.test(item) || /[0-9]+x[0-9]+/.test(item) || /-?[0-9]+(\.[0-9]+)?/.test(item)));
+    return isIdentifierOrKeyword(item) || isOpenDirection(item) || isDirectionHyphen(item) || (typeof item === 'string' && (/"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/.test(item) || /[0-9]+x[0-9]+/.test(item) || /-?[0-9]+(\.[0-9]+)?/.test(item)));
 }
 
 export type Diagram = FamilyDiagram | FloorDiagram | RelationDiagram;
@@ -98,6 +103,29 @@ export const Diagram = {
 
 export function isDiagram(item: unknown): item is Diagram {
     return reflection.isInstance(item, Diagram.$type);
+}
+
+export type DirectionHyphen = 'bottom-left' | 'bottom-right' | 'top-left' | 'top-right';
+
+export function isDirectionHyphen(item: unknown): item is DirectionHyphen {
+    return item === 'top-left' || item === 'top-right' || item === 'bottom-left' || item === 'bottom-right';
+}
+
+export interface DoorDecl extends langium.AstNode {
+    readonly $container: FloorDiagram | RoomDecl;
+    readonly $type: 'DoorDecl';
+    attrs?: AttributeBlock;
+    names: Array<NodeRef>;
+}
+
+export const DoorDecl = {
+    $type: 'DoorDecl',
+    attrs: 'attrs',
+    names: 'names'
+} as const;
+
+export function isDoorDecl(item: unknown): item is DoorDecl {
+    return reflection.isInstance(item, DoorDecl.$type);
 }
 
 export interface FamilyDiagram extends langium.AstNode {
@@ -190,7 +218,7 @@ export function isFloorEntityStatement(item: unknown): item is FloorEntityStatem
     return reflection.isInstance(item, FloorEntityStatement.$type);
 }
 
-export type FloorStatement = FloorEntityStatement | ItemDecl | NoteDecl | PersonDecl | RoomDecl | WindowDecl;
+export type FloorStatement = DoorDecl | FloorEntityStatement | ItemDecl | NoteDecl | PersonDecl | RoomDecl | WindowDecl;
 
 export const FloorStatement = {
     $type: 'FloorStatement'
@@ -219,10 +247,10 @@ export function isGroupDecl(item: unknown): item is GroupDecl {
     return reflection.isInstance(item, GroupDecl.$type);
 }
 
-export type IdentifierOrKeyword = 'family' | 'floor' | 'group' | 'item' | 'note' | 'person' | 'relation' | 'room' | 'who' | 'window' | string;
+export type IdentifierOrKeyword = 'door' | 'family' | 'floor' | 'group' | 'item' | 'note' | 'person' | 'relation' | 'room' | 'who' | 'window' | string;
 
 export function isIdentifierOrKeyword(item: unknown): item is IdentifierOrKeyword {
-    return item === 'room' || item === 'window' || item === 'item' || item === 'person' || item === 'who' || item === 'note' || item === 'group' || item === 'relation' || item === 'family' || item === 'floor' || (typeof item === 'string' && (/[0-9]*[a-zA-Z_|｜《\u3040-\u309f\u30a0-\u30ff\uff65-\uff9f\u4e00-\u9fcf\u3400-\u4dbf々〇][a-zA-Z0-9_|｜《》\u3040-\u309f\u30a0-\u30ff\uff65-\uff9f\u4e00-\u9fcf\u3400-\u4dbf々〇]*/.test(item)));
+    return item === 'room' || item === 'door' || item === 'window' || item === 'item' || item === 'person' || item === 'who' || item === 'note' || item === 'group' || item === 'relation' || item === 'family' || item === 'floor' || (typeof item === 'string' && (/[0-9]*[a-zA-Z_|｜《\u3040-\u309f\u30a0-\u30ff\uff65-\uff9f\u4e00-\u9fcf\u3400-\u4dbf々〇][a-zA-Z0-9_|｜《》\u3040-\u309f\u30a0-\u30ff\uff65-\uff9f\u4e00-\u9fcf\u3400-\u4dbf々〇]*/.test(item)));
 }
 
 export interface ItemDecl extends langium.AstNode {
@@ -384,7 +412,7 @@ export function isRoomDecl(item: unknown): item is RoomDecl {
     return reflection.isInstance(item, RoomDecl.$type);
 }
 
-export type RoomInnerStatement = ItemDecl | NoteDecl | PersonDecl | WindowDecl;
+export type RoomInnerStatement = DoorDecl | ItemDecl | NoteDecl | PersonDecl | WindowDecl;
 
 export const RoomInnerStatement = {
     $type: 'RoomInnerStatement'
@@ -432,6 +460,7 @@ export type NovelaidrawAstType = {
     AttributeBlock: AttributeBlock
     AttributeEntry: AttributeEntry
     Diagram: Diagram
+    DoorDecl: DoorDecl
     FamilyDiagram: FamilyDiagram
     FamilyEntityStatement: FamilyEntityStatement
     FamilyStatement: FamilyStatement
@@ -482,6 +511,21 @@ export class NovelaidrawAstReflection extends langium.AbstractAstReflection {
             properties: {
             },
             superTypes: []
+        },
+        DoorDecl: {
+            name: DoorDecl.$type,
+            properties: {
+                attrs: {
+                    name: DoorDecl.attrs,
+                    optional: true
+                },
+                names: {
+                    name: DoorDecl.names,
+                    defaultValue: [],
+                    optional: true
+                }
+            },
+            superTypes: [FloorStatement.$type, RoomInnerStatement.$type]
         },
         FamilyDiagram: {
             name: FamilyDiagram.$type,

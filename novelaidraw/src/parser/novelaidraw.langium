@@ -55,7 +55,7 @@ FamilyEntityStatement:
     );
 
 FloorStatement:
-    RoomDecl | WindowDecl | ItemDecl | PersonDecl | NoteDecl | FloorEntityStatement;
+    RoomDecl | DoorDecl | WindowDecl | ItemDecl | PersonDecl | NoteDecl | FloorEntityStatement;
 
 RoomDecl:
     'room' names+=NodeRef (','? names+=NodeRef)* (attrs=AttributeBlock)? (
@@ -64,7 +64,14 @@ RoomDecl:
     );
 
 RoomInnerStatement:
-    WindowDecl | ItemDecl | PersonDecl | NoteDecl;
+    DoorDecl | WindowDecl | ItemDecl | PersonDecl | NoteDecl;
+
+DoorDecl:
+    'door' (names+=NodeRef (','? names+=NodeRef)*)? (
+        (attrs=AttributeBlock ';'+)
+        | (';'* attrs=PropertyBlock ';'*)
+        | ';'+
+    );
 
 WindowDecl:
     'window' (names+=NodeRef (','? names+=NodeRef)*)? (
@@ -135,13 +142,16 @@ ExplicitAttributeEntry infers AttributeEntry:
     key=IdentifierOrKeyword ':' value=AttrValue;
 
 AttrValue returns string:
-    STRING | IdentifierOrKeyword | OpenDirection | DIM_LIT | NUMBER_LIT;
+    STRING | IdentifierOrKeyword | OpenDirection | DirectionHyphen | DIM_LIT | NUMBER_LIT;
 
 OpenDirection returns string:
     'in-left' | 'in-right' | 'out-left' | 'out-right';
 
+DirectionHyphen returns string:
+    'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+
 IdentifierOrKeyword returns string:
-    ID | 'room' | 'window' | 'item' | 'person' | 'who' | 'note' | 'group' | 'relation' | 'family' | 'floor';
+    ID | 'room' | 'door' | 'window' | 'item' | 'person' | 'who' | 'note' | 'group' | 'relation' | 'family' | 'floor';
 
 hidden terminal WS: /\s+/;
 hidden terminal SL_COMMENT: /\/\/[^\n\r]*/;

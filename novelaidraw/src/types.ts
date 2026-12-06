@@ -80,6 +80,8 @@ export interface DiagramMetadata {
   groupBy?: PlotGroupBy;
   order?: PlotOrderMode;
   padding?: number;
+  /** 間取り図の方位コンパス表示設定 ('auto': 東西南北表記使用時のみ表示 [既定], true: 強制表示, false: 非表示) */
+  compass?: 'auto' | boolean;
 }
 
 /**
@@ -150,9 +152,33 @@ export interface FloorWindowIR {
   label?: string;
   aliases?: string[];
   wall: CardinalDirection;
+  /** ユーザーが wall / at を明示指定したかどうか（円形部屋の円周スロット配置判定用） */
+  explicitWall?: boolean;
   status?: string;
   attributes: Record<string, string>;
 }
+
+/**
+ * 間取り図の外向き出入口（外部ドア・玄関等）の中間表現 (IR)
+ */
+export interface FloorExteriorDoorIR {
+  id: string;
+  roomId: string;
+  label?: string;
+  aliases?: string[];
+  wall: CardinalDirection;
+  /** ユーザーが wall / at を明示指定したかどうか */
+  explicitWall?: boolean;
+  kind: FloorDoorKind;
+  open?: string;
+  status?: string;
+  attributes: Record<string, string>;
+}
+
+/**
+ * 間取り図の部屋形状種別
+ */
+export type FloorRoomShape = 'rect' | 'circle';
 
 /**
  * 間取り図の家具・任意図形の中間表現 (IR)
@@ -177,8 +203,10 @@ export interface FloorRoomIR {
   aliases?: string[];
   gridW: number;
   gridH: number;
+  shape?: FloorRoomShape;
   color?: string;
   windows: FloorWindowIR[];
+  doors?: FloorExteriorDoorIR[];
   items: FloorItemIR[];
   personIds: string[];
   attributes: Record<string, string>;
@@ -414,6 +442,8 @@ export interface GraphIR {
   connections: FloorConnectionIR[];
   notes: NoteIR[];
   plot?: PlotIR;
+  /** 間取り図で方位コンパスを描画するかどうか */
+  showCompass?: boolean;
 }
 
 /**
@@ -817,4 +847,6 @@ export interface PositionedGraph {
   items: PositionedFloorItem[];
   notes: PositionedNote[];
   plot?: PositionedPlot;
+  /** 間取り図で方位コンパスを描画するかどうか */
+  showCompass?: boolean;
 }

@@ -316,35 +316,8 @@ export function layoutFloorDiagram(
     roomPosMap.set(roomIr.id, pos);
   }
 
-  // 窓配置（各部屋・各壁で複数ある場合は均等割り）
+  // 窓・外部ドア配置（各部屋・各壁で複数ある場合は窓と外部ドアをまとめて均等割り）
   const windows: PositionedFloorWindow[] = [];
-  for (const rPos of rooms) {
-    const byWall = new Map<CardinalDirection, typeof rPos.room.windows>();
-    for (const w of rPos.room.windows) {
-      const list = byWall.get(w.wall) ?? [];
-      list.push(w);
-      byWall.set(w.wall, list);
-    }
-
-    for (const [wall, list] of byWall.entries()) {
-      const len = 42;
-      for (let i = 0; i < list.length; i++) {
-        const ratio = (i + 1) / (list.length + 1);
-        const w = list[i];
-        if (wall === 'N' || wall === 'S') {
-          const wx = rPos.x + rPos.width * ratio - len / 2;
-          const wy = wall === 'N' ? rPos.y : rPos.y + rPos.height;
-          windows.push({ id: w.id, window: w, x: wx, y: wy, length: len, wall });
-        } else {
-          const wx = wall === 'W' ? rPos.x : rPos.x + rPos.width;
-          const wy = rPos.y + Math.max(46, rPos.height * ratio) - len / 2;
-          windows.push({ id: w.id, window: w, x: wx, y: wy, length: len, wall });
-        }
-      }
-    }
-  }
-
-  // 共有壁検出とドア配置
   const doors: PositionedFloorDoor[] = [];
   const doorPointByRoomPair = new Map<string, Point2D>();
   const extraEdges: PositionedEdge[] = [];
@@ -357,7 +330,114 @@ export function layoutFloorDiagram(
     roomDoorWalls.set(roomId, set);
   };
 
+  const resolveSwingDir = (
+    open: string | undefined,
+    orientation: 'H' | 'V',
+    defaultInward: CardinalDirection,
+    defaultOutward: CardinalDirection
+  ): CardinalDirection => {
+    if (orientation === 'H' && (open === 'N' || open === 'S')) return open;
+    if (orientation === 'V' && (open === 'E' || open === 'W')) return open;
+    return open?.startsWith('out') ? defaultOutward : defaultInward;
+  };
+
+  const pushDoorArcBox = (door: PositionedFloorDoor) => {
+    const arcBox: BoxRect =
+      door.orientation === 'H'
+        ? {
+            x: door.x - door.width / 2 - 4,
+            y: door.swingDir === 'N' ? door.y - door.width - 4 : door.y - 4,
+            width: door.width + 8,
+            height: door.width + 8
+          }
+        : {
+            x: door.swingDir === 'W' ? door.x - door.width - 4 : door.x - 4,
+            y: door.y - door.width / 2 - 4,
+            width: door.width + 8,
+            height: door.width + 8
+          };
+    doorArcBoxes.push(arcBox);
+  };
+
+  for (const rPos of rooms) {
+    type WallFixture =
+      | { kind: 'window'; win: typeof rPos.room.windows[number] }
+      | { kind: 'door'; extDoor: NonNullable<typeof rPos.room.doors>[number] };
+    const byWall = new Map<CardinalDirection, WallFixture[]>();
+    for (const w of rPos.room.windows) {
+      const list = byWall.get(w.wall) ?? [];
+      list.push({ kind: 'window', win: w });
+      byWall.set(w.wall, list);
+    }
+    for (const d of rPos.room.doors ?? []) {
+      const list = byWall.get(d.wall) ?? [];
+      list.push({ kind: 'door', extDoor: d });
+      byWall.set(d.wall, list);
+    }
+
+    for (const [wall, list] of byWall.entries()) {
+      for (let i = 0; i < list.length; i++) {
+        const ratio = (i + 1) / (list.length + 1);
+        const item = list[i];
+        if (item.kind === 'window') {
+          const w = item.win;
+          const len = 42;
+          if (wall === 'N' || wall === 'S') {
+            const wx = rPos.x + rPos.width * ratio - len / 2;
+            const wy = wall === 'N' ? rPos.y : rPos.y + rPos.height;
+            windows.push({ id: w.id, window: w, x: wx, y: wy, length: len, wall });
+          } else {
+            const wx = wall === 'W' ? rPos.x : rPos.x + rPos.width;
+            const wy = rPos.y + Math.max(46, rPos.height * ratio) - len / 2;
+            windows.push({ id: w.id, window: w, x: wx, y: wy, length: len, wall });
+          }
+        } else {
+          const ext = item.extDoor;
+          if (ext.kind === 'wall') continue;
+          const doorWidth = ext.kind === 'double' ? 44 : 34;
+          const orientation: 'H' | 'V' = wall === 'N' || wall === 'S' ? 'H' : 'V';
+          const hingeSide: 'start' | 'end' = ext.open?.includes('right') ? 'end' : 'start';
+          const swingDir = resolveSwingDir(ext.open, orientation, oppositeDir(wall), wall);
+          const dx = orientation === 'H'
+            ? rPos.x + rPos.width * ratio
+            : (wall === 'W' ? rPos.x : rPos.x + rPos.width);
+          const dy = orientation === 'H'
+            ? (wall === 'N' ? rPos.y : rPos.y + rPos.height)
+            : rPos.y + Math.max(52, rPos.height * ratio);
+
+          if (swingDir === oppositeDir(wall)) {
+            markDoorWall(rPos.id, wall);
+          }
+          const door: PositionedFloorDoor = {
+            id: ext.id,
+            connection: {
+              id: ext.id,
+              from: rPos.id,
+              to: '__outside__',
+              kind: ext.kind,
+              dir: wall,
+              open: ext.open,
+              status: ext.status,
+              label: ext.label,
+              attributes: ext.attributes
+            },
+            x: dx,
+            y: dy,
+            width: doorWidth,
+            orientation,
+            swingDir,
+            hingeSide
+          };
+          doors.push(door);
+          pushDoorArcBox(door);
+        }
+      }
+    }
+  }
+
+  // 共有壁検出と部屋間ドア配置
   for (const conn of ir.connections) {
+    if (conn.kind === 'wall') continue;
     const rFrom = roomPosMap.get(conn.from);
     const rTo = roomPosMap.get(conn.to);
     if (!rFrom || !rTo) continue;
@@ -368,7 +448,6 @@ export function layoutFloorDiagram(
 
     const hingeSide: 'start' | 'end' =
       conn.open?.includes('right') ? 'end' : 'start';
-    const openOutward = conn.open?.startsWith('out') ?? false;
 
     // 水平共有壁（上または下）
     const overlapXStart = Math.max(rFrom.x, rTo.x);
@@ -385,7 +464,7 @@ export function layoutFloorDiagram(
           y: rFrom.y,
           width: doorWidth,
           orientation: 'H',
-          swingDir: openOutward ? 'S' : 'N',
+          swingDir: resolveSwingDir(conn.open, 'H', 'N', 'S'),
           hingeSide
         };
       } else if (Math.abs((rFrom.y + rFrom.height) - rTo.y) < eps) {
@@ -399,7 +478,7 @@ export function layoutFloorDiagram(
           y: rTo.y,
           width: doorWidth,
           orientation: 'H',
-          swingDir: openOutward ? 'N' : 'S',
+          swingDir: resolveSwingDir(conn.open, 'H', 'S', 'N'),
           hingeSide
         };
       }
@@ -423,7 +502,7 @@ export function layoutFloorDiagram(
             y: clampedMidY,
             width: doorWidth,
             orientation: 'V',
-            swingDir: openOutward ? 'W' : 'E',
+            swingDir: resolveSwingDir(conn.open, 'V', 'E', 'W'),
             hingeSide
           };
         } else if (Math.abs(rFrom.x - (rTo.x + rTo.width)) < eps) {
@@ -437,7 +516,7 @@ export function layoutFloorDiagram(
             y: clampedMidY,
             width: doorWidth,
             orientation: 'V',
-            swingDir: openOutward ? 'E' : 'W',
+            swingDir: resolveSwingDir(conn.open, 'V', 'W', 'E'),
             hingeSide
           };
         }
@@ -448,21 +527,7 @@ export function layoutFloorDiagram(
       doors.push(door);
       doorPointByRoomPair.set(`${conn.from}::${conn.to}`, { x: door.x, y: door.y });
       doorPointByRoomPair.set(`${conn.to}::${conn.from}`, { x: door.x, y: door.y });
-      const arcBox: BoxRect =
-        door.orientation === 'H'
-          ? {
-              x: door.x - door.width / 2 - 4,
-              y: door.swingDir === 'N' ? door.y - door.width - 4 : door.y - 4,
-              width: door.width + 8,
-              height: door.width + 8
-            }
-          : {
-              x: door.swingDir === 'W' ? door.x - door.width - 4 : door.x - 4,
-              y: door.y - door.width / 2 - 4,
-              width: door.width + 8,
-              height: door.width + 8
-            };
-      doorArcBoxes.push(arcBox);
+      pushDoorArcBox(door);
     } else {
       // 離れた部屋同士の接続は破線通路エッジにフォールバック
       extraEdges.push({
@@ -777,13 +842,19 @@ export function layoutFloorDiagram(
     padding
   );
 
+  const showCompass = ir.showCompass ?? false;
   // 右上コンパス表示用の最低幅余白も考慮
-  let maxX = Math.max(360, noteMaxW, originX + (maxGx - minGx) * CELL_W + padding + 40);
+  const compassRightExtra = showCompass ? 40 : 0;
+  let maxX = Math.max(360, noteMaxW, originX + (maxGx - minGx) * CELL_W + padding + compassRightExtra);
   let maxY = Math.max(240, noteMaxH, originY + (maxGy - minGy) * CELL_H + padding);
 
   for (const d of doors) {
     maxX = Math.max(maxX, d.x + 60);
     maxY = Math.max(maxY, d.y + 60);
+    if (d.labelBox) {
+      maxX = Math.max(maxX, d.labelBox.x + d.labelBox.width + padding);
+      maxY = Math.max(maxY, d.labelBox.y + d.labelBox.height + padding);
+    }
   }
 
   const titleOffset = ir.metadata.title ? 28 : 0;
@@ -804,6 +875,7 @@ export function layoutFloorDiagram(
     windows,
     doors,
     items,
-    notes
+    notes,
+    showCompass
   };
 }

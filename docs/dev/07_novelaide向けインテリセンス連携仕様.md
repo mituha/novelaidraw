@@ -38,14 +38,15 @@ flowchart LR
 
 ## 2. 公開 API とデータ構造（`intellisense.ts` & `monarch.ts`）
 
-### 2.1 Markdown コードブロック抽出（`novelaidraw` / `ndraw`）
+### 2.1 Markdown コードブロック抽出（`novelaid` / `novel` / `novelaidraw` / `ndraw`）
 
 小説設定ノートなどの Markdown ファイル内では、1 ファイル中に通常の文章・他言語の図（`mermaid` 等）・複数の `novelaidraw` コードブロックが混在します。
 
 | API / 型 | 役割・戻り値 |
 | :--- | :--- |
+| `NOVELAIDRAW_CODE_BLOCK_LANGUAGES` | インテリセンス対象の Markdown コードブロック言語名一覧（`['novelaid', 'novel', 'novelaidraw', 'ndraw']`） |
 | `MarkdownCodeBlock` | `{ language, code, fenceStartLine, contentStartLine, contentEndLine, closed }` |
-| `findNovelaidrawBlocksInMarkdown(markdown)` | ```` ```novelaidraw ```` / ```` ```ndraw ````（`~~~` フェンスも可）のブロックをすべて抽出。入力途中の未閉鎖ブロックも `closed: false` として扱う |
+| `findNovelaidrawBlocksInMarkdown(markdown)` | ```` ```novelaid ```` / ```` ```novel ```` / ```` ```novelaidraw ```` / ```` ```ndraw ````（`~~~` フェンスや後ろに属性メタ文字列が付くケースも可）のブロックをすべて抽出。入力途中の未閉鎖ブロックも `closed: false` として扱う |
 | `findNovelaidrawBlockAtLine(markdown, line1Based)` | 指定された 1 始まり行番号が `contentStartLine` 〜 `contentEndLine` 内にあるブロックを返す（範囲外なら `undefined`） |
 
 ### 2.2 エラー耐性付きシンボル抽出（`extractSymbols`）

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  NOVELAIDRAW_CODE_BLOCK_LANGUAGES,
   NOVELAIDRAW_FILE_EXTENSIONS,
   NOVELAIDRAW_LANGUAGE_CONFIGURATION,
   NOVELAIDRAW_LANGUAGE_ID,
@@ -109,6 +110,44 @@ alice === bob
       source: 'novelaidraw'
     });
     expect(markers[0].message).toContain('💡');
+  });
+
+  it('novel および novelaid コードブロック（属性付き含む）でも抽出・補完・ホバー・診断が動作する', () => {
+    expect(NOVELAIDRAW_CODE_BLOCK_LANGUAGES).toEqual(['novelaid', 'novel', 'novelaidraw', 'ndraw']);
+
+    const md = `# 執筆ノート
+
+\`\`\`novel
+relation
+alice "アリス" [名探偵]
+bob "ボブ" [助手]
+alice --> 
+\`\`\`
+
+\`\`\`novelaid theme=light
+floor
+room hall "ホール" [circle] {
+  door "玄関" [at: B]
+}
+\`\`\`
+`;
+    const blocks = findNovelaidrawBlocksInMarkdown(md);
+    expect(blocks).toHaveLength(2);
+    expect(blocks[0].language).toBe('novel');
+    expect(blocks[1].language).toBe('novelaid');
+
+    // novel ブロック内の補完（7行目: "alice --> " の末尾）
+    const completions = getMarkdownCompletions(md, 7, 11);
+    expect(completions.some((c) => c.label.includes('ボブ') || c.insertText === 'bob' || c.insertText === 'ボブ')).toBe(true);
+
+    // novelaid ブロック内のホバー（12行目: "room hall ..." の "room"）
+    const hover = getMarkdownHoverInfo(md, 12, 2);
+    expect(hover?.title).toContain('room');
+
+    // novel ブロックの構文エラー（未完成の矢印行）が Markdown 全体行番号で診断される
+    const diags = validateMarkdown(md);
+    expect(diags.length).toBeGreaterThanOrEqual(1);
+    expect(diags[0].line).toBe(7);
   });
 });
 

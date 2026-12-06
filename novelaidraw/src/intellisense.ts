@@ -84,10 +84,20 @@ export interface MonacoMarkerData {
   source: 'novelaidraw';
 }
 
-const TARGET_BLOCK_LANGUAGES = new Set(['novelaidraw', 'ndraw']);
+/**
+ * Markdown 内で novelaidraw インテリセンスの対象とするフェンスコードブロック言語名一覧
+ */
+export const NOVELAIDRAW_CODE_BLOCK_LANGUAGES = [
+  'novelaid',
+  'novel',
+  'novelaidraw',
+  'ndraw'
+] as const;
+
+const TARGET_BLOCK_LANGUAGES = new Set<string>(NOVELAIDRAW_CODE_BLOCK_LANGUAGES);
 
 /**
- * Markdown テキストから `novelaidraw` / `ndraw` フェンスコードブロックを抽出する
+ * Markdown テキストから `novelaid` / `novel` / `novelaidraw` / `ndraw` フェンスコードブロックを抽出する
  */
 export function findNovelaidrawBlocksInMarkdown(markdown: string): MarkdownCodeBlock[] {
   if (!markdown) return [];
@@ -160,7 +170,7 @@ export function findNovelaidrawBlocksInMarkdown(markdown: string): MarkdownCodeB
 }
 
 /**
- * 指定された 1始まり行番号を含む `novelaidraw` / `ndraw` コードブロックを返す
+ * 指定された 1始まり行番号を含む `novelaid` / `novel` / `novelaidraw` / `ndraw` コードブロックを返す
  */
 export function findNovelaidrawBlockAtLine(
   markdown: string,
@@ -1126,7 +1136,7 @@ export function getCompletions(
 }
 
 /**
- * Markdown テキスト内のカーソル位置が `novelaidraw` ブロック内にある場合のみ補完候補を返す
+ * Markdown テキスト内のカーソル位置が `novelaid` / `novel` / `novelaidraw` / `ndraw` ブロック内にある場合のみ補完候補を返す
  */
 export function getMarkdownCompletions(
   markdown: string,

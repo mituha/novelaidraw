@@ -85,6 +85,7 @@ export {
   type CheatsheetSection
 } from './cheatsheet';
 export {
+  NOVELAIDRAW_CODE_BLOCK_LANGUAGES,
   diagnosticsToMonacoMarkers,
   extractSymbols,
   findNovelaidrawBlockAtLine,

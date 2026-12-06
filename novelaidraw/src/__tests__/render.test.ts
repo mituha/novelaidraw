@@ -645,3 +645,71 @@ hall -- rightRoom : door [dir: R]
     }
   });
 });
+
+describe('floor stairs, half-grid sizes, architectural fixtures & mystery crime icons', () => {
+  it('0.5刻みサイズ・階段4種（部屋＆室内）・昇降方向(up/down)が正しくパース・描画される', async () => {
+    const dsl = `floor
+room ld "LD" [size: 2x2] {
+  item spiral1 "螺旋階段" [at: C, shape: spiral, flow: up]
+  item lStair "L字" [at: BR, shape: stairs-l, flow: down]
+}
+room stairRoom "階段" [size: 0.5x2, shape: stairs, dir: T, flow: up]
+room extStair "外階段" [size: 0.5x2, shape: stairs-u, dir: B, flow: down]
+room wc "トイレ" [size: 1x0.5] {
+  item t1 "" [at: C, shape: toilet]
+}
+ld -- stairRoom : opening [dir: L]
+ld -- extStair : door [dir: R]
+ld -- wc : door [dir: T]
+`;
+    const ir = parse(dsl);
+    expect(ir.rooms.find((r) => r.id === 'stairRoom')).toMatchObject({ gridW: 0.5, gridH: 2, shape: 'stairs', flow: 'up' });
+    expect(ir.rooms.find((r) => r.id === 'wc')).toMatchObject({ gridW: 1, gridH: 0.5 });
+
+    const pos = await layout(ir);
+    expect(pos.rooms.find((r) => r.id === 'stairRoom')!.width).toBe(90);
+    expect(pos.rooms.find((r) => r.id === 'wc')!.height).toBe(71);
+
+    const svg = await render(dsl);
+    expect(svg).toContain('nd-floor-room-stairs');
+    expect(svg).toContain('nd-floor-room-stairs-u');
+    expect(svg).toContain('nd-shape-spiral');
+    expect(svg).toContain('nd-shape-stairs-l');
+    expect(svg).toContain('nd-shape-toilet');
+    expect(svg).toContain('>U<');
+    expect(svg).toContain('>D<');
+  });
+
+  it('建築設備アイコン7種およびミステリー現場アイコン6種が専用クラスで描画される', async () => {
+    const dsl = `floor
+room apt "1LDK" [size: 3x2] {
+  item i1 "トイレ" [at: TL, shape: toilet]
+  item i2 "風呂" [at: T, shape: bath]
+  item i3 "洗面" [at: TR, shape: sink]
+  item i4 "キッチン" [at: L, shape: kitchen]
+  item i5 "洗濯機" [at: C, shape: washer]
+  item i6 "ベッド" [at: R, shape: bed]
+  item i7 "収納" [at: B, shape: closet]
+}
+room crime "犯行現場" [size: 3x2] {
+  item m1 "発見位置" [at: C, shape: body]
+  item m2 "立入禁止" [at: B, shape: caution]
+  item m3 "1" [at: BL, shape: evidence]
+  item m4 "血痕" [at: BR, shape: blood]
+  item m5 "防犯カメラ" [at: TL, shape: camera, dir: SE]
+  item m6 "足跡" [at: R, shape: footprint, dir: N]
+  item m7 "凶器" [at: TR, shape: バッテン]
+}
+apt -- crime : door [dir: R]
+`;
+    const svg = await render(dsl);
+    for (const cls of [
+      'nd-shape-toilet', 'nd-shape-bath', 'nd-shape-sink', 'nd-shape-kitchen',
+      'nd-shape-washer', 'nd-shape-bed', 'nd-shape-closet',
+      'nd-shape-body', 'nd-shape-caution', 'nd-shape-evidence',
+      'nd-shape-blood', 'nd-shape-camera', 'nd-shape-footprint', 'nd-shape-mark'
+    ]) {
+      expect(svg).toContain(cls);
+    }
+  });
+});

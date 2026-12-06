@@ -258,13 +258,31 @@ export const SYNTAX_CHEATSHEET: CheatsheetSection[] = [
         { value: 'W', description: '西（左）' },
         { value: 'NW', description: '北西（左上）' }
       ]),
-      kwGroup('家具図形', [
+      kwGroup('家具・階段・設備図形', [
         { value: 'rect', description: '長方形（机・棚など）' },
-        { value: 'rounded', description: '角丸四角形（ベッドなど）' },
+        { value: 'rounded', description: '角丸四角形（ソファなど）' },
         { value: 'circle', description: '円形（丸テーブルなど）' },
         { value: 'diamond', description: 'ひし形' },
-        { value: 'mark', description: '印（凶器・現場マーカー）' },
-        { value: 'stairs', description: '階段' }
+        { value: 'stairs', description: '直階段（up/down対応）' },
+        { value: 'stairs-u', description: '折り返し階段（U字）' },
+        { value: 'stairs-l', description: 'L字階段' },
+        { value: 'spiral', description: '螺旋階段' },
+        { value: 'toilet', description: 'トイレ（便器）' },
+        { value: 'bath', description: '風呂（浴槽・洗い場）' },
+        { value: 'sink', description: '洗面台' },
+        { value: 'kitchen', description: 'キッチン（シンク＋コンロ）' },
+        { value: 'washer', description: '洗濯機' },
+        { value: 'bed', description: 'ベッド' },
+        { value: 'closet', description: '収納・クローゼット' }
+      ]),
+      kwGroup('ミステリー現場記号', [
+        { value: 'body', description: 'チョーク人型（死体跡）' },
+        { value: 'mark', description: '赤いバッテン印（現場マーカー）' },
+        { value: 'caution', description: '立入禁止・規制線テープ' },
+        { value: 'evidence', description: '鑑識札・証拠品マーカー' },
+        { value: 'blood', description: '血痕・血だまり' },
+        { value: 'camera', description: '監視カメラ（視野付き）' },
+        { value: 'footprint', description: '足跡・靴跡' }
       ]),
       kwGroup('状態', [
         { value: 'deceased', description: '故人（†表記＋破線枠）' },

@@ -893,6 +893,152 @@ export function renderFloorItem(itemPos: PositionedFloorItem, palette: ThemePale
   ${labelEl}
 </g>`;
     }
+    case 'body': {
+      // チョークアウトラインの横たわる人型シルエット（破線チョーク風、dir で向き回転可）
+      const hasLbl = item.label.trim().length > 0;
+      const iconH = hasLbl ? height - 14 : height;
+      const icy = y + iconH / 2;
+      const chalkColor = item.color ?? palette.textPrimary;
+      const rot = item.dir ? compassToAngleDeg(item.dir) : 0;
+      const rotAttr = rot !== 0 ? ` transform="rotate(${rot.toFixed(1)}, ${cx.toFixed(1)}, ${icy.toFixed(1)})"` : '';
+      const labelEl = hasLbl
+        ? renderRichTextSvg(item.label, { x: cx, y: y + height - 3, textAnchor: 'middle', fill: palette.textSecondary, fontSize: 10, fontWeight: 600, rubyFill: palette.textSecondary })
+        : '';
+      // 原点 (cx, icy) 中心に左=頭・右=足の横たわりアウトライン
+      const ox = cx;
+      const oy = icy;
+      const bodyPath = [
+        `M ${(ox - 16).toFixed(1)} ${(oy - 4).toFixed(1)}`,
+        `L ${(ox - 10).toFixed(1)} ${(oy - 13).toFixed(1)}`,
+        `L ${(ox - 5).toFixed(1)} ${(oy - 10).toFixed(1)}`,
+        `L ${(ox - 9).toFixed(1)} ${(oy - 5).toFixed(1)}`,
+        `L ${(ox + 6).toFixed(1)} ${(oy - 5).toFixed(1)}`,
+        `L ${(ox + 26).toFixed(1)} ${(oy - 10).toFixed(1)}`,
+        `L ${(ox + 28).toFixed(1)} ${(oy - 5).toFixed(1)}`,
+        `L ${(ox + 10).toFixed(1)} ${oy.toFixed(1)}`,
+        `L ${(ox + 28).toFixed(1)} ${(oy + 6).toFixed(1)}`,
+        `L ${(ox + 25).toFixed(1)} ${(oy + 11).toFixed(1)}`,
+        `L ${(ox + 5).toFixed(1)} ${(oy + 5).toFixed(1)}`,
+        `L ${(ox - 9).toFixed(1)} ${(oy + 5).toFixed(1)}`,
+        `L ${(ox - 4).toFixed(1)} ${(oy + 12).toFixed(1)}`,
+        `L ${(ox - 9).toFixed(1)} ${(oy + 14).toFixed(1)}`,
+        `L ${(ox - 16).toFixed(1)} ${(oy + 4).toFixed(1)} Z`
+      ].join(' ');
+      return `<g class="nd-floor-item nd-shape-body" data-id="${escapeXml(item.id)}">
+  <g${rotAttr}>
+    <circle cx="${(ox - 23).toFixed(1)}" cy="${oy.toFixed(1)}" r="6" fill="none" stroke="${escapeXml(chalkColor)}" stroke-width="1.8" stroke-dasharray="3.2 2.2" opacity="0.92" />
+    <path d="${bodyPath}" fill="${escapeXml(chalkColor)}" fill-opacity="0.08" stroke="${escapeXml(chalkColor)}" stroke-width="1.8" stroke-dasharray="3.5 2.3" stroke-linejoin="round" opacity="0.92" />
+  </g>
+  ${labelEl}
+</g>`;
+    }
+    case 'caution': {
+      // 黄×黒ストライプの規制線テープ（KEEP OUT / 任意ラベル）
+      const tapeH = 22;
+      const ty = cy - tapeH / 2;
+      const tw = width;
+      const tx = x;
+      const yellow = item.color ?? '#facc15';
+      const stripePolys: string[] = [];
+      for (let sx = tx - 8; sx < tx + tw; sx += 16) {
+        const x1 = Math.max(tx, sx);
+        const x2 = Math.min(tx + tw, sx + 7);
+        const x3 = Math.min(tx + tw, sx + 13);
+        const x4 = Math.max(tx, sx + 6);
+        if (x2 > x1) {
+          stripePolys.push(
+            `<polygon points="${x1.toFixed(1)},${(ty + tapeH).toFixed(1)} ${x2.toFixed(1)},${(ty + tapeH).toFixed(1)} ${x3.toFixed(1)},${ty.toFixed(1)} ${x4.toFixed(1)},${ty.toFixed(1)}" fill="#18181b" opacity="0.88" />`
+          );
+        }
+      }
+      const badgeText = item.label.trim().length > 0 ? item.label : 'KEEP OUT';
+      const badgeW = Math.min(tw - 10, Math.max(46, measureTextBlock(badgeText, 9.5).width + 12));
+      return `<g class="nd-floor-item nd-shape-caution" data-id="${escapeXml(item.id)}">
+  <rect x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" width="${tw.toFixed(1)}" height="${tapeH}" rx="2" fill="${escapeXml(yellow)}" stroke="#18181b" stroke-width="1.3" />
+  ${stripePolys.join('\n  ')}
+  <rect x="${(cx - badgeW / 2).toFixed(1)}" y="${(cy - 7.5).toFixed(1)}" width="${badgeW.toFixed(1)}" height="15" rx="2" fill="${escapeXml(yellow)}" stroke="#18181b" stroke-width="0.9" />
+  ${renderRichTextSvg(badgeText, { x: cx, y: cy, textAnchor: 'middle', verticalAlign: 'middle', fill: '#18181b', fontSize: 9.5, fontWeight: 700 })}
+</g>`;
+    }
+    case 'evidence': {
+      // 刑事ドラマ定番の黄色い三角テント型・鑑識ナンバープレート
+      const hasLbl = item.label.trim().length > 0;
+      const iconH = hasLbl ? height - 14 : height;
+      const icy = y + iconH / 2;
+      const evColor = item.color ?? '#facc15';
+      const shortMark = item.label.trim().length > 0 && item.label.trim().length <= 2 ? item.label.trim() : '!';
+      const pts = `${cx.toFixed(1)},${(icy - 13).toFixed(1)} ${(cx + 14).toFixed(1)},${(icy + 12).toFixed(1)} ${(cx - 14).toFixed(1)},${(icy + 12).toFixed(1)}`;
+      const labelEl = hasLbl && item.label.trim().length > 2
+        ? renderRichTextSvg(item.label, { x: cx, y: y + height - 3, textAnchor: 'middle', fill: palette.textPrimary, fontSize: 10, fontWeight: 600, rubyFill: palette.textSecondary })
+        : '';
+      return `<g class="nd-floor-item nd-shape-evidence" data-id="${escapeXml(item.id)}">
+  <polygon points="${pts}" fill="${escapeXml(evColor)}" stroke="#18181b" stroke-width="1.4" stroke-linejoin="round" />
+  <text x="${cx.toFixed(1)}" y="${(icy + 8).toFixed(1)}" text-anchor="middle" fill="#18181b" font-size="11" font-weight="800">${escapeXml(shortMark)}</text>
+  ${labelEl}
+</g>`;
+    }
+    case 'blood': {
+      // 血だまり＋飛沫ドット
+      const hasLbl = item.label.trim().length > 0;
+      const iconH = hasLbl ? height - 14 : height;
+      const icy = y + iconH / 2;
+      const bc = item.color ?? '#dc2626';
+      const ox = cx;
+      const oy = icy;
+      const poolPath = `M ${(ox - 13).toFixed(1)} ${(oy - 2).toFixed(1)} C ${(ox - 15).toFixed(1)} ${(oy - 11).toFixed(1)}, ${(ox - 2).toFixed(1)} ${(oy - 14).toFixed(1)}, ${(ox + 6).toFixed(1)} ${(oy - 8).toFixed(1)} C ${(ox + 15).toFixed(1)} ${(oy - 6).toFixed(1)}, ${(ox + 16).toFixed(1)} ${(oy + 5).toFixed(1)}, ${(ox + 7).toFixed(1)} ${(oy + 9).toFixed(1)} C ${(ox - 1).toFixed(1)} ${(oy + 13).toFixed(1)}, ${(ox - 14).toFixed(1)} ${(oy + 8).toFixed(1)}, ${(ox - 13).toFixed(1)} ${(oy - 2).toFixed(1)} Z`;
+      const labelEl = hasLbl
+        ? renderRichTextSvg(item.label, { x: cx, y: y + height - 3, textAnchor: 'middle', fill: bc, fontSize: 10, fontWeight: 700, rubyFill: palette.textSecondary })
+        : '';
+      return `<g class="nd-floor-item nd-shape-blood" data-id="${escapeXml(item.id)}">
+  <path d="${poolPath}" fill="${escapeXml(bc)}" opacity="0.72" />
+  <circle cx="${(ox + 16).toFixed(1)}" cy="${(oy - 8).toFixed(1)}" r="2.6" fill="${escapeXml(bc)}" opacity="0.75" />
+  <circle cx="${(ox - 16).toFixed(1)}" cy="${(oy + 7).toFixed(1)}" r="2" fill="${escapeXml(bc)}" opacity="0.7" />
+  <circle cx="${(ox + 13).toFixed(1)}" cy="${(oy + 11).toFixed(1)}" r="1.6" fill="${escapeXml(bc)}" opacity="0.65" />
+  ${labelEl}
+</g>`;
+    }
+    case 'camera': {
+      // 監視カメラ本体＋視野コーン（dir で8方位回転可、既定 SE=45°）
+      const hasLbl = item.label.trim().length > 0;
+      const iconH = hasLbl ? height - 14 : height;
+      const icy = y + iconH / 2;
+      const camColor = item.color ?? palette.floorDoorColor;
+      const rot = item.dir ? compassToAngleDeg(item.dir) : 45;
+      const rotAttr = ` transform="rotate(${rot.toFixed(1)}, ${cx.toFixed(1)}, ${icy.toFixed(1)})"`;
+      const labelEl = hasLbl
+        ? renderRichTextSvg(item.label, { x: cx, y: y + height - 3, textAnchor: 'middle', fill: palette.textPrimary, fontSize: 10, rubyFill: palette.textSecondary })
+        : '';
+      return `<g class="nd-floor-item nd-shape-camera" data-id="${escapeXml(item.id)}">
+  <g${rotAttr}>
+    <path d="M ${cx.toFixed(1)} ${icy.toFixed(1)} L ${(cx + 22).toFixed(1)} ${(icy - 13).toFixed(1)} A 25 25 0 0 1 ${(cx + 22).toFixed(1)} ${(icy + 13).toFixed(1)} Z" fill="${escapeXml(camColor)}" opacity="0.22" />
+    <path d="M ${cx.toFixed(1)} ${icy.toFixed(1)} L ${(cx + 22).toFixed(1)} ${(icy - 13).toFixed(1)} M ${cx.toFixed(1)} ${icy.toFixed(1)} L ${(cx + 22).toFixed(1)} ${(icy + 13).toFixed(1)}" stroke="${escapeXml(camColor)}" stroke-width="1" stroke-dasharray="2.5 2" opacity="0.7" />
+    <rect x="${(cx - 10).toFixed(1)}" y="${(icy - 5.5).toFixed(1)}" width="13" height="11" rx="2" fill="${fill}" stroke="${escapeXml(camColor)}" stroke-width="1.5" />
+    <polygon points="${(cx + 3).toFixed(1)},${(icy - 3.5).toFixed(1)} ${(cx + 9).toFixed(1)},${(icy - 6).toFixed(1)} ${(cx + 9).toFixed(1)},${(icy + 6).toFixed(1)} ${(cx + 3).toFixed(1)},${(icy + 3.5).toFixed(1)}" fill="${escapeXml(camColor)}" />
+  </g>
+  ${labelEl}
+</g>`;
+    }
+    case 'footprint': {
+      // 左右の足跡シルエット（dir で8方位進行方向回転可、既定 N=-90°）
+      const hasLbl = item.label.trim().length > 0;
+      const iconH = hasLbl ? height - 14 : height;
+      const icy = y + iconH / 2;
+      const fpColor = item.color ?? palette.textSecondary;
+      const rot = item.dir ? compassToAngleDeg(item.dir) + 90 : 0;
+      const rotAttr = rot !== 0 ? ` transform="rotate(${rot.toFixed(1)}, ${cx.toFixed(1)}, ${icy.toFixed(1)})"` : '';
+      const labelEl = hasLbl
+        ? renderRichTextSvg(item.label, { x: cx, y: y + height - 3, textAnchor: 'middle', fill: palette.textSecondary, fontSize: 10, rubyFill: palette.textSecondary })
+        : '';
+      return `<g class="nd-floor-item nd-shape-footprint" data-id="${escapeXml(item.id)}">
+  <g${rotAttr}>
+    <ellipse cx="${(cx - 5.5).toFixed(1)}" cy="${(icy - 6).toFixed(1)}" rx="3.4" ry="5.5" fill="${escapeXml(fpColor)}" opacity="0.82" />
+    <ellipse cx="${(cx - 5.2).toFixed(1)}" cy="${(icy + 2.5).toFixed(1)}" rx="2.6" ry="3.2" fill="${escapeXml(fpColor)}" opacity="0.82" />
+    <ellipse cx="${(cx + 5.5).toFixed(1)}" cy="${(icy - 1).toFixed(1)}" rx="3.4" ry="5.5" fill="${escapeXml(fpColor)}" opacity="0.82" />
+    <ellipse cx="${(cx + 5.2).toFixed(1)}" cy="${(icy + 7.5).toFixed(1)}" rx="2.6" ry="3.2" fill="${escapeXml(fpColor)}" opacity="0.82" />
+  </g>
+  ${labelEl}
+</g>`;
+    }
     case 'rounded':
     case 'rect':
     default: {

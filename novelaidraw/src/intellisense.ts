@@ -547,11 +547,31 @@ const OPEN_DIR_SPECS: ValueSpec[] = [
 ];
 const ITEM_SHAPE_SPECS: ValueSpec[] = [
   { value: 'rect', detail: '長方形（机・棚など）', keywords: '長方形 四角 机 棚' },
-  { value: 'rounded', detail: '角丸四角形（ベッドなど）', keywords: '角丸 ベッド' },
+  { value: 'rounded', detail: '角丸四角形（ソファなど）', keywords: '角丸 ソファ' },
   { value: 'circle', detail: '円形（丸テーブルなど）', keywords: '円 丸 テーブル' },
   { value: 'diamond', detail: 'ひし形', keywords: 'ひし形 菱形' },
-  { value: 'mark', detail: '印（凶器・現場マーカー）', keywords: '印 マーカー 凶器' },
-  { value: 'stairs', detail: '階段', keywords: '階段 ステップ' }
+  { value: 'mark', detail: '赤いバッテン印（凶器・現場マーカー）', keywords: '印 マーカー 凶器 バツ バッテン' },
+  { value: 'stairs', detail: '直階段（flow: up/down対応）', keywords: '階段 直階段 ステップ' },
+  { value: 'stairs-u', detail: '折り返し階段（U字・踊り場付き）', keywords: '折り返し階段 U字階段' },
+  { value: 'stairs-l', detail: 'L字階段（コーナー踊り場付き）', keywords: 'L字階段 かね折れ階段' },
+  { value: 'spiral', detail: '螺旋階段', keywords: '螺旋階段 らせん階段' },
+  { value: 'toilet', detail: 'トイレ（便器アイコン）', keywords: 'トイレ 便器 wc' },
+  { value: 'bath', detail: '風呂（浴槽・洗い場）', keywords: '風呂 浴室 浴槽 バスタブ' },
+  { value: 'sink', detail: '洗面台（ボウル・蛇口）', keywords: '洗面台 洗面 手洗い' },
+  { value: 'kitchen', detail: 'キッチン（シンク＋2口コンロ）', keywords: 'キッチン 台所 流し台' },
+  { value: 'washer', detail: '洗濯機（洗濯パン）', keywords: '洗濯機 洗濯パン' },
+  { value: 'bed', detail: 'ベッド（枕・掛け布団）', keywords: 'ベッド 寝台' },
+  { value: 'closet', detail: '収納・クローゼット（折れ戸）', keywords: '収納 クローゼット 押入' },
+  { value: 'body', detail: 'チョーク人型（死体発見位置）', keywords: '死体 チョーク 人型 遺体' },
+  { value: 'caution', detail: '立入禁止・規制線テープ', keywords: '立入禁止 立ち入り禁止 規制線 封鎖' },
+  { value: 'evidence', detail: '鑑識札・証拠品マーカー', keywords: '証拠 証拠品 鑑識札 番号札' },
+  { value: 'blood', detail: '血痕・血だまり', keywords: '血痕 血だまり 血' },
+  { value: 'camera', detail: '監視カメラ（視野コーン付き）', keywords: '監視カメラ 防犯カメラ カメラ' },
+  { value: 'footprint', detail: '足跡・靴跡', keywords: '足跡 靴跡' }
+];
+const STAIR_FLOW_SPECS: ValueSpec[] = [
+  { value: 'up', detail: '上り階段（U ↑）', keywords: '上り 昇り' },
+  { value: 'down', detail: '下り階段（D ↓）', keywords: '下り 降り' }
 ];
 const DOOR_KIND_SPECS: ValueSpec[] = [
   { value: 'door', detail: '片開き戸', keywords: '開き戸 ドア 扉' },
@@ -869,13 +889,19 @@ export function getCompletions(
             suggestions,
             [
               { value: 'rect', detail: '長方形の部屋（既定）', keywords: '四角 長方形' },
-              { value: 'circle', detail: '円形の部屋（周囲を放射状均等配置）', keywords: '円 円形 丸' }
+              { value: 'circle', detail: '円形の部屋（周囲を放射状均等配置）', keywords: '円 円形 丸' },
+              { value: 'stairs', detail: '階段室・外階段（直階段）', keywords: '階段 直階段' },
+              { value: 'stairs-u', detail: '階段室（折り返しU字階段）', keywords: '折り返し階段 U字階段' },
+              { value: 'stairs-l', detail: '階段室（L字階段）', keywords: 'L字階段' },
+              { value: 'spiral', detail: '螺旋階段室', keywords: '螺旋階段 らせん階段' }
             ],
             '01'
           );
         } else {
           addValueSpecCandidates(suggestions, ITEM_SHAPE_SPECS, '01');
         }
+      } else if (key === 'flow') {
+        addValueSpecCandidates(suggestions, STAIR_FLOW_SPECS, '01');
       } else if (key === 'kind') {
         addValueSpecCandidates(suggestions, DOOR_KIND_SPECS, '01');
       } else if (key === 'type') {

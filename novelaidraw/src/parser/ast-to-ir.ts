@@ -176,7 +176,7 @@ const ITEM_SHAPE_MAP: Record<string, FloorItemShape> = {
   rounded: 'rounded', 角丸: 'rounded',
   circle: 'circle', 円: 'circle', 丸: 'circle',
   diamond: 'diamond', ひし形: 'diamond', 菱形: 'diamond',
-  mark: 'mark', 印: 'mark', マーカー: 'mark',
+  mark: 'mark', 印: 'mark', マーカー: 'mark', バツ: 'mark', バッテン: 'mark', '×': 'mark',
   stairs: 'stairs', 階段: 'stairs', 直階段: 'stairs',
   'stairs-u': 'stairs-u', 折り返し階段: 'stairs-u', 折返し階段: 'stairs-u', U字階段: 'stairs-u',
   'stairs-l': 'stairs-l', L字階段: 'stairs-l', かね折れ階段: 'stairs-l',
@@ -187,7 +187,13 @@ const ITEM_SHAPE_MAP: Record<string, FloorItemShape> = {
   kitchen: 'kitchen', キッチン: 'kitchen', 台所: 'kitchen', 流し台: 'kitchen',
   washer: 'washer', 洗濯機: 'washer', 洗濯パン: 'washer',
   bed: 'bed', ベッド: 'bed', 寝台: 'bed',
-  closet: 'closet', 収納: 'closet', クローゼット: 'closet', 押入: 'closet', 押入れ: 'closet'
+  closet: 'closet', 収納: 'closet', クローゼット: 'closet', 押入: 'closet', 押入れ: 'closet',
+  body: 'body', 死体: 'body', チョーク: 'body', 人型: 'body', 遺体: 'body', chalk: 'body',
+  caution: 'caution', 立入禁止: 'caution', 立ち入り禁止: 'caution', 規制線: 'caution', 封鎖: 'caution', tape: 'caution',
+  evidence: 'evidence', 証拠: 'evidence', 証拠品: 'evidence', 鑑識札: 'evidence', 番号札: 'evidence',
+  blood: 'blood', 血痕: 'blood', 血だまり: 'blood', 血: 'blood',
+  camera: 'camera', 監視カメラ: 'camera', 防犯カメラ: 'camera', カメラ: 'camera',
+  footprint: 'footprint', 足跡: 'footprint', 靴跡: 'footprint'
 };
 
 const EDGE_TYPE_SET = new Set<string>(['love', 'rival', 'ally', 'family', 'hostile', 'trust']);

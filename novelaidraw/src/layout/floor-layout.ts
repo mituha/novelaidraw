@@ -264,6 +264,24 @@ function measureItemBox(label: string, shape: string): { width: number; height: 
   if (shape === 'closet') {
     return { width: Math.max(82, hasLbl ? metrics.width + 16 : 82), height: 34 + lblExtraH };
   }
+  if (shape === 'body') {
+    return { width: Math.max(76, hasLbl ? metrics.width + 16 : 76), height: 42 + lblExtraH };
+  }
+  if (shape === 'caution') {
+    return { width: Math.max(92, hasLbl ? metrics.width + 26 : 92), height: 26 + extraH };
+  }
+  if (shape === 'evidence') {
+    return { width: Math.max(44, hasLbl ? metrics.width + 12 : 44), height: 36 + lblExtraH };
+  }
+  if (shape === 'blood') {
+    return { width: Math.max(52, hasLbl ? metrics.width + 12 : 52), height: 38 + lblExtraH };
+  }
+  if (shape === 'camera') {
+    return { width: Math.max(58, hasLbl ? metrics.width + 14 : 58), height: 46 + lblExtraH };
+  }
+  if (shape === 'footprint') {
+    return { width: Math.max(44, hasLbl ? metrics.width + 12 : 44), height: 38 + lblExtraH };
+  }
   return { width: Math.max(74, metrics.width + 22), height: 34 + extraH };
 }
 

@@ -1631,7 +1631,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                         "terminal": {
                           "$type": "RuleCall",
                           "rule": {
-                            "$ref": "#/rules@37"
+                            "$ref": "#/rules@38"
                           },
                           "arguments": []
                         }
@@ -1663,7 +1663,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@35"
+                        "$ref": "#/rules@36"
                       },
                       "arguments": []
                     }
@@ -1699,7 +1699,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                         "terminal": {
                           "$type": "RuleCall",
                           "rule": {
-                            "$ref": "#/rules@37"
+                            "$ref": "#/rules@38"
                           },
                           "arguments": []
                         }
@@ -1765,7 +1765,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@37"
+                        "$ref": "#/rules@38"
                       },
                       "arguments": []
                     }
@@ -1855,7 +1855,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                             "terminal": {
                               "$type": "RuleCall",
                               "rule": {
-                                "$ref": "#/rules@31"
+                                "$ref": "#/rules@32"
                               },
                               "arguments": []
                             }
@@ -1867,7 +1867,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                             "terminal": {
                               "$type": "RuleCall",
                               "rule": {
-                                "$ref": "#/rules@37"
+                                "$ref": "#/rules@38"
                               },
                               "arguments": []
                             }
@@ -2071,14 +2071,14 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@35"
+              "$ref": "#/rules@36"
             },
             "arguments": []
           },
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@37"
+              "$ref": "#/rules@38"
             },
             "arguments": []
           }
@@ -2098,14 +2098,14 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@37"
+              "$ref": "#/rules@38"
             },
             "arguments": []
           },
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@31"
+              "$ref": "#/rules@32"
             },
             "arguments": []
           }
@@ -2371,7 +2371,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@31"
+                    "$ref": "#/rules@32"
                   },
                   "arguments": []
                 }
@@ -2418,7 +2418,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@31"
+                "$ref": "#/rules@32"
               },
               "arguments": []
             }
@@ -2455,14 +2455,14 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@37"
+              "$ref": "#/rules@38"
             },
             "arguments": []
           },
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@31"
+              "$ref": "#/rules@32"
             },
             "arguments": []
           },
@@ -2483,14 +2483,21 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@34"
+              "$ref": "#/rules@31"
             },
             "arguments": []
           },
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@36"
+              "$ref": "#/rules@35"
+            },
+            "arguments": []
+          },
+          {
+            "$type": "RuleCall",
+            "rule": {
+              "$ref": "#/rules@37"
             },
             "arguments": []
           }
@@ -2560,6 +2567,27 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
     },
     {
       "$type": "ParserRule",
+      "name": "StairShapeHyphen",
+      "dataType": "string",
+      "definition": {
+        "$type": "Alternatives",
+        "elements": [
+          {
+            "$type": "Keyword",
+            "value": "stairs-u"
+          },
+          {
+            "$type": "Keyword",
+            "value": "stairs-l"
+          }
+        ]
+      },
+      "entry": false,
+      "fragment": false,
+      "parameters": []
+    },
+    {
+      "$type": "ParserRule",
       "name": "IdentifierOrKeyword",
       "dataType": "string",
       "definition": {
@@ -2568,7 +2596,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@35"
+              "$ref": "#/rules@36"
             },
             "arguments": []
           },
@@ -2649,7 +2677,7 @@ export const NovelaidrawGrammar = (): Grammar => loadedNovelaidrawGrammar ?? (lo
       "name": "DIM_LIT",
       "definition": {
         "$type": "RegexToken",
-        "regex": "/[0-9]+x[0-9]+/",
+        "regex": "/[0-9]+(\\\\.[0-9]+)?x[0-9]+(\\\\.[0-9]+)?/",
         "parenthesized": false
       },
       "fragment": false,

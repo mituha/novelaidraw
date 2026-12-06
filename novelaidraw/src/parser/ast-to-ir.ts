@@ -11,6 +11,7 @@ import type {
   FloorItemShape,
   FloorRoomIR,
   FloorRoomShape,
+  FloorStairFlow,
   FloorWindowIR,
   GraphIR,
   GroupNodeIR,
@@ -129,7 +130,21 @@ const CARDINAL_SET = new Set<string>(['N', 'S', 'E', 'W']);
 
 const ROOM_SHAPE_MAP: Record<string, FloorRoomShape> = {
   rect: 'rect', 長方形: 'rect', 四角: 'rect', 矩形: 'rect',
-  circle: 'circle', 円: 'circle', 円形: 'circle', 丸: 'circle'
+  circle: 'circle', 円: 'circle', 円形: 'circle', 丸: 'circle',
+  stairs: 'stairs', 階段: 'stairs', 直階段: 'stairs',
+  'stairs-u': 'stairs-u', 折り返し階段: 'stairs-u', 折返し階段: 'stairs-u', U字階段: 'stairs-u',
+  'stairs-l': 'stairs-l', L字階段: 'stairs-l', かね折れ階段: 'stairs-l',
+  spiral: 'spiral', 螺旋階段: 'spiral', らせん階段: 'spiral', 螺旋: 'spiral'
+};
+
+const STAIR_FLOW_EXPLICIT_MAP: Record<string, FloorStairFlow> = {
+  up: 'up', u: 'up', 上り: 'up', 昇り: 'up', 上: 'up',
+  down: 'down', d: 'down', 下り: 'down', 降り: 'down', 下: 'down'
+};
+
+const STAIR_FLOW_IMPLICIT_MAP: Record<string, FloorStairFlow> = {
+  up: 'up', 上り: 'up', 昇り: 'up',
+  down: 'down', 下り: 'down', 降り: 'down'
 };
 
 const OPEN_DIR_MAP: Record<string, string> = {
@@ -162,7 +177,10 @@ const ITEM_SHAPE_MAP: Record<string, FloorItemShape> = {
   circle: 'circle', 円: 'circle', 丸: 'circle',
   diamond: 'diamond', ひし形: 'diamond', 菱形: 'diamond',
   mark: 'mark', 印: 'mark', マーカー: 'mark',
-  stairs: 'stairs', 階段: 'stairs'
+  stairs: 'stairs', 階段: 'stairs', 直階段: 'stairs',
+  'stairs-u': 'stairs-u', 折り返し階段: 'stairs-u', 折返し階段: 'stairs-u', U字階段: 'stairs-u',
+  'stairs-l': 'stairs-l', L字階段: 'stairs-l', かね折れ階段: 'stairs-l',
+  spiral: 'spiral', 螺旋階段: 'spiral', らせん階段: 'spiral', 螺旋: 'spiral'
 };
 
 const EDGE_TYPE_SET = new Set<string>(['love', 'rival', 'ally', 'family', 'hostile', 'trust']);
@@ -219,6 +237,8 @@ function normalizeExplicitAttrValue(
       return ITEM_SHAPE_MAP[lower] ?? ITEM_SHAPE_MAP[val] ?? val;
     case 'kind':
       return DOOR_KIND_MAP[lower] ?? DOOR_KIND_MAP[val] ?? val;
+    case 'flow':
+      return STAIR_FLOW_EXPLICIT_MAP[lower] ?? STAIR_FLOW_EXPLICIT_MAP[val] ?? val;
     default:
       return val;
   }
@@ -243,8 +263,8 @@ function extractAttributes(
     }
 
     const lower = val.toLowerCase();
-    // 1. グリッドサイズ (例: 2x2)
-    if (/^[0-9]+x[0-9]+$/i.test(val)) {
+    // 1. グリッドサイズ (例: 2x2, 0.5x2, 1x0.5)
+    if (/^[0-9]+(\.[0-9]+)?x[0-9]+(\.[0-9]+)?$/i.test(val)) {
       result.size = val;
       continue;
     }
@@ -254,8 +274,16 @@ function extractAttributes(
       if (geoTracker && isGeographicCompassRaw(val)) {
         geoTracker.used = true;
       }
-      result[context === 'connection' ? 'dir' : 'at'] = compass;
+      result[context === 'connection' || context === 'room' ? 'dir' : 'at'] = compass;
       continue;
+    }
+    // 2b. 階段昇降方向 (up / down / 上り / 下り)
+    if (context === 'room' || context === 'item') {
+      const flowVal = STAIR_FLOW_IMPLICIT_MAP[lower] ?? STAIR_FLOW_IMPLICIT_MAP[val];
+      if (flowVal) {
+        result.flow = flowVal;
+        continue;
+      }
     }
     // 3. ドア開閉方向
     const openDir = OPEN_DIR_MAP[lower] ?? OPEN_DIR_MAP[val];
@@ -320,10 +348,14 @@ function extractAttributes(
 
 function parseGridSize(raw?: string): { gridW: number; gridH: number } | undefined {
   if (!raw) return undefined;
-  const match = raw.trim().match(/^([0-9]+)x([0-9]+)$/i);
+  const match = raw.trim().match(/^([0-9]+(?:\.[0-9]+)?)x([0-9]+(?:\.[0-9]+)?)$/i);
   if (!match) return undefined;
-  const w = Math.max(1, Math.min(8, parseInt(match[1], 10)));
-  const h = Math.max(1, Math.min(8, parseInt(match[2], 10)));
+  const rawW = parseFloat(match[1]);
+  const rawH = parseFloat(match[2]);
+  if (!Number.isFinite(rawW) || !Number.isFinite(rawH)) return undefined;
+  // 0.5 刻みへ丸め（最小 0.5、最大 8）
+  const w = Math.max(0.5, Math.min(8, Math.round(rawW * 2) / 2));
+  const h = Math.max(0.5, Math.min(8, Math.round(rawH * 2) / 2));
   return { gridW: w, gridH: h };
 }
 
@@ -1037,6 +1069,14 @@ function buildFloorIR(
         const mappedRoomShape = ROOM_SHAPE_MAP[attrs.shape.toLowerCase()] ?? ROOM_SHAPE_MAP[attrs.shape];
         if (mappedRoomShape) room.shape = mappedRoomShape;
       }
+      if (attrs.dir !== undefined) {
+        const roomDir = normalizeCardinal(attrs.dir);
+        if (roomDir) room.dir = roomDir;
+      }
+      if (attrs.flow !== undefined) {
+        const roomFlow = STAIR_FLOW_EXPLICIT_MAP[attrs.flow.toLowerCase()] ?? STAIR_FLOW_EXPLICIT_MAP[attrs.flow];
+        if (roomFlow) room.flow = roomFlow;
+      }
       const size = parseGridSize(attrs.size);
       if (size) {
         room.gridW = size.gridW;
@@ -1169,6 +1209,10 @@ function buildFloorIR(
       aliases: decl.aliases.length > 0 ? decl.aliases : undefined,
       shape,
       at: normalizeCompass(attrs.at),
+      dir: normalizeCompass(attrs.dir),
+      flow: attrs.flow
+        ? (STAIR_FLOW_EXPLICIT_MAP[attrs.flow.toLowerCase()] ?? STAIR_FLOW_EXPLICIT_MAP[attrs.flow])
+        : undefined,
       color: attrs.color,
       attributes: attrs
     };

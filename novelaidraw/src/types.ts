@@ -64,9 +64,36 @@ export type CardinalDirection = 'N' | 'S' | 'E' | 'W';
 export type FloorDoorKind = 'door' | 'sliding' | 'double' | 'secret' | 'opening' | 'wall';
 
 /**
- * 間取り図の家具・任意図形種別
+ * 間取り図の階段昇降方向 ('up': 上り U↑, 'down': 下り D↓)
  */
-export type FloorItemShape = 'rect' | 'rounded' | 'circle' | 'diamond' | 'mark' | 'stairs';
+export type FloorStairFlow = 'up' | 'down';
+
+/**
+ * 間取り図の家具・設備・ミステリー記号種別
+ */
+export type FloorItemShape =
+  | 'rect'
+  | 'rounded'
+  | 'circle'
+  | 'diamond'
+  | 'mark'
+  | 'stairs'
+  | 'stairs-u'
+  | 'stairs-l'
+  | 'spiral'
+  | 'toilet'
+  | 'bath'
+  | 'sink'
+  | 'kitchen'
+  | 'washer'
+  | 'bed'
+  | 'closet'
+  | 'body'
+  | 'caution'
+  | 'evidence'
+  | 'blood'
+  | 'camera'
+  | 'footprint';
 
 /**
  * フロントマターおよびレンダリング設定
@@ -178,7 +205,7 @@ export interface FloorExteriorDoorIR {
 /**
  * 間取り図の部屋形状種別
  */
-export type FloorRoomShape = 'rect' | 'circle';
+export type FloorRoomShape = 'rect' | 'circle' | 'stairs' | 'stairs-u' | 'stairs-l' | 'spiral';
 
 /**
  * 間取り図の家具・任意図形の中間表現 (IR)
@@ -190,6 +217,10 @@ export interface FloorItemIR {
   aliases?: string[];
   shape: FloorItemShape;
   at?: CompassPosition;
+  /** アイテムの向き（階段・トイレ・風呂・監視カメラ・足跡等） */
+  dir?: CompassPosition;
+  /** 階段の昇降方向 ('up' | 'down') */
+  flow?: FloorStairFlow;
   color?: string;
   attributes: Record<string, string>;
 }
@@ -204,6 +235,10 @@ export interface FloorRoomIR {
   gridW: number;
   gridH: number;
   shape?: FloorRoomShape;
+  /** 階段部屋等の向き */
+  dir?: CardinalDirection;
+  /** 階段部屋の昇降方向 ('up' | 'down') */
+  flow?: FloorStairFlow;
   color?: string;
   windows: FloorWindowIR[];
   doors?: FloorExteriorDoorIR[];

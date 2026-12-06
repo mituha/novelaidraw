@@ -9,7 +9,7 @@ import * as langium from 'langium';
 export const NovelaidrawTerminals = {
     WS: /\s+/,
     SL_COMMENT: /\/\/[^\n\r]*/,
-    DIM_LIT: /[0-9]+x[0-9]+/,
+    DIM_LIT: /[0-9]+(\.[0-9]+)?x[0-9]+(\.[0-9]+)?/,
     ID: /[0-9]*[a-zA-Z_|｜《\u3040-\u309f\u30a0-\u30ff\uff65-\uff9f\u4e00-\u9fcf\u3400-\u4dbf々〇][a-zA-Z0-9_|｜《》\u3040-\u309f\u30a0-\u30ff\uff65-\uff9f\u4e00-\u9fcf\u3400-\u4dbf々〇]*/,
     NUMBER_LIT: /-?[0-9]+(\.[0-9]+)?/,
     STRING: /"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/,
@@ -48,6 +48,8 @@ export type NovelaidrawKeywordNames =
     | "person"
     | "relation"
     | "room"
+    | "stairs-l"
+    | "stairs-u"
     | "top-left"
     | "top-right"
     | "who"
@@ -89,10 +91,10 @@ export function isAttributeEntry(item: unknown): item is AttributeEntry {
     return reflection.isInstance(item, AttributeEntry.$type);
 }
 
-export type AttrValue = DirectionHyphen | IdentifierOrKeyword | OpenDirection | string;
+export type AttrValue = DirectionHyphen | IdentifierOrKeyword | OpenDirection | StairShapeHyphen | string;
 
 export function isAttrValue(item: unknown): item is AttrValue {
-    return isIdentifierOrKeyword(item) || isOpenDirection(item) || isDirectionHyphen(item) || (typeof item === 'string' && (/"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/.test(item) || /[0-9]+x[0-9]+/.test(item) || /-?[0-9]+(\.[0-9]+)?/.test(item)));
+    return isIdentifierOrKeyword(item) || isOpenDirection(item) || isDirectionHyphen(item) || isStairShapeHyphen(item) || (typeof item === 'string' && (/"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/.test(item) || /[0-9]+(\.[0-9]+)?x[0-9]+(\.[0-9]+)?/.test(item) || /-?[0-9]+(\.[0-9]+)?/.test(item)));
 }
 
 export type Diagram = FamilyDiagram | FloorDiagram | RelationDiagram;
@@ -420,6 +422,12 @@ export const RoomInnerStatement = {
 
 export function isRoomInnerStatement(item: unknown): item is RoomInnerStatement {
     return reflection.isInstance(item, RoomInnerStatement.$type);
+}
+
+export type StairShapeHyphen = 'stairs-l' | 'stairs-u';
+
+export function isStairShapeHyphen(item: unknown): item is StairShapeHyphen {
+    return item === 'stairs-u' || item === 'stairs-l';
 }
 
 export interface WhoDecl extends langium.AstNode {

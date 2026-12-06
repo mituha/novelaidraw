@@ -20,6 +20,13 @@ import { measureTextBlock } from './text-measure';
 
 const CELL_W = 180;
 const CELL_H = 142;
+/** 0.5 グリッド単位のサブセル寸法（整数指定時は2倍＝従来と完全同一サイズ） */
+const HALF_CELL_W = CELL_W / 2;
+const HALF_CELL_H = CELL_H / 2;
+
+function toHalfGrid(units: number): number {
+  return Math.max(1, Math.round(units * 2));
+}
 
 function boxesOverlap(a: BoxRect, b: BoxRect, margin = 4): boolean {
   return !(
@@ -131,7 +138,7 @@ function layoutRoomGrid(
   );
 
   const root = sortedByDeg[0];
-  placed.set(root.id, { gx: 0, gy: 0, gw: root.gridW, gh: root.gridH });
+  placed.set(root.id, { gx: 0, gy: 0, gw: toHalfGrid(root.gridW), gh: toHalfGrid(root.gridH) });
 
   // 接続トポロジーを反復走査して隣接配置
   let progress = true;
@@ -149,8 +156,8 @@ function layoutRoomGrid(
         for (const d of dirs) {
           const rect = findAdjacentGridPlacement(
             fromRect,
-            targetRoom.gridW,
-            targetRoom.gridH,
+            toHalfGrid(targetRoom.gridW),
+            toHalfGrid(targetRoom.gridH),
             d,
             Array.from(placed.values())
           );
@@ -169,8 +176,8 @@ function layoutRoomGrid(
         for (const d of dirs) {
           const rect = findAdjacentGridPlacement(
             toRect,
-            sourceRoom.gridW,
-            sourceRoom.gridH,
+            toHalfGrid(sourceRoom.gridW),
+            toHalfGrid(sourceRoom.gridH),
             d,
             Array.from(placed.values())
           );
@@ -183,7 +190,7 @@ function layoutRoomGrid(
       }
     }
 
-    // まだ未配置の独立コンポーネントがある場合、既存の右横に新しい基点を置く
+    // まだ未配置の独立コンポーネントがある場合、既存の右横に新しい基点を置く（1フルグリッド=2サブユニット間隔）
     if (!progress && placed.size < rooms.length) {
       const nextUnplaced = sortedByDeg.find((r) => !placed.has(r.id));
       if (nextUnplaced) {
@@ -194,10 +201,10 @@ function layoutRoomGrid(
           minGy = Math.min(minGy, r.gy);
         }
         placed.set(nextUnplaced.id, {
-          gx: maxGx + 1,
+          gx: maxGx + 2,
           gy: minGy,
-          gw: nextUnplaced.gridW,
-          gh: nextUnplaced.gridH
+          gw: toHalfGrid(nextUnplaced.gridW),
+          gh: toHalfGrid(nextUnplaced.gridH)
         });
         progress = true;
       }
@@ -225,7 +232,14 @@ function measureItemBox(label: string, shape: string): { width: number; height: 
     return { width: d, height: d };
   }
   if (shape === 'stairs') {
-    return { width: Math.max(76, metrics.width + 20), height: 40 + extraH };
+    return { width: Math.max(82, metrics.width + 20), height: 42 + extraH };
+  }
+  if (shape === 'stairs-u' || shape === 'stairs-l') {
+    return { width: Math.max(76, metrics.width + 18), height: 64 + extraH };
+  }
+  if (shape === 'spiral') {
+    const d = Math.max(58, Math.min(82, metrics.width + 22));
+    return { width: d, height: d + (label ? 14 : 0) };
   }
   return { width: Math.max(74, metrics.width + 22), height: 34 + extraH };
 }
@@ -1245,11 +1259,11 @@ export function layoutFloorDiagram(
   for (const roomIr of ir.rooms) {
     const gr = gridRects.get(roomIr.id);
     if (!gr) continue;
-    const x = originX + (gr.gx - minGx) * CELL_W;
-    const y = originY + (gr.gy - minGy) * CELL_H;
-    const width = gr.gw * CELL_W;
-    const height = gr.gh * CELL_H;
-    const pos: PositionedRoom = { id: roomIr.id, room: roomIr, x, y, width, height };
+    const x = originX + (gr.gx - minGx) * HALF_CELL_W;
+    const y = originY + (gr.gy - minGy) * HALF_CELL_H;
+    const width = gr.gw * HALF_CELL_W;
+    const height = gr.gh * HALF_CELL_H;
+    const pos: PositionedRoom = { id: roomIr.id, room: roomIr, x, y, width, height, shape: roomIr.shape };
     rooms.push(pos);
     roomPosMap.set(roomIr.id, pos);
   }
@@ -1497,16 +1511,18 @@ export function layoutFloorDiagram(
       height: rPos.height
     });
 
-    // タイトル領域とドア開閉クリアランスを除いた室内安全配置領域
+    // タイトル領域とドア開閉クリアランスを除いた室内安全配置領域（狭小部屋では余白を自動縮小）
     const doorWalls = roomDoorWalls.get(rPos.id);
-    const padLeft = doorWalls?.has('W') ? 42 : 18;
-    const padRight = doorWalls?.has('E') ? 42 : 18;
-    const padTop = doorWalls?.has('N') ? 48 : 44;
-    const padBottom = doorWalls?.has('S') ? 44 : 18;
+    const isNarrowW = rPos.width < 130;
+    const isNarrowH = rPos.height < 100;
+    const padLeft = isNarrowW ? 8 : (doorWalls?.has('W') ? 42 : 18);
+    const padRight = isNarrowW ? 8 : (doorWalls?.has('E') ? 42 : 18);
+    const padTop = isNarrowH ? 24 : (doorWalls?.has('N') ? 48 : 44);
+    const padBottom = isNarrowH ? 8 : (doorWalls?.has('S') ? 44 : 18);
     const innerX = rPos.x + padLeft;
     const innerY = rPos.y + padTop;
-    const innerW = Math.max(60, rPos.width - padLeft - padRight);
-    const innerH = Math.max(44, rPos.height - padTop - padBottom);
+    const innerW = Math.max(36, rPos.width - padLeft - padRight);
+    const innerH = Math.max(32, rPos.height - padTop - padBottom);
 
     interface RoomElementEntry {
       kind: 'item' | 'person';
@@ -1618,7 +1634,7 @@ export function layoutFloorDiagram(
 
   // 部屋に属さない人物（例：動線参照のみの人物）があれば右外側に並べる
   let strayY = originY + 20;
-  const strayX = originX + (maxGx - minGx) * CELL_W + 24;
+  const strayX = originX + (maxGx - minGx) * HALF_CELL_W + 24;
   for (const p of ir.nodes) {
     if (targetBoxes.has(p.id)) continue;
     const sz = measureFloorPersonBox(p.name, p.role, p.status);
@@ -1783,8 +1799,8 @@ export function layoutFloorDiagram(
   const showCompass = ir.showCompass ?? false;
   // 右上コンパス表示用の最低幅余白も考慮
   const compassRightExtra = showCompass ? 40 : 0;
-  let maxX = Math.max(360, noteMaxW, originX + (maxGx - minGx) * CELL_W + padding + compassRightExtra);
-  let maxY = Math.max(240, noteMaxH, originY + (maxGy - minGy) * CELL_H + padding);
+  let maxX = Math.max(360, noteMaxW, originX + (maxGx - minGx) * HALF_CELL_W + padding + compassRightExtra);
+  let maxY = Math.max(240, noteMaxH, originY + (maxGy - minGy) * HALF_CELL_H + padding);
 
   for (const d of doors) {
     maxX = Math.max(maxX, d.x + 60);

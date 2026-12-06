@@ -1,4 +1,7 @@
 import type {
+  CardinalDirection,
+  CompassPosition,
+  FloorStairFlow,
   Point2D,
   PositionedFloorDoor,
   PositionedFloorItem,
@@ -25,12 +28,312 @@ export function renderCompass(canvasWidth: number, palette: ThemePalette): strin
 </g>`;
 }
 
+type StairKind = 'stairs' | 'stairs-u' | 'stairs-l' | 'spiral';
+
+function isStairShape(shape?: string): shape is StairKind {
+  return shape === 'stairs' || shape === 'stairs-u' || shape === 'stairs-l' || shape === 'spiral';
+}
+
+function compassToAngleDeg(dir?: CompassPosition): number {
+  switch (dir) {
+    case 'N': return -90;
+    case 'NE': return -45;
+    case 'E': return 0;
+    case 'SE': return 45;
+    case 'S': return 90;
+    case 'SW': return 135;
+    case 'W': return 180;
+    case 'NW': return -135;
+    default: return 0;
+  }
+}
+
+/**
+ * 矢印の先端（V字ヘッド）SVG パスを生成する
+ */
+function buildArrowHeadPath(tipX: number, tipY: number, dirAngleRad: number, size = 6): string {
+  const a1 = dirAngleRad + Math.PI * 0.78;
+  const a2 = dirAngleRad - Math.PI * 0.78;
+  const x1 = tipX + Math.cos(a1) * size;
+  const y1 = tipY + Math.sin(a1) * size;
+  const x2 = tipX + Math.cos(a2) * size;
+  const y2 = tipY + Math.sin(a2) * size;
+  return `M ${x1.toFixed(1)} ${y1.toFixed(1)} L ${tipX.toFixed(1)} ${tipY.toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+}
+
+/**
+ * 4種類の階段（直階段 / 折り返しU字 / L字 / 螺旋）の建築記号 SVG を生成する（部屋・室内アイテム共通）
+ */
+function renderStairsGraphic(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  kind: StairKind,
+  dir: CompassPosition | undefined,
+  flow: FloorStairFlow | undefined,
+  stroke: string,
+  fill: string,
+  palette: ThemePalette
+): string {
+  const parts: string[] = [];
+  const cx = x + width / 2;
+  const cy = y + height / 2;
+  const flowBadge = flow === 'up' ? 'U' : (flow === 'down' ? 'D' : undefined);
+  const arrowColor = palette.floorDoorColor;
+
+  if (kind === 'spiral') {
+    const r = Math.max(16, Math.min(width, height) / 2 - 4);
+    const innerR = Math.max(4, r * 0.18);
+    parts.push(
+      `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${escapeXml(fill)}" stroke="${escapeXml(stroke)}" stroke-width="1.5" />`
+    );
+    const treadCount = 10;
+    for (let i = 0; i < treadCount; i++) {
+      const rad = (i * 2 * Math.PI) / treadCount;
+      const x1 = cx + Math.cos(rad) * innerR;
+      const y1 = cy + Math.sin(rad) * innerR;
+      const x2 = cx + Math.cos(rad) * r;
+      const y2 = cy + Math.sin(rad) * r;
+      parts.push(
+        `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${escapeXml(stroke)}" stroke-width="1" opacity="0.65" />`
+      );
+    }
+    parts.push(
+      `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${innerR.toFixed(1)}" fill="${escapeXml(stroke)}" opacity="0.85" />`
+    );
+    // 進行方向を示す円弧矢印（up: 反時計回り / down: 時計回り）
+    const arcR = r * 0.62;
+    const isDown = flow === 'down';
+    const startRad = isDown ? -Math.PI * 0.6 : Math.PI * 0.6;
+    const endRad = isDown ? Math.PI * 0.55 : -Math.PI * 0.55;
+    const sx = cx + Math.cos(startRad) * arcR;
+    const sy = cy + Math.sin(startRad) * arcR;
+    const ex = cx + Math.cos(endRad) * arcR;
+    const ey = cy + Math.sin(endRad) * arcR;
+    const sweep = isDown ? 1 : 0;
+    parts.push(
+      `<path d="M ${sx.toFixed(1)} ${sy.toFixed(1)} A ${arcR.toFixed(1)} ${arcR.toFixed(1)} 0 0 ${sweep} ${ex.toFixed(1)} ${ey.toFixed(1)}" fill="none" stroke="${arrowColor}" stroke-width="1.6" />`
+    );
+    const tangentRad = endRad + (isDown ? Math.PI / 2 : -Math.PI / 2);
+    parts.push(
+      `<path d="${buildArrowHeadPath(ex, ey, tangentRad, 5.5)}" fill="none" stroke="${arrowColor}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />`
+    );
+    if (flowBadge) {
+      parts.push(
+        `<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="7" fill="${palette.floorRoomBg}" stroke="${arrowColor}" stroke-width="1" />`,
+        `<text x="${sx.toFixed(1)}" y="${(sy + 3.5).toFixed(1)}" text-anchor="middle" fill="${arrowColor}" font-size="9" font-weight="700">${flowBadge}</text>`
+      );
+    }
+    return parts.join('\n  ');
+  }
+
+  // 直階段・折り返し階段・L字階段の外枠
+  parts.push(
+    `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${width.toFixed(1)}" height="${height.toFixed(1)}" rx="2" ry="2" fill="${escapeXml(fill)}" stroke="${escapeXml(stroke)}" stroke-width="1.4" />`
+  );
+
+  // 基準の進行方向を決定（省略時は縦長なら N=上向き、横長なら E=右向き）
+  const effDir: CardinalDirection =
+    dir === 'N' || dir === 'S' || dir === 'E' || dir === 'W'
+      ? dir
+      : (height >= width ? 'N' : 'E');
+
+  if (kind === 'stairs-u') {
+    const isVert = effDir === 'N' || effDir === 'S';
+    if (isVert) {
+      const landingH = Math.max(16, height * 0.28);
+      const landingTop = effDir === 'N';
+      const treadY1 = landingTop ? y + landingH : y + 2;
+      const treadY2 = landingTop ? y + height - 2 : y + height - landingH;
+      // 踊り場区切りと中央仕切り
+      const splitY = landingTop ? y + landingH : y + height - landingH;
+      parts.push(
+        `<line x1="${(x + 2).toFixed(1)}" y1="${splitY.toFixed(1)}" x2="${(x + width - 2).toFixed(1)}" y2="${splitY.toFixed(1)}" stroke="${escapeXml(stroke)}" stroke-width="1.2" opacity="0.7" />`,
+        `<line x1="${cx.toFixed(1)}" y1="${treadY1.toFixed(1)}" x2="${cx.toFixed(1)}" y2="${treadY2.toFixed(1)}" stroke="${escapeXml(stroke)}" stroke-width="1.5" />`
+      );
+      for (let sy = treadY1 + 8; sy < treadY2 - 4; sy += 9) {
+        parts.push(
+          `<line x1="${(x + 2).toFixed(1)}" y1="${sy.toFixed(1)}" x2="${(x + width - 2).toFixed(1)}" y2="${sy.toFixed(1)}" stroke="${escapeXml(stroke)}" stroke-width="1" opacity="0.55" />`
+        );
+      }
+      // U字矢印
+      const lx = x + width * 0.26;
+      const rx = x + width * 0.74;
+      const startY = landingTop ? y + height - 8 : y + 8;
+      const turnY = landingTop ? y + landingH * 0.5 : y + height - landingH * 0.5;
+      parts.push(
+        `<path d="M ${lx.toFixed(1)} ${startY.toFixed(1)} L ${lx.toFixed(1)} ${turnY.toFixed(1)} L ${rx.toFixed(1)} ${turnY.toFixed(1)} L ${rx.toFixed(1)} ${startY.toFixed(1)}" fill="none" stroke="${arrowColor}" stroke-width="1.6" stroke-linejoin="round" />`,
+        `<path d="${buildArrowHeadPath(rx, startY, landingTop ? Math.PI / 2 : -Math.PI / 2, 5.5)}" fill="none" stroke="${arrowColor}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />`
+      );
+      if (flowBadge) {
+        parts.push(
+          `<circle cx="${lx.toFixed(1)}" cy="${startY.toFixed(1)}" r="6.5" fill="${palette.floorRoomBg}" stroke="${arrowColor}" stroke-width="1" />`,
+          `<text x="${lx.toFixed(1)}" y="${(startY + 3.2).toFixed(1)}" text-anchor="middle" fill="${arrowColor}" font-size="8.5" font-weight="700">${flowBadge}</text>`
+        );
+      }
+    } else {
+      const landingW = Math.max(16, width * 0.28);
+      const landingRight = effDir === 'E';
+      const treadX1 = landingRight ? x + 2 : x + landingW;
+      const treadX2 = landingRight ? x + width - landingW : x + width - 2;
+      const splitX = landingRight ? x + width - landingW : x + landingW;
+      parts.push(
+        `<line x1="${splitX.toFixed(1)}" y1="${(y + 2).toFixed(1)}" x2="${splitX.toFixed(1)}" y2="${(y + height - 2).toFixed(1)}" stroke="${escapeXml(stroke)}" stroke-width="1.2" opacity="0.7" />`,
+        `<line x1="${treadX1.toFixed(1)}" y1="${cy.toFixed(1)}" x2="${treadX2.toFixed(1)}" y2="${cy.toFixed(1)}" stroke="${escapeXml(stroke)}" stroke-width="1.5" />`
+      );
+      for (let sx = treadX1 + 8; sx < treadX2 - 4; sx += 9) {
+        parts.push(
+          `<line x1="${sx.toFixed(1)}" y1="${(y + 2).toFixed(1)}" x2="${sx.toFixed(1)}" y2="${(y + height - 2).toFixed(1)}" stroke="${escapeXml(stroke)}" stroke-width="1" opacity="0.55" />`
+        );
+      }
+      const ty = y + height * 0.28;
+      const by = y + height * 0.72;
+      const startX = landingRight ? x + 8 : x + width - 8;
+      const turnX = landingRight ? x + width - landingW * 0.5 : x + landingW * 0.5;
+      parts.push(
+        `<path d="M ${startX.toFixed(1)} ${ty.toFixed(1)} L ${turnX.toFixed(1)} ${ty.toFixed(1)} L ${turnX.toFixed(1)} ${by.toFixed(1)} L ${startX.toFixed(1)} ${by.toFixed(1)}" fill="none" stroke="${arrowColor}" stroke-width="1.6" stroke-linejoin="round" />`,
+        `<path d="${buildArrowHeadPath(startX, by, landingRight ? Math.PI : 0, 5.5)}" fill="none" stroke="${arrowColor}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />`
+      );
+      if (flowBadge) {
+        parts.push(
+          `<circle cx="${startX.toFixed(1)}" cy="${ty.toFixed(1)}" r="6.5" fill="${palette.floorRoomBg}" stroke="${arrowColor}" stroke-width="1" />`,
+          `<text x="${startX.toFixed(1)}" y="${(ty + 3.2).toFixed(1)}" text-anchor="middle" fill="${arrowColor}" font-size="8.5" font-weight="700">${flowBadge}</text>`
+        );
+      }
+    }
+    return parts.join('\n  ');
+  }
+
+  if (kind === 'stairs-l') {
+    // 左上コーナーを踊り場とし、下→上→右へ折れ曲がる L 字表現（dir が W/S の場合は左右/上下反転）
+    const cornerW = Math.max(18, width * 0.36);
+    const cornerH = Math.max(18, height * 0.38);
+    const flipX = effDir === 'W';
+    const flipY = effDir === 'S';
+    const lx1 = flipX ? x + width - cornerW : x;
+    const ly1 = flipY ? y + height - cornerH : y;
+    parts.push(
+      `<rect x="${lx1.toFixed(1)}" y="${ly1.toFixed(1)}" width="${cornerW.toFixed(1)}" height="${cornerH.toFixed(1)}" fill="none" stroke="${escapeXml(stroke)}" stroke-width="1.1" opacity="0.7" />`
+    );
+    // 縦区間段板
+    const vTop = flipY ? y + 2 : y + cornerH;
+    const vBot = flipY ? y + height - cornerH : y + height - 2;
+    for (let sy = vTop + 7; sy < vBot - 3; sy += 9) {
+      parts.push(
+        `<line x1="${(lx1 + 2).toFixed(1)}" y1="${sy.toFixed(1)}" x2="${(lx1 + cornerW - 2).toFixed(1)}" y2="${sy.toFixed(1)}" stroke="${escapeXml(stroke)}" stroke-width="1" opacity="0.55" />`
+      );
+    }
+    // 横区間段板
+    const hLeft = flipX ? x + 2 : x + cornerW;
+    const hRight = flipX ? x + width - cornerW : x + width - 2;
+    for (let sx = hLeft + 7; sx < hRight - 3; sx += 9) {
+      parts.push(
+        `<line x1="${sx.toFixed(1)}" y1="${(ly1 + 2).toFixed(1)}" x2="${sx.toFixed(1)}" y2="${(ly1 + cornerH - 2).toFixed(1)}" stroke="${escapeXml(stroke)}" stroke-width="1" opacity="0.55" />`
+      );
+    }
+    // L字矢印
+    const px0 = lx1 + cornerW / 2;
+    const py0 = flipY ? y + 8 : y + height - 8;
+    const px1 = px0;
+    const py1 = ly1 + cornerH / 2;
+    const px2 = flipX ? x + 8 : x + width - 8;
+    const py2 = py1;
+    parts.push(
+      `<path d="M ${px0.toFixed(1)} ${py0.toFixed(1)} L ${px1.toFixed(1)} ${py1.toFixed(1)} L ${px2.toFixed(1)} ${py2.toFixed(1)}" fill="none" stroke="${arrowColor}" stroke-width="1.6" stroke-linejoin="round" />`,
+      `<path d="${buildArrowHeadPath(px2, py2, flipX ? Math.PI : 0, 5.5)}" fill="none" stroke="${arrowColor}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />`
+    );
+    if (flowBadge) {
+      parts.push(
+        `<circle cx="${px0.toFixed(1)}" cy="${py0.toFixed(1)}" r="6.5" fill="${palette.floorRoomBg}" stroke="${arrowColor}" stroke-width="1" />`,
+        `<text x="${px0.toFixed(1)}" y="${(py0 + 3.2).toFixed(1)}" text-anchor="middle" fill="${arrowColor}" font-size="8.5" font-weight="700">${flowBadge}</text>`
+      );
+    }
+    return parts.join('\n  ');
+  }
+
+  // デフォルト: 直階段 ('stairs')
+  const isVert = effDir === 'N' || effDir === 'S';
+  if (isVert) {
+    for (let sy = y + 9; sy < y + height - 5; sy += 9) {
+      parts.push(
+        `<line x1="${(x + 2).toFixed(1)}" y1="${sy.toFixed(1)}" x2="${(x + width - 2).toFixed(1)}" y2="${sy.toFixed(1)}" stroke="${escapeXml(stroke)}" stroke-width="1" opacity="0.55" />`
+      );
+    }
+    const startY = effDir === 'N' ? y + height - 9 : y + 9;
+    const endY = effDir === 'N' ? y + 9 : y + height - 9;
+    parts.push(
+      `<line x1="${cx.toFixed(1)}" y1="${startY.toFixed(1)}" x2="${cx.toFixed(1)}" y2="${endY.toFixed(1)}" stroke="${arrowColor}" stroke-width="1.7" />`,
+      `<path d="${buildArrowHeadPath(cx, endY, effDir === 'N' ? -Math.PI / 2 : Math.PI / 2, 6)}" fill="none" stroke="${arrowColor}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />`
+    );
+    if (flowBadge) {
+      parts.push(
+        `<circle cx="${cx.toFixed(1)}" cy="${startY.toFixed(1)}" r="7" fill="${palette.floorRoomBg}" stroke="${arrowColor}" stroke-width="1.1" />`,
+        `<text x="${cx.toFixed(1)}" y="${(startY + 3.3).toFixed(1)}" text-anchor="middle" fill="${arrowColor}" font-size="9" font-weight="700">${flowBadge}</text>`
+      );
+    }
+  } else {
+    for (let sx = x + 9; sx < x + width - 5; sx += 9) {
+      parts.push(
+        `<line x1="${sx.toFixed(1)}" y1="${(y + 2).toFixed(1)}" x2="${sx.toFixed(1)}" y2="${(y + height - 2).toFixed(1)}" stroke="${escapeXml(stroke)}" stroke-width="1" opacity="0.55" />`
+      );
+    }
+    const startX = effDir === 'E' ? x + 9 : x + width - 9;
+    const endX = effDir === 'E' ? x + width - 9 : x + 9;
+    parts.push(
+      `<line x1="${startX.toFixed(1)}" y1="${cy.toFixed(1)}" x2="${endX.toFixed(1)}" y2="${cy.toFixed(1)}" stroke="${arrowColor}" stroke-width="1.7" />`,
+      `<path d="${buildArrowHeadPath(endX, cy, effDir === 'E' ? 0 : Math.PI, 6)}" fill="none" stroke="${arrowColor}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />`
+    );
+    if (flowBadge) {
+      parts.push(
+        `<circle cx="${startX.toFixed(1)}" cy="${cy.toFixed(1)}" r="7" fill="${palette.floorRoomBg}" stroke="${arrowColor}" stroke-width="1.1" />`,
+        `<text x="${startX.toFixed(1)}" y="${(cy + 3.3).toFixed(1)}" text-anchor="middle" fill="${arrowColor}" font-size="9" font-weight="700">${flowBadge}</text>`
+      );
+    }
+  }
+  return parts.join('\n  ');
+}
+
 /**
  * 部屋（床面・建築壁・タイトルラベル）を SVG として描画する
  */
 export function renderRoom(roomPos: PositionedRoom, palette: ThemePalette): string {
   const { room, x, y, width, height, shape, cx, cy, radius, rotationDeg, localWidth, localHeight } = roomPos;
   const fill = room.color ?? palette.floorRoomBg;
+
+  if (isStairShape(shape ?? room.shape)) {
+    const stairKind = (shape ?? room.shape) as StairKind;
+    const headerH = room.label ? 24 : 4;
+    const stairSvg = renderStairsGraphic(
+      x + 6,
+      y + headerH + 2,
+      Math.max(24, width - 12),
+      Math.max(24, height - headerH - 8),
+      stairKind,
+      room.dir,
+      room.flow,
+      palette.floorItemBorder,
+      palette.floorItemBg,
+      palette
+    );
+    const labelSvg = room.label
+      ? renderRichTextSvg(room.label, {
+          x: x + width / 2,
+          y: hasRubyOrBouten(room.label) ? y + 20 : y + 18,
+          textAnchor: 'middle',
+          fill: palette.textPrimary,
+          fontSize: 12,
+          fontWeight: 700,
+          rubyFill: palette.textSecondary
+        })
+      : '';
+    return `<g class="nd-floor-room nd-floor-room-${stairKind}" data-id="${escapeXml(room.id)}">
+  <rect x="${x}" y="${y}" width="${width}" height="${height}" fill="${escapeXml(fill)}" stroke="${palette.floorWallStroke}" stroke-width="4" />
+  <rect x="${x + 3}" y="${y + 3}" width="${Math.max(0, width - 6)}" height="${Math.max(0, height - 6)}" fill="none" stroke="${palette.floorWallStroke}" stroke-width="0.8" opacity="0.5" />
+  ${stairSvg}
+  ${labelSvg}
+</g>`;
+  }
 
   if (shape === 'circle' && cx !== undefined && cy !== undefined && radius !== undefined) {
     const labelY = cy - radius + (hasRubyOrBouten(room.label) ? 28 : 24);
@@ -386,18 +689,41 @@ export function renderFloorItem(itemPos: PositionedFloorItem, palette: ThemePale
   ${renderRichTextSvg(item.label, { x: cx, y: labelCenterY, textAnchor: 'middle', verticalAlign: 'middle', fill: mc, fontSize: 11, fontWeight: 700 })}
 </g>`;
     }
-    case 'stairs': {
-      const stepLines: string[] = [];
-      for (let sx = x + 10; sx < x + width - 6; sx += 10) {
-        stepLines.push(
-          `<line x1="${sx}" y1="${y + 2}" x2="${sx}" y2="${y + height - 2}" stroke="${escapeXml(stroke)}" stroke-width="1" opacity="0.55" />`
-        );
-      }
-      return `<g class="nd-floor-item nd-shape-stairs" data-id="${escapeXml(item.id)}">
-  <rect x="${x}" y="${y}" width="${width}" height="${height}" rx="3" ry="3" fill="${fill}" stroke="${escapeXml(stroke)}" stroke-width="1.5" />
-  ${stepLines.join('\n  ')}
-  <rect x="${cx - 20}" y="${cy - 8}" width="40" height="16" rx="4" fill="${fill}" opacity="0.9" />
-  ${renderRichTextSvg(item.label, { x: cx, y: cy, textAnchor: 'middle', verticalAlign: 'middle', fill: palette.textPrimary, fontSize: 11, fontWeight: 600, rubyFill: palette.textSecondary })}
+    case 'stairs':
+    case 'stairs-u':
+    case 'stairs-l':
+    case 'spiral': {
+      const hasLabel = item.label.trim().length > 0;
+      const graphicH = item.shape === 'spiral' && hasLabel ? height - 14 : height;
+      const stairSvg = renderStairsGraphic(
+        x,
+        y,
+        width,
+        graphicH,
+        item.shape,
+        item.dir,
+        item.flow,
+        stroke,
+        fill,
+        palette
+      );
+      const labelEl = hasLabel
+        ? item.shape === 'spiral'
+          ? renderRichTextSvg(item.label, {
+              x: cx,
+              y: y + height - 4,
+              textAnchor: 'middle',
+              fill: palette.textPrimary,
+              fontSize: 10,
+              fontWeight: 600,
+              rubyFill: palette.textSecondary
+            })
+          : `<rect x="${(cx - Math.min(width * 0.45, Math.max(20, measureTextBlock(item.label, 10).width / 2 + 6))).toFixed(1)}" y="${(cy - 8).toFixed(1)}" width="${(Math.min(width * 0.9, Math.max(40, measureTextBlock(item.label, 10).width + 12))).toFixed(1)}" height="16" rx="4" fill="${fill}" opacity="0.88" />
+  ${renderRichTextSvg(item.label, { x: cx, y: cy, textAnchor: 'middle', verticalAlign: 'middle', fill: palette.textPrimary, fontSize: 10, fontWeight: 600, rubyFill: palette.textSecondary })}`
+        : '';
+      return `<g class="nd-floor-item nd-shape-${escapeXml(item.shape)}" data-id="${escapeXml(item.id)}">
+  ${stairSvg}
+  ${labelEl}
 </g>`;
     }
     case 'rounded':

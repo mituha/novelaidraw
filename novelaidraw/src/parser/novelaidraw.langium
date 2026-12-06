@@ -142,7 +142,7 @@ ExplicitAttributeEntry infers AttributeEntry:
     key=IdentifierOrKeyword ':' value=AttrValue;
 
 AttrValue returns string:
-    STRING | IdentifierOrKeyword | OpenDirection | DirectionHyphen | DIM_LIT | NUMBER_LIT;
+    STRING | IdentifierOrKeyword | OpenDirection | DirectionHyphen | StairShapeHyphen | DIM_LIT | NUMBER_LIT;
 
 OpenDirection returns string:
     'in-left' | 'in-right' | 'out-left' | 'out-right';
@@ -150,13 +150,16 @@ OpenDirection returns string:
 DirectionHyphen returns string:
     'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 
+StairShapeHyphen returns string:
+    'stairs-u' | 'stairs-l';
+
 IdentifierOrKeyword returns string:
     ID | 'room' | 'door' | 'window' | 'item' | 'person' | 'who' | 'note' | 'group' | 'relation' | 'family' | 'floor';
 
 hidden terminal WS: /\s+/;
 hidden terminal SL_COMMENT: /\/\/[^\n\r]*/;
 
-terminal DIM_LIT: /[0-9]+x[0-9]+/;
+terminal DIM_LIT: /[0-9]+(\.[0-9]+)?x[0-9]+(\.[0-9]+)?/;
 terminal ID: /[0-9]*[a-zA-Z_|｜《\u3040-\u309f\u30a0-\u30ff\uff65-\uff9f\u4e00-\u9fcf\u3400-\u4dbf々〇][a-zA-Z0-9_|｜《》\u3040-\u309f\u30a0-\u30ff\uff65-\uff9f\u4e00-\u9fcf\u3400-\u4dbf々〇]*/;
 terminal NUMBER_LIT: /-?[0-9]+(\.[0-9]+)?/;
 terminal STRING: /"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/;

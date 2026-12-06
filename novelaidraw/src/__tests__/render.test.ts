@@ -569,3 +569,79 @@ hall -- storage : wall [dir: R]
     expect(svg).not.toContain('nd-door-wall');
   });
 });
+
+describe('floor Phase 2: circular room & unified circumferential slot radial layout', () => {
+  it('円形ホール＋接続部屋4室＋窓1＋玄関ドア1の計6スロットを均等角度（60°刻み）で配置し文字・室内要素は水平維持する', async () => {
+    const dsl = `---
+title: 円形館の見取り図
+---
+floor
+room hall "中央ホール" [circle, 2x2] {
+  door "玄関" [at: B, open: in, status: locked]
+  window "ステンドグラス" [at: T]
+  item "噴水" [at: C, circle]
+  person "探偵アリス" [at: L]
+}
+room study "書斎" [2x2] {
+  item "執務机" [at: C]
+}
+room salon "応接間" [2x2]
+room dining "食堂" [2x2]
+room library "図書室" [2x2]
+
+hall -- study : door
+hall -- salon : door
+hall -- dining : door
+hall -- library : door
+`;
+    const ir = parse(dsl);
+    expect(ir.showCompass).toBe(false);
+    expect(ir.rooms[0].shape).toBe('circle');
+
+    const pos = await layout(ir);
+    const hub = pos.rooms.find((r) => r.id === 'hall')!;
+    expect(hub.shape).toBe('circle');
+    expect(hub.radius).toBeGreaterThanOrEqual(116);
+
+    // 4つの接続部屋 + 玄関ドア = 計5ドア、窓1つ
+    expect(pos.doors).toHaveLength(5);
+    expect(pos.windows).toHaveLength(1);
+
+    // 6スロット（60°刻み）なので、上下（T/B）に窓と玄関がアンカーされ、周囲4部屋は斜め角度に回転配置される
+    const rotatedRooms = pos.rooms.filter((r) => r.id !== 'hall' && Math.abs(r.rotationDeg ?? 0) > 1);
+    expect(rotatedRooms).toHaveLength(4);
+
+    // 窓は上 (-90°)、玄関は下 (90°) にアンカーされていること
+    expect(pos.windows[0].outwardAngleDeg).toBeCloseTo(-90, 1);
+    const entrance = pos.doors.find((d) => d.connection.label === '玄関')!;
+    expect(entrance.y).toBeGreaterThan(hub.cy!);
+
+    const svg = await render(dsl);
+    expect(svg).toContain('nd-floor-room-circle');
+    expect(svg).toContain('nd-floor-room-rotated');
+    expect(svg).not.toContain('nd-floor-compass');
+    // 室内要素（家具・人物）自体は回転 transform を持たず水平であること
+    expect(svg).toMatch(/<g class="nd-floor-item[^"]*" data-id="執務机">/);
+    expect(svg).toMatch(/<g class="nd-floor-person[^"]*" data-id="探偵アリス">/);
+  });
+
+  it('円形ホール＋重複なし明示直交4スロット以下の場合は部屋を傾けずに直交配置する', async () => {
+    const dsl = `floor
+room hall "円形ホール" [circle] {
+  door "玄関" [at: B]
+  window "上窓" [at: T]
+}
+room leftRoom "左の部屋"
+room rightRoom "右の部屋"
+hall -- leftRoom : door [dir: L]
+hall -- rightRoom : door [dir: R]
+`;
+    const ir = parse(dsl);
+    const pos = await layout(ir);
+    const nonHub = pos.rooms.filter((r) => r.id !== 'hall');
+    expect(nonHub).toHaveLength(2);
+    for (const r of nonHub) {
+      expect(r.rotationDeg ?? 0).toBe(0);
+    }
+  });
+});

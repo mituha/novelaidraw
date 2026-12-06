@@ -29,8 +29,49 @@ export function renderCompass(canvasWidth: number, palette: ThemePalette): strin
  * 部屋（床面・建築壁・タイトルラベル）を SVG として描画する
  */
 export function renderRoom(roomPos: PositionedRoom, palette: ThemePalette): string {
-  const { room, x, y, width, height } = roomPos;
+  const { room, x, y, width, height, shape, cx, cy, radius, rotationDeg, localWidth, localHeight } = roomPos;
   const fill = room.color ?? palette.floorRoomBg;
+
+  if (shape === 'circle' && cx !== undefined && cy !== undefined && radius !== undefined) {
+    const labelY = cy - radius + (hasRubyOrBouten(room.label) ? 28 : 24);
+    const labelSvg = renderRichTextSvg(room.label, {
+      x: cx,
+      y: labelY,
+      textAnchor: 'middle',
+      fill: palette.textPrimary,
+      fontSize: 13,
+      fontWeight: 700,
+      rubyFill: palette.textSecondary
+    });
+    return `<g class="nd-floor-room nd-floor-room-circle" data-id="${escapeXml(room.id)}">
+  <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${radius.toFixed(1)}" fill="${escapeXml(fill)}" stroke="${palette.floorWallStroke}" stroke-width="4" />
+  <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${Math.max(0, radius - 3).toFixed(1)}" fill="none" stroke="${palette.floorWallStroke}" stroke-width="0.8" opacity="0.5" />
+  ${labelSvg}
+</g>`;
+  }
+
+  if (rotationDeg && Math.abs(rotationDeg) > 0.01 && cx !== undefined && cy !== undefined && localWidth && localHeight) {
+    const lx = cx - localWidth / 2;
+    const ly = cy - localHeight / 2;
+    const labelY = cy - Math.min(localWidth, localHeight) * 0.34 + (hasRubyOrBouten(room.label) ? 4 : 0);
+    const labelSvg = renderRichTextSvg(room.label, {
+      x: cx,
+      y: labelY,
+      textAnchor: 'middle',
+      fill: palette.textPrimary,
+      fontSize: 13,
+      fontWeight: 700,
+      rubyFill: palette.textSecondary
+    });
+    return `<g class="nd-floor-room nd-floor-room-rotated" data-id="${escapeXml(room.id)}">
+  <g transform="rotate(${rotationDeg.toFixed(2)}, ${cx.toFixed(1)}, ${cy.toFixed(1)})">
+    <rect x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" width="${localWidth.toFixed(1)}" height="${localHeight.toFixed(1)}" fill="${escapeXml(fill)}" stroke="${palette.floorWallStroke}" stroke-width="4" />
+    <rect x="${(lx + 3).toFixed(1)}" y="${(ly + 3).toFixed(1)}" width="${Math.max(0, localWidth - 6).toFixed(1)}" height="${Math.max(0, localHeight - 6).toFixed(1)}" fill="none" stroke="${palette.floorWallStroke}" stroke-width="0.8" opacity="0.5" />
+  </g>
+  ${labelSvg}
+</g>`;
+  }
+
   const labelSvg = renderRichTextSvg(room.label, {
     x: x + 12,
     y: hasRubyOrBouten(room.label) ? y + 24 : y + 21,
@@ -52,10 +93,44 @@ export function renderRoom(roomPos: PositionedRoom, palette: ThemePalette): stri
  * 部屋の壁上の窓を描画する
  */
 export function renderWindow(winPos: PositionedFloorWindow, palette: ThemePalette): string {
-  const { window: win, x, y, length, wall } = winPos;
-  const isHorizontal = wall === 'N' || wall === 'S';
+  const { window: win, x, y, length, wall, cx, cy, angleDeg, outwardAngleDeg } = winPos;
   const color = palette.floorWindowColor;
   const parts: string[] = [];
+
+  if (angleDeg !== undefined && cx !== undefined && cy !== undefined) {
+    const half = length / 2;
+    parts.push(
+      `<g transform="rotate(${angleDeg.toFixed(2)}, ${cx.toFixed(1)}, ${cy.toFixed(1)})">`,
+      `  <rect x="${(cx - half).toFixed(1)}" y="${(cy - 4).toFixed(1)}" width="${length}" height="8" fill="${palette.floorRoomBg}" stroke="${color}" stroke-width="1.5" />`,
+      `  <line x1="${(cx - half).toFixed(1)}" y1="${cy.toFixed(1)}" x2="${(cx + half).toFixed(1)}" y2="${cy.toFixed(1)}" stroke="${color}" stroke-width="1.2" />`,
+      `</g>`
+    );
+
+    if (win.label) {
+      const outRad = ((outwardAngleDeg ?? (angleDeg - 90)) * Math.PI) / 180;
+      const cosO = Math.cos(outRad);
+      const sinO = Math.sin(outRad);
+      const lx = cx + cosO * 16;
+      const ly = cy + sinO * 16 + 3;
+      const anchor = Math.abs(cosO) < 0.35 ? 'middle' : (cosO > 0 ? 'start' : 'end');
+      const text = win.status === 'locked' ? `${win.label}(鍵)` : win.label;
+      parts.push(
+        renderRichTextSvg(text, {
+          x: Number(lx.toFixed(1)),
+          y: Number(ly.toFixed(1)),
+          textAnchor: anchor,
+          fill: palette.textSecondary,
+          fontSize: 10
+        })
+      );
+    }
+
+    return `<g class="nd-floor-window" data-id="${escapeXml(win.id)}">
+  ${parts.join('\n  ')}
+</g>`;
+  }
+
+  const isHorizontal = wall === 'N' || wall === 'S';
 
   if (isHorizontal) {
     parts.push(
@@ -118,7 +193,7 @@ function buildSwingDoorSvg(
  * 共有壁上のドア（開き戸・両開き・引き戸・隠し扉・開口・施錠）を描画する
  */
 export function renderDoor(doorPos: PositionedFloorDoor, palette: ThemePalette): string {
-  const { connection: conn, x, y, width, orientation, swingDir, hingeSide } = doorPos;
+  const { connection: conn, x, y, width, orientation, swingDir, hingeSide, angleDeg, swingAngleDeg } = doorPos;
   if (conn.kind === 'wall') return '';
   const isSecret = conn.kind === 'secret';
   const isLocked = conn.status === 'locked';
@@ -127,60 +202,99 @@ export function renderDoor(doorPos: PositionedFloorDoor, palette: ThemePalette):
 
   const parts: string[] = [];
 
-  // 1. 壁の開口切り抜き（床色で壁線を覆う）
-  if (orientation === 'H') {
-    parts.push(
-      `<line x1="${x - half}" y1="${y}" x2="${x + half}" y2="${y}" stroke="${palette.floorRoomBg}" stroke-width="6.5" />`
-    );
-  } else {
-    parts.push(
-      `<line x1="${x}" y1="${y - half}" x2="${x}" y2="${y + half}" stroke="${palette.floorRoomBg}" stroke-width="6.5" />`
-    );
-  }
+  if (angleDeg !== undefined && swingAngleDeg !== undefined) {
+    // 任意角度壁上のドア描画（接線ベクトル t と法線ベクトル n で厳密計算）
+    const tRad = (angleDeg * Math.PI) / 180;
+    const nRad = (swingAngleDeg * Math.PI) / 180;
+    const tx = Math.cos(tRad);
+    const ty = Math.sin(tRad);
+    const nx = Math.cos(nRad);
+    const ny = Math.sin(nRad);
+    const pStart: Point2D = { x: x - tx * half, y: y - ty * half };
+    const pEnd: Point2D = { x: x + tx * half, y: y + ty * half };
 
-  // 2. ドア種別ごとの記号
-  if (conn.kind === 'sliding') {
+    // 1. 壁の開口切り抜き
+    parts.push(
+      `<line x1="${pStart.x.toFixed(1)}" y1="${pStart.y.toFixed(1)}" x2="${pEnd.x.toFixed(1)}" y2="${pEnd.y.toFixed(1)}" stroke="${palette.floorRoomBg}" stroke-width="6.5" />`
+    );
+
+    // 2. ドア種別ごとの記号
+    if (conn.kind === 'sliding') {
+      const off = 2;
+      parts.push(
+        `<line x1="${(pStart.x - nx * off).toFixed(1)}" y1="${(pStart.y - ny * off).toFixed(1)}" x2="${(x + tx * 4 - nx * off).toFixed(1)}" y2="${(y + ty * 4 - ny * off).toFixed(1)}" stroke="${escapeXml(color)}" stroke-width="2.4" />`,
+        `<line x1="${(x - tx * 4 + nx * off).toFixed(1)}" y1="${(y - ty * 4 + ny * off).toFixed(1)}" x2="${(pEnd.x + nx * off).toFixed(1)}" y2="${(pEnd.y + ny * off).toFixed(1)}" stroke="${escapeXml(color)}" stroke-width="2.4" />`
+      );
+    } else if (conn.kind === 'double') {
+      const r = half;
+      const mid: Point2D = { x, y };
+      parts.push(
+        buildSwingDoorSvg(pStart, mid, { x: pStart.x + nx * r, y: pStart.y + ny * r }, r, color, isSecret),
+        buildSwingDoorSvg(pEnd, mid, { x: pEnd.x + nx * r, y: pEnd.y + ny * r }, r, color, isSecret)
+      );
+    } else if (conn.kind !== 'opening') {
+      const r = width;
+      const hinge = hingeSide === 'start' ? pStart : pEnd;
+      const tipClosed = hingeSide === 'start' ? pEnd : pStart;
+      const tipOpen: Point2D = { x: hinge.x + nx * r, y: hinge.y + ny * r };
+      parts.push(buildSwingDoorSvg(hinge, tipClosed, tipOpen, r, color, isSecret));
+    }
+  } else {
+    // 1. 壁の開口切り抜き（床色で壁線を覆う）
     if (orientation === 'H') {
       parts.push(
-        `<line x1="${x - half}" y1="${y - 2}" x2="${x + 4}" y2="${y - 2}" stroke="${escapeXml(color)}" stroke-width="2.4" />`,
-        `<line x1="${x - 4}" y1="${y + 2}" x2="${x + half}" y2="${y + 2}" stroke="${escapeXml(color)}" stroke-width="2.4" />`
+        `<line x1="${x - half}" y1="${y}" x2="${x + half}" y2="${y}" stroke="${palette.floorRoomBg}" stroke-width="6.5" />`
       );
     } else {
       parts.push(
-        `<line x1="${x - 2}" y1="${y - half}" x2="${x - 2}" y2="${y + 4}" stroke="${escapeXml(color)}" stroke-width="2.4" />`,
-        `<line x1="${x + 2}" y1="${y - 4}" x2="${x + 2}" y2="${y + half}" stroke="${escapeXml(color)}" stroke-width="2.4" />`
+        `<line x1="${x}" y1="${y - half}" x2="${x}" y2="${y + half}" stroke="${palette.floorRoomBg}" stroke-width="6.5" />`
       );
     }
-  } else if (conn.kind === 'double') {
-    const r = half;
-    if (orientation === 'H') {
-      const dy = swingDir === 'N' ? -r : r;
-      parts.push(
-        buildSwingDoorSvg({ x: x - half, y }, { x, y }, { x: x - half, y: y + dy }, r, color, isSecret),
-        buildSwingDoorSvg({ x: x + half, y }, { x, y }, { x: x + half, y: y + dy }, r, color, isSecret)
-      );
-    } else {
-      const dx = swingDir === 'W' ? -r : r;
-      parts.push(
-        buildSwingDoorSvg({ x, y: y - half }, { x, y }, { x: x + dx, y: y - half }, r, color, isSecret),
-        buildSwingDoorSvg({ x, y: y + half }, { x, y }, { x: x + dx, y: y + half }, r, color, isSecret)
-      );
-    }
-  } else if (conn.kind !== 'opening') {
-    // 通常の開き戸 ('door') または隠し扉 ('secret')
-    const r = width;
-    if (orientation === 'H') {
-      const hinge: Point2D = hingeSide === 'start' ? { x: x - half, y } : { x: x + half, y };
-      const tipClosed: Point2D = hingeSide === 'start' ? { x: x + half, y } : { x: x - half, y };
-      const dy = swingDir === 'N' ? -r : r;
-      const tipOpen: Point2D = { x: hinge.x, y: y + dy };
-      parts.push(buildSwingDoorSvg(hinge, tipClosed, tipOpen, r, color, isSecret));
-    } else {
-      const hinge: Point2D = hingeSide === 'start' ? { x, y: y - half } : { x, y: y + half };
-      const tipClosed: Point2D = hingeSide === 'start' ? { x, y: y + half } : { x, y: y - half };
-      const dx = swingDir === 'W' ? -r : r;
-      const tipOpen: Point2D = { x: x + dx, y: hinge.y };
-      parts.push(buildSwingDoorSvg(hinge, tipClosed, tipOpen, r, color, isSecret));
+
+    // 2. ドア種別ごとの記号
+    if (conn.kind === 'sliding') {
+      if (orientation === 'H') {
+        parts.push(
+          `<line x1="${x - half}" y1="${y - 2}" x2="${x + 4}" y2="${y - 2}" stroke="${escapeXml(color)}" stroke-width="2.4" />`,
+          `<line x1="${x - 4}" y1="${y + 2}" x2="${x + half}" y2="${y + 2}" stroke="${escapeXml(color)}" stroke-width="2.4" />`
+        );
+      } else {
+        parts.push(
+          `<line x1="${x - 2}" y1="${y - half}" x2="${x - 2}" y2="${y + 4}" stroke="${escapeXml(color)}" stroke-width="2.4" />`,
+          `<line x1="${x + 2}" y1="${y - 4}" x2="${x + 2}" y2="${y + half}" stroke="${escapeXml(color)}" stroke-width="2.4" />`
+        );
+      }
+    } else if (conn.kind === 'double') {
+      const r = half;
+      if (orientation === 'H') {
+        const dy = swingDir === 'N' ? -r : r;
+        parts.push(
+          buildSwingDoorSvg({ x: x - half, y }, { x, y }, { x: x - half, y: y + dy }, r, color, isSecret),
+          buildSwingDoorSvg({ x: x + half, y }, { x, y }, { x: x + half, y: y + dy }, r, color, isSecret)
+        );
+      } else {
+        const dx = swingDir === 'W' ? -r : r;
+        parts.push(
+          buildSwingDoorSvg({ x, y: y - half }, { x, y }, { x: x + dx, y: y - half }, r, color, isSecret),
+          buildSwingDoorSvg({ x, y: y + half }, { x, y }, { x: x + dx, y: y + half }, r, color, isSecret)
+        );
+      }
+    } else if (conn.kind !== 'opening') {
+      // 通常の開き戸 ('door') または隠し扉 ('secret')
+      const r = width;
+      if (orientation === 'H') {
+        const hinge: Point2D = hingeSide === 'start' ? { x: x - half, y } : { x: x + half, y };
+        const tipClosed: Point2D = hingeSide === 'start' ? { x: x + half, y } : { x: x - half, y };
+        const dy = swingDir === 'N' ? -r : r;
+        const tipOpen: Point2D = { x: hinge.x, y: y + dy };
+        parts.push(buildSwingDoorSvg(hinge, tipClosed, tipOpen, r, color, isSecret));
+      } else {
+        const hinge: Point2D = hingeSide === 'start' ? { x, y: y - half } : { x, y: y + half };
+        const tipClosed: Point2D = hingeSide === 'start' ? { x, y: y + half } : { x, y: y - half };
+        const dx = swingDir === 'W' ? -r : r;
+        const tipOpen: Point2D = { x: x + dx, y: hinge.y };
+        parts.push(buildSwingDoorSvg(hinge, tipClosed, tipOpen, r, color, isSecret));
+      }
     }
   }
 

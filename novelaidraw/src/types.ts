@@ -565,6 +565,20 @@ export interface PositionedRoom {
   y: number;
   width: number;
   height: number;
+  /** 部屋形状 ('rect' [既定] | 'circle') */
+  shape?: FloorRoomShape;
+  /** 円形部屋または回転部屋の中心X */
+  cx?: number;
+  /** 円形部屋または回転部屋の中心Y */
+  cy?: number;
+  /** 円形部屋の半径 (px) */
+  radius?: number;
+  /** 放射状配置された矩形部屋の回転角 (度、時計回り。既定 0) */
+  rotationDeg?: number;
+  /** 回転部屋の元矩形幅（rotationDeg !== 0 のときに描画で使用） */
+  localWidth?: number;
+  /** 回転部屋の元矩形高さ（rotationDeg !== 0 のときに描画で使用） */
+  localHeight?: number;
 }
 
 /**
@@ -577,6 +591,11 @@ export interface PositionedFloorWindow {
   y: number;
   length: number;
   wall: CardinalDirection;
+  /** 任意角度壁上の窓用：中心座標・壁接線角・外側法線角（度） */
+  cx?: number;
+  cy?: number;
+  angleDeg?: number;
+  outwardAngleDeg?: number;
 }
 
 /**
@@ -596,6 +615,10 @@ export interface PositionedFloorDoor {
   swingDir: CardinalDirection;
   /** 蝶番の位置 ('start' | 'end') */
   hingeSide: 'start' | 'end';
+  /** 任意角度壁上のドア用：壁の接線角度（度） */
+  angleDeg?: number;
+  /** 任意角度壁上のドア用：開く方向の法線角度（度） */
+  swingAngleDeg?: number;
   /** ラベルの配置ボックス (衝突回避済み) */
   labelBox?: {
     x: number;

@@ -134,5 +134,32 @@ thread 謎 color: "#a855f7" {
   #手紙
   #合流
 }`
+  },
+  {
+    id: 'map-kingdom',
+    label: '簡易地図（王国北部）',
+    code: `---
+title: 王国北部
+theme: sepia
+---
+map
+
+capital "首都" [icon: Crown, role: "王都", size: large]
+port "河口港" [icon: Anchor]
+village "街道の村" [icon: Home]
+
+group north "北部高原" [type: highland] {
+  academy "魔法学園都市" [icon: GraduationCap]
+  dungeon "旧ダンジョン" [icon: Castle]
+  shrine "森の祠" [icon: TreePine]
+}
+
+capital -- village : road [dir: N, distance: "徒歩1日"]
+village -- academy : road [dir: N, distance: "徒歩2日"]
+academy -- dungeon : road [dir: E, distance: "徒歩1日"]
+academy -- shrine : road [dir: W, distance: "半日"]
+capital -- port : road [dir: S, distance: "徒歩2日"]
+port -- village : river [label: "大河"]
+note for dungeon "封印が解けかけている"`
   }
 ];

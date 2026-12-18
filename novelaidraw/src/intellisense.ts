@@ -1,5 +1,6 @@
 import { SYNTAX_CHEATSHEET, detectDiagramKind } from './cheatsheet';
 import { parseNovelaidraw, validateNovelaidraw } from './parser/ast-to-ir';
+import { CURATED_LUCIDE_ICON_NAMES } from './renderer/lucide-icons';
 import type { GraphIR, NovelaidrawDiagnostic } from './types';
 import { stripNovelSyntax } from './utils/novel-text';
 
@@ -294,6 +295,28 @@ function irToSymbols(ir: GraphIR): NovelaidrawSymbol[] {
         canonicalName: ev.eventKey,
         aliases: [],
         role: ev.whats[0]
+      });
+    }
+  }
+
+  if (ir.map) {
+    for (const pl of ir.map.places) {
+      symbols.push({
+        kind: 'place',
+        id: pl.id,
+        displayName: pl.name,
+        canonicalName: pl.canonicalName ?? stripNovelSyntax(pl.name),
+        aliases: pl.aliases ?? [],
+        role: pl.role
+      });
+    }
+    for (const ar of ir.map.areas) {
+      symbols.push({
+        kind: 'group',
+        id: ar.id,
+        displayName: ar.label,
+        canonicalName: stripNovelSyntax(ar.label),
+        aliases: ar.aliases ?? []
       });
     }
   }
@@ -912,6 +935,15 @@ export function getCompletions(
         addValueCandidates(suggestions, COLOR_EXAMPLES, 'アクセントカラー例', '01');
       } else if (key === 'overlap') {
         addValueCandidates(suggestions, ['true', 'false'], '他要素との重ね描きを許容', '01');
+      } else if (key === 'icon') {
+        addValueCandidates(suggestions, [...CURATED_LUCIDE_ICON_NAMES], 'Lucide アイコン名（簡易地図）', '01');
+      } else if (key === 'terrain') {
+        addValueCandidates(
+          suggestions,
+          ['forest', 'highland', 'mountain', 'sea', 'lake', 'desert', 'plain', 'island', 'territory'],
+          '簡易地図の地形種別',
+          '01'
+        );
       }
       return dedupeCompletions(suggestions);
     }

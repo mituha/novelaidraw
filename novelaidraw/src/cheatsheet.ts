@@ -372,10 +372,66 @@ export const SYNTAX_CHEATSHEET: CheatsheetSection[] = [
         { value: 'flag', description: 'フラグ別レーン' }
       ])
     ]
+  },
+  {
+    kind: 'map',
+    title: '簡易地図 (map)',
+    items: [
+      {
+        label: '地点（ランドマーク）',
+        snippet: 'capital "首都" [icon: Crown, role: "王都", size: large]',
+        description: 'Lucide アイコンとサイズを指定して地点を宣言'
+      },
+      {
+        label: '面エリア（囲み／独立）',
+        snippet: 'group north "北部高原" [type: highland] {\n  academy "魔法学園都市" [icon: GraduationCap]\n}',
+        description: '地点を囲む地形エリア（空宣言で海・森などの独立面も可）'
+      },
+      {
+        label: '経路・チェーン接続',
+        snippet: 'capital -- village -- academy : road [dir: N, distance: "徒歩2日"]',
+        description: '地点間を街道・川・航路で接続（distance でエッジ長を自動換算）'
+      },
+      {
+        label: '独立 path（隙間を縫う川・山脈）',
+        snippet: 'path 大河 [type: river, between: "capital, village"]',
+        description: '始点・終点ランドマークなしで川・国境・山脈・海岸線を配置'
+      }
+    ],
+    keywords: [
+      kwGroup('経路種別', [
+        { value: 'road', description: '街道（破線・既定）' },
+        { value: 'highway', description: '大街道（太実線）' },
+        { value: 'path', description: '小道・獣道（点線）' },
+        { value: 'river', description: '川・大河（青い曲線）' },
+        { value: 'sea', description: '航路（水色破線）' },
+        { value: 'border', description: '国境（一点鎖線）' },
+        { value: 'mountain', description: '山脈（山稜記号列）' },
+        { value: 'coast', description: '海岸線' }
+      ]),
+      kwGroup('面エリア地形', [
+        { value: 'forest', description: '森・森林（木シンボル散布）' },
+        { value: 'highland', description: '高原（山シンボル散布）' },
+        { value: 'mountain', description: '山岳（山シンボル散布）' },
+        { value: 'sea', description: '海・湾（波シンボル散布）' },
+        { value: 'lake', description: '湖' },
+        { value: 'desert', description: '砂漠' },
+        { value: 'territory', description: '領土・王国' }
+      ]),
+      kwGroup('主要アイコン例', [
+        { value: 'Crown', description: '首都・王都' },
+        { value: 'Castle', description: '城・砦・ダンジョン' },
+        { value: 'House', description: '村・家（Home も可）' },
+        { value: 'Anchor', description: '港' },
+        { value: 'GraduationCap', description: '学園・大学' },
+        { value: 'TreePine', description: '森・祠' },
+        { value: 'MapPin', description: '既定マーカー' }
+      ])
+    ]
   }
 ];
 
-const DIAGRAM_KIND_LINE_RE = /^(relation|family|floor|plot)(?![a-zA-Z0-9_])/;
+const DIAGRAM_KIND_LINE_RE = /^(relation|family|floor|plot|map)(?![a-zA-Z0-9_])/;
 
 /**
  * 入力 DSL 文字列から現在のダイアグラム種別（relation / family / floor）を判定する。

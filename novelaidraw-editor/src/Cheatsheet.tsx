@@ -9,7 +9,8 @@ const KIND_LABELS: Record<DiagramKind, string> = {
   relation: '人物相関図 (relation)',
   family: '家系図 (family)',
   floor: '間取り図 (floor)',
-  plot: 'プロット図 (plot)'
+  plot: 'プロット図 (plot)',
+  map: '簡易地図 (map)'
 };
 
 export function Cheatsheet({ diagramKind, onInsert }: CheatsheetProps) {

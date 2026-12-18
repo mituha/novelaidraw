@@ -15,6 +15,14 @@ import type {
   FloorWindowIR,
   GraphIR,
   GroupNodeIR,
+  MapAreaIR,
+  MapAreaTerrain,
+  MapFeaturePathIR,
+  MapIR,
+  MapPlaceIR,
+  MapPlaceSize,
+  MapRouteIR,
+  MapRouteKind,
   MarriageKind,
   NoteIR,
   NovelaidrawDiagnostic,
@@ -40,6 +48,9 @@ import {
   isFloorDiagram,
   isGroupDecl,
   isItemDecl,
+  isMapDiagram,
+  isMapGroupDecl,
+  isMapPathDecl,
   isNoteDecl,
   isPersonDecl,
   isRelationDiagram,
@@ -50,6 +61,7 @@ import {
   type Diagram,
   type FamilyStatement,
   type FloorStatement,
+  type MapStatement,
   type NoteDecl,
   type RelationStatement
 } from './generated/ast';
@@ -810,6 +822,9 @@ export function parseNovelaidraw(input: string, sharedEntities?: PersonNodeIR[])
   if (isFloorDiagram(ast)) {
     return buildFloorIR(ast.statements, metadata);
   }
+  if (isMapDiagram(ast)) {
+    return buildMapIR(ast.statements, metadata);
+  }
 
   throw new NovelaidrawError([
     createDiagnostic(
@@ -1467,6 +1482,442 @@ function buildFloorIR(
     rooms,
     connections,
     notes,
+    showCompass
+  };
+}
+
+const MAP_ROUTE_KIND_MAP: Record<string, MapRouteKind> = {
+  road: 'road',
+  '街道': 'road',
+  '道': 'road',
+  '道路': 'road',
+  highway: 'highway',
+  main: 'highway',
+  '大街道': 'highway',
+  '幹線': 'highway',
+  '本線': 'highway',
+  path: 'path',
+  trail: 'path',
+  '小道': 'path',
+  '獣道': 'path',
+  '山道': 'path',
+  river: 'river',
+  stream: 'river',
+  '川': 'river',
+  '河': 'river',
+  '大河': 'river',
+  '河川': 'river',
+  sea: 'sea',
+  route: 'sea',
+  ship: 'sea',
+  '航路': 'sea',
+  '海路': 'sea',
+  border: 'border',
+  boundary: 'border',
+  '国境': 'border',
+  '境界': 'border',
+  mountain: 'mountain',
+  range: 'mountain',
+  ridge: 'mountain',
+  '山脈': 'mountain',
+  '連峰': 'mountain',
+  coast: 'coast',
+  coastline: 'coast',
+  '海岸': 'coast',
+  '海岸線': 'coast'
+};
+
+const MAP_AREA_TERRAIN_MAP: Record<string, MapAreaTerrain> = {
+  forest: 'forest',
+  woods: 'forest',
+  '森': 'forest',
+  '森林': 'forest',
+  '樹海': 'forest',
+  mountain: 'mountain',
+  mountains: 'mountain',
+  '山': 'mountain',
+  '山岳': 'mountain',
+  '山地': 'mountain',
+  highland: 'highland',
+  plateau: 'highland',
+  '高原': 'highland',
+  '高地': 'highland',
+  lake: 'lake',
+  pond: 'lake',
+  '湖': 'lake',
+  '湖沼': 'lake',
+  sea: 'sea',
+  ocean: 'sea',
+  bay: 'sea',
+  water: 'sea',
+  '海': 'sea',
+  '海洋': 'sea',
+  '湾': 'sea',
+  desert: 'desert',
+  wasteland: 'desert',
+  '砂漠': 'desert',
+  '荒野': 'desert',
+  plain: 'plain',
+  plains: 'plain',
+  grassland: 'plain',
+  '平原': 'plain',
+  '草原': 'plain',
+  island: 'island',
+  '島': 'island',
+  '諸島': 'island',
+  territory: 'territory',
+  kingdom: 'territory',
+  empire: 'territory',
+  region: 'territory',
+  '領土': 'territory',
+  '王国': 'territory',
+  '帝国': 'territory',
+  '地方': 'territory'
+};
+
+const MAP_PLACE_SIZE_MAP: Record<string, MapPlaceSize> = {
+  large: 'large',
+  major: 'large',
+  big: 'large',
+  lg: 'large',
+  '大': 'large',
+  medium: 'medium',
+  normal: 'medium',
+  md: 'medium',
+  '中': 'medium',
+  small: 'small',
+  minor: 'small',
+  sm: 'small',
+  '小': 'small'
+};
+
+function resolveMapRouteKind(raw?: string): MapRouteKind | undefined {
+  if (!raw) return undefined;
+  return MAP_ROUTE_KIND_MAP[raw.trim().toLowerCase()] ?? MAP_ROUTE_KIND_MAP[raw.trim()];
+}
+
+function resolveMapAreaTerrain(raw?: string): MapAreaTerrain {
+  if (!raw) return 'default';
+  return MAP_AREA_TERRAIN_MAP[raw.trim().toLowerCase()] ?? MAP_AREA_TERRAIN_MAP[raw.trim()] ?? 'default';
+}
+
+function resolveMapPlaceSize(raw?: string): MapPlaceSize {
+  if (!raw) return 'medium';
+  return MAP_PLACE_SIZE_MAP[raw.trim().toLowerCase()] ?? MAP_PLACE_SIZE_MAP[raw.trim()] ?? 'medium';
+}
+
+function splitTargetList(raw: string): string[] {
+  return raw
+    .split(/[,、，\s]+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+}
+
+function buildMapIR(statements: MapStatement[], metadata: DiagramMetadata): GraphIR {
+  const places: MapPlaceIR[] = [];
+  const placeMap = new Map<string, MapPlaceIR>();
+  const placeByCanonical = new Map<string, string>();
+  const areas: MapAreaIR[] = [];
+  const areaMap = new Map<string, MapAreaIR>();
+  const areaByCanonical = new Map<string, string>();
+  const routes: MapRouteIR[] = [];
+  const featurePaths: MapFeaturePathIR[] = [];
+  const notes: NoteIR[] = [];
+
+  let routeSeq = 1;
+  let pathSeq = 1;
+  let noteSeq = 1;
+
+  const resolvePlaceId = (rawIdOrName: string): string => {
+    const unquoted = normalizeAttrValue(rawIdOrName);
+    if (placeMap.has(unquoted)) return unquoted;
+    const byExact = placeByCanonical.get(unquoted);
+    if (byExact) return byExact;
+    const stripped = stripNovelSyntax(unquoted);
+    if (placeMap.has(stripped)) return stripped;
+    return placeByCanonical.get(stripped) ?? stripped;
+  };
+
+  const resolveAreaId = (rawIdOrName: string): string | undefined => {
+    const unquoted = normalizeAttrValue(rawIdOrName);
+    if (areaMap.has(unquoted)) return unquoted;
+    const byExact = areaByCanonical.get(unquoted);
+    if (byExact) return byExact;
+    const stripped = stripNovelSyntax(unquoted);
+    if (areaMap.has(stripped)) return stripped;
+    return areaByCanonical.get(stripped);
+  };
+
+  const resolveMapTargetId = (rawTarget: string): string => {
+    const unquoted = normalizeAttrValue(rawTarget);
+    const stripped = stripNovelSyntax(unquoted);
+    if (placeMap.has(unquoted) || placeByCanonical.has(unquoted) || placeByCanonical.has(stripped)) {
+      return resolvePlaceId(unquoted);
+    }
+    const areaId = resolveAreaId(unquoted);
+    if (areaId) return areaId;
+    return resolvePlaceId(unquoted);
+  };
+
+  const registerPlace = (
+    rawNames: string[],
+    attrs?: Record<string, string>,
+    areaStack: string[] = []
+  ): MapPlaceIR => {
+    const decl = resolveDeclaredNames(rawNames);
+    const rawId = decl.explicitId ?? decl.displayName;
+    const id = resolvePlaceId(rawId);
+    const displayName = decl.explicitId
+      ? decl.displayName
+      : (attrs?.label ?? decl.displayName);
+
+    let place = placeMap.get(id);
+    if (!place) {
+      place = {
+        id,
+        name: displayName,
+        canonicalName: stripNovelSyntax(displayName),
+        aliases: decl.aliases.length > 0 ? [...decl.aliases] : undefined,
+        size: 'medium',
+        areaIds: [],
+        attributes: {}
+      };
+      placeMap.set(id, place);
+      places.push(place);
+      placeByCanonical.set(id, id);
+      placeByCanonical.set(stripNovelSyntax(id), id);
+    } else if (!hasRubyOrBouten(place.name) && hasRubyOrBouten(displayName)) {
+      place.name = displayName;
+    }
+
+    placeByCanonical.set(displayName, id);
+    placeByCanonical.set(stripNovelSyntax(displayName), id);
+    for (const alias of decl.aliases) {
+      if (!alias) continue;
+      placeByCanonical.set(alias, id);
+      placeByCanonical.set(stripNovelSyntax(alias), id);
+      if (!place.aliases) place.aliases = [];
+      if (!place.aliases.includes(alias)) place.aliases.push(alias);
+    }
+
+    if (attrs) {
+      Object.assign(place.attributes, attrs);
+      const rawIcon = attrs.icon ?? attrs.type;
+      if (rawIcon !== undefined) place.icon = rawIcon;
+      if (attrs.role !== undefined) place.role = attrs.role;
+      if (attrs.color !== undefined) place.color = attrs.color;
+      const rawSize = attrs.size ?? attrs.importance ?? attrs.rank;
+      if (rawSize !== undefined) place.size = resolveMapPlaceSize(rawSize);
+    }
+
+    for (const areaId of areaStack) {
+      if (!place.areaIds.includes(areaId)) {
+        place.areaIds.push(areaId);
+      }
+      const area = areaMap.get(areaId);
+      if (area && !area.placeIds.includes(id)) {
+        area.placeIds.push(id);
+      }
+    }
+
+    return place;
+  };
+
+  const ensurePlace = (rawIdOrName: string): MapPlaceIR => {
+    const id = resolvePlaceId(rawIdOrName);
+    const existing = placeMap.get(id);
+    if (existing) return existing;
+    return registerPlace([rawIdOrName]);
+  };
+
+  // 第1パス：全 group（エリア）と地点宣言を登録
+  const walkDeclarations = (stmts: MapStatement[], areaStack: string[]) => {
+    for (const stmt of stmts) {
+      if (isMapGroupDecl(stmt)) {
+        const attrs = extractAttributes(stmt.attrs, 'room');
+        const decl = resolveDeclaredNames(stmt.names);
+        const rawAreaId = decl.explicitId ?? decl.displayName;
+        const id = stripNovelSyntax(rawAreaId);
+        const label = decl.explicitId ? decl.displayName : (attrs.label ?? decl.displayName);
+        let area = areaMap.get(id);
+        if (!area) {
+          area = {
+            id,
+            label,
+            aliases: decl.aliases.length > 0 ? [...decl.aliases] : undefined,
+            terrain: resolveMapAreaTerrain(attrs.terrain ?? attrs.type),
+            color: attrs.color,
+            dir: normalizeCompass(attrs.dir ?? attrs.at),
+            placeIds: [],
+            attributes: { ...attrs }
+          };
+          areaMap.set(id, area);
+          areas.push(area);
+        } else {
+          Object.assign(area.attributes, attrs);
+          if (attrs.terrain ?? attrs.type) area.terrain = resolveMapAreaTerrain(attrs.terrain ?? attrs.type);
+          if (attrs.color) area.color = attrs.color;
+          if (attrs.dir ?? attrs.at) area.dir = normalizeCompass(attrs.dir ?? attrs.at);
+        }
+        areaByCanonical.set(id, id);
+        areaByCanonical.set(label, id);
+        areaByCanonical.set(stripNovelSyntax(label), id);
+        for (const alias of decl.aliases) {
+          if (!alias) continue;
+          areaByCanonical.set(alias, id);
+          areaByCanonical.set(stripNovelSyntax(alias), id);
+        }
+        if (stmt.statements && stmt.statements.length > 0) {
+          walkDeclarations(stmt.statements, [...areaStack, id]);
+        }
+      } else if (!isMapPathDecl(stmt) && !isNoteDecl(stmt)) {
+        if (!stmt.arrow && (!stmt.targets || stmt.targets.length === 0)) {
+          const attrs = extractAttributes(stmt.attrs, 'person');
+          registerPlace(stmt.names, attrs, areaStack);
+        }
+      }
+    }
+  };
+
+  walkDeclarations(statements, []);
+
+  // 第2パス：経路（-- チェーン / 矢印）、独立 path、吹き出し（note）を解決
+  const walkRelations = (stmts: MapStatement[]) => {
+    for (const stmt of stmts) {
+      if (isMapGroupDecl(stmt)) {
+        if (stmt.statements && stmt.statements.length > 0) {
+          walkRelations(stmt.statements);
+        }
+      } else if (isNoteDecl(stmt)) {
+        notes.push(parseNoteDecl(stmt, () => noteSeq++, undefined, resolveMapTargetId));
+      } else if (isMapPathDecl(stmt)) {
+        const attrs = extractAttributes(stmt.attrs, 'connection');
+        const decl = resolveDeclaredNames(stmt.names);
+        const rawId = decl.explicitId ?? decl.displayName;
+        const strippedId = stripNovelSyntax(rawId);
+        const id = strippedId.length > 0 ? strippedId : `path_${pathSeq++}`;
+        const label = decl.explicitId ? decl.displayName : (attrs.label ?? (decl.displayName || undefined));
+        const kind = resolveMapRouteKind(attrs.type ?? attrs.kind) ?? 'river';
+
+        let between: [string, string] | undefined;
+        if (attrs.between) {
+          const parts = splitTargetList(attrs.between).map(resolveMapTargetId);
+          if (parts.length >= 2) {
+            between = [parts[0], parts[1]];
+          }
+        }
+        let via: string[] | undefined;
+        if (attrs.via) {
+          const parts = splitTargetList(attrs.via).map(resolveMapTargetId);
+          if (parts.length > 0) via = parts;
+        }
+        const at = normalizeCardinal(attrs.at);
+        const dir = normalizeCompass(attrs.dir ?? attrs.flow);
+
+        featurePaths.push({
+          id,
+          label,
+          kind,
+          between,
+          via,
+          at,
+          dir,
+          color: attrs.color,
+          attributes: attrs
+        });
+      } else if (stmt.targets && stmt.targets.length > 0) {
+        // 接続・チェーン接続（A -- B または A -- B -- C）
+        const edgeAttrs = extractAttributes(stmt.edgeAttrs, 'connection');
+        const rawNodeChain = [stmt.names[0], ...stmt.targets];
+        const nodeIds = rawNodeChain.map((raw) => {
+          const areaId = resolveAreaId(raw);
+          if (areaId) return areaId;
+          return ensurePlace(raw).id;
+        });
+
+        let kind: MapRouteKind = 'road';
+        let fallbackLabel: string | undefined;
+        if (stmt.connType) {
+          const matched = resolveMapRouteKind(stmt.connType);
+          if (matched) {
+            kind = matched;
+          } else {
+            fallbackLabel = stmt.connType;
+          }
+        }
+        const attrKind = resolveMapRouteKind(edgeAttrs.type ?? edgeAttrs.kind);
+        if (attrKind) kind = attrKind;
+
+        const rawEdgeLabel = stmt.edgeLabel !== undefined ? normalizeAttrValue(stmt.edgeLabel) : undefined;
+        const distance = edgeAttrs.distance;
+        const label = rawEdgeLabel ?? edgeAttrs.label ?? fallbackLabel;
+
+        routes.push({
+          id: `r_${routeSeq++}`,
+          nodes: nodeIds,
+          kind,
+          directed: false,
+          dir: normalizeCompass(edgeAttrs.dir),
+          distance,
+          label,
+          color: edgeAttrs.color,
+          attributes: edgeAttrs
+        });
+      } else if (stmt.arrow && stmt.target) {
+        // 向きのある関係（A --> B / A -.-> B / A --- B）
+        const edgeAttrs = extractAttributes(stmt.edgeAttrs, 'edge');
+        const fromId = resolveAreaId(stmt.names[0]) ?? ensurePlace(stmt.names[0]).id;
+        const toId = resolveAreaId(stmt.target) ?? ensurePlace(stmt.target).id;
+        const kind = resolveMapRouteKind(edgeAttrs.type ?? edgeAttrs.kind) ?? (stmt.arrow === '-.->' ? 'path' : 'road');
+        const rawEdgeLabel = stmt.edgeLabel !== undefined ? normalizeAttrValue(stmt.edgeLabel) : undefined;
+
+        routes.push({
+          id: `r_${routeSeq++}`,
+          nodes: [fromId, toId],
+          kind,
+          directed: stmt.arrow !== '---',
+          arrow: stmt.arrow as RelationArrowKind,
+          dir: normalizeCompass(edgeAttrs.dir),
+          distance: edgeAttrs.distance,
+          label: rawEdgeLabel ?? edgeAttrs.label,
+          color: edgeAttrs.color,
+          attributes: edgeAttrs
+        });
+      }
+    }
+  };
+
+  walkRelations(statements);
+
+  const showCompass = metadata.compass === false ? false : true;
+  const hasAnyDistance = routes.some((r) => Boolean(r.distance));
+  const scaleNote =
+    metadata.scale !== undefined
+      ? metadata.scale
+      : hasAnyDistance
+        ? (metadata.title ? `${metadata.title}（距離はおおよそ）` : '距離はおおよそ')
+        : undefined;
+
+  const mapIr: MapIR = {
+    places,
+    areas,
+    routes,
+    featurePaths,
+    showCompass,
+    scaleNote
+  };
+
+  return {
+    kind: 'map',
+    metadata,
+    nodes: [],
+    groups: [],
+    edges: [],
+    unions: [],
+    rooms: [],
+    connections: [],
+    notes,
+    map: mapIr,
     showCompass
   };
 }

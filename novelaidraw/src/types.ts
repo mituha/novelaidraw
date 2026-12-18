@@ -16,7 +16,7 @@ export type RelationLayoutMode = 'organic' | 'layered';
 /**
  * ダイアグラム種別
  */
-export type DiagramKind = 'relation' | 'family' | 'floor' | 'plot';
+export type DiagramKind = 'relation' | 'family' | 'floor' | 'plot' | 'map';
 
 /**
  * プロット図の表示モード ('swimlane': スイムレーン [既定], 'scene': シーン図)
@@ -109,6 +109,8 @@ export interface DiagramMetadata {
   padding?: number;
   /** 間取り図の方位コンパス表示設定 ('auto': 東西南北表記使用時のみ表示 [既定], true: 強制表示, false: 非表示) */
   compass?: 'auto' | boolean;
+  /** 簡易地図の縮尺・距離注記（例: "距離はおおよそ"） */
+  scale?: string;
 }
 
 /**
@@ -485,8 +487,120 @@ export interface GraphIR {
   connections: FloorConnectionIR[];
   notes: NoteIR[];
   plot?: PlotIR;
-  /** 間取り図で方位コンパスを描画するかどうか */
+  map?: MapIR;
+  /** 間取り図・簡易地図で方位コンパスを描画するかどうか */
   showCompass?: boolean;
+}
+
+/**
+ * 簡易地図の線状要素（経路・川・国境・山脈等）の種別
+ */
+export type MapRouteKind =
+  | 'road'
+  | 'highway'
+  | 'path'
+  | 'river'
+  | 'sea'
+  | 'border'
+  | 'mountain'
+  | 'coast';
+
+/**
+ * 簡易地図の面要素（地形・領土）の種別
+ */
+export type MapAreaTerrain =
+  | 'default'
+  | 'forest'
+  | 'mountain'
+  | 'highland'
+  | 'lake'
+  | 'sea'
+  | 'desert'
+  | 'plain'
+  | 'island'
+  | 'territory';
+
+/**
+ * 簡易地図の地点（ランドマーク）サイズ・重要度
+ */
+export type MapPlaceSize = 'small' | 'medium' | 'large';
+
+/**
+ * 簡易地図の地点（ランドマーク）中間表現 (IR)
+ */
+export interface MapPlaceIR {
+  id: string;
+  name: string;
+  canonicalName?: string;
+  aliases?: string[];
+  icon?: string;
+  role?: string;
+  size: MapPlaceSize;
+  color?: string;
+  areaIds: string[];
+  attributes: Record<string, string>;
+}
+
+/**
+ * 簡易地図の面要素（エリア・地形・領土）中間表現 (IR)
+ */
+export interface MapAreaIR {
+  id: string;
+  label: string;
+  aliases?: string[];
+  terrain: MapAreaTerrain;
+  color?: string;
+  dir?: CompassPosition;
+  placeIds: string[];
+  attributes: Record<string, string>;
+}
+
+/**
+ * 簡易地図のランドマーク間経路（2地点またはチェーン連続経路）中間表現 (IR)
+ */
+export interface MapRouteIR {
+  id: string;
+  /** 経由する地点 ID 列（2地点以上） */
+  nodes: string[];
+  kind: MapRouteKind;
+  directed?: boolean;
+  arrow?: RelationArrowKind;
+  dir?: CompassPosition;
+  distance?: string;
+  label?: string;
+  color?: string;
+  attributes: Record<string, string>;
+}
+
+/**
+ * 簡易地図の始点・終点を持たない独立線状要素（隙間を縫う川・国境・山脈・海岸線等）
+ */
+export interface MapFeaturePathIR {
+  id: string;
+  label?: string;
+  kind: MapRouteKind;
+  /** 2地点・2エリアの間を直交方向に縫う */
+  between?: [string, string];
+  /** 指定地点・エリアの脇をオフセットしつつ縫う */
+  via?: string[];
+  /** 地図外縁の該当方角に沿って走る */
+  at?: CardinalDirection;
+  /** 流れ・走行方向のヒント */
+  dir?: CompassPosition;
+  color?: string;
+  attributes: Record<string, string>;
+}
+
+/**
+ * 簡易地図専用の中間表現 (Map IR)
+ */
+export interface MapIR {
+  places: MapPlaceIR[];
+  areas: MapAreaIR[];
+  routes: MapRouteIR[];
+  featurePaths: MapFeaturePathIR[];
+  showCompass: boolean;
+  scaleNote?: string;
 }
 
 /**
@@ -892,6 +1006,71 @@ export interface PositionedPlot {
 }
 
 /**
+ * レイアウト確定済みの簡易地図の地点
+ */
+export interface PositionedMapPlace {
+  id: string;
+  place: MapPlaceIR;
+  /** マーカー円の中心 X */
+  cx: number;
+  /** マーカー円の中心 Y */
+  cy: number;
+  /** マーカー半径 */
+  radius: number;
+  /** ラベル含む全体バウンディングボックス */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * レイアウト確定済みの簡易地図の面要素
+ */
+export interface PositionedMapArea {
+  id: string;
+  area: MapAreaIR;
+  pathD: string;
+  labelX: number;
+  labelY: number;
+  cx: number;
+  cy: number;
+  /** 地形シンボル散布座標 */
+  stamps: Array<{ x: number; y: number; scale: number }>;
+}
+
+/**
+ * レイアウト確定済みの簡易地図の線状要素（経路・独立 path 共通）
+ */
+export interface PositionedMapLine {
+  id: string;
+  kind: MapRouteKind;
+  pathD: string;
+  directed?: boolean;
+  arrow?: RelationArrowKind;
+  arrowEnd?: { x: number; y: number; angle: number };
+  label?: string;
+  labelX: number;
+  labelY: number;
+  color?: string;
+  /** 独立 path 要素かどうか */
+  isFeaturePath?: boolean;
+  /** 山脈記号列描画用のサンプリング点列 */
+  samplePoints?: Point2D[];
+}
+
+/**
+ * レイアウト確定済みの簡易地図データ
+ */
+export interface PositionedMap {
+  places: PositionedMapPlace[];
+  areas: PositionedMapArea[];
+  lines: PositionedMapLine[];
+  showCompass: boolean;
+  scaleNote?: string;
+}
+
+/**
  * レイアウト結果から変換された SVG 描画用の確定グラフ構造
  */
 export interface PositionedGraph {
@@ -913,6 +1092,7 @@ export interface PositionedGraph {
   items: PositionedFloorItem[];
   notes: PositionedNote[];
   plot?: PositionedPlot;
-  /** 間取り図で方位コンパスを描画するかどうか */
+  map?: PositionedMap;
+  /** 間取り図・簡易地図で方位コンパスを描画するかどうか */
   showCompass?: boolean;
 }

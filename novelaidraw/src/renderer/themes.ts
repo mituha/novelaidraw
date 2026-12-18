@@ -43,6 +43,18 @@ export interface ThemePalette {
   plotWarningBg: string;
   plotWarningBorder: string;
   plotWarningText: string;
+  mapPaperBg: string;
+  mapFrameBorder: string;
+  mapRoad: string;
+  mapRiver: string;
+  mapSea: string;
+  mapBorder: string;
+  mapMountain: string;
+  mapMarkerBg: string;
+  mapMarkerStroke: string;
+  mapLabelHalo: string;
+  mapAreaFill: string;
+  mapAreaStroke: string;
 }
 
 export const THEME_PALETTES: Record<DiagramTheme, ThemePalette> = {
@@ -95,7 +107,19 @@ export const THEME_PALETTES: Record<DiagramTheme, ThemePalette> = {
     plotPlaceTagText: '#bae6fd',
     plotWarningBg: '#3b151c',
     plotWarningBorder: '#ef4444',
-    plotWarningText: '#fca5a5'
+    plotWarningText: '#fca5a5',
+    mapPaperBg: '#131d2f',
+    mapFrameBorder: '#334155',
+    mapRoad: '#d97706',
+    mapRiver: '#38bdf8',
+    mapSea: '#0ea5e9',
+    mapBorder: '#f87171',
+    mapMountain: '#94a3b8',
+    mapMarkerBg: '#1e293b',
+    mapMarkerStroke: '#f59e0b',
+    mapLabelHalo: '#131d2f',
+    mapAreaFill: 'rgba(52, 211, 153, 0.14)',
+    mapAreaStroke: '#6ee7b7'
   },
   light: {
     background: '#ffffff',
@@ -146,7 +170,19 @@ export const THEME_PALETTES: Record<DiagramTheme, ThemePalette> = {
     plotPlaceTagText: '#075985',
     plotWarningBg: '#fef2f2',
     plotWarningBorder: '#dc2626',
-    plotWarningText: '#b91c1c'
+    plotWarningText: '#b91c1c',
+    mapPaperBg: '#f8fafc',
+    mapFrameBorder: '#cbd5e1',
+    mapRoad: '#92400e',
+    mapRiver: '#0284c7',
+    mapSea: '#0ea5e9',
+    mapBorder: '#dc2626',
+    mapMountain: '#64748b',
+    mapMarkerBg: '#ffffff',
+    mapMarkerStroke: '#0284c7',
+    mapLabelHalo: '#f8fafc',
+    mapAreaFill: 'rgba(134, 239, 172, 0.32)',
+    mapAreaStroke: '#15803d'
   },
   sepia: {
     background: '#f5efe6',
@@ -197,7 +233,19 @@ export const THEME_PALETTES: Record<DiagramTheme, ThemePalette> = {
     plotPlaceTagText: '#2f4f4f',
     plotWarningBg: '#f9e6e2',
     plotWarningBorder: '#b91c1c',
-    plotWarningText: '#991b1b'
+    plotWarningText: '#991b1b',
+    mapPaperBg: '#f6ecd7',
+    mapFrameBorder: '#d8c49c',
+    mapRoad: '#8a5a2b',
+    mapRiver: '#5b95b8',
+    mapSea: '#6aa4c6',
+    mapBorder: '#a84232',
+    mapMountain: '#7d6850',
+    mapMarkerBg: '#fffaf0',
+    mapMarkerStroke: '#8a5a2b',
+    mapLabelHalo: '#f6ecd7',
+    mapAreaFill: 'rgba(182, 198, 134, 0.42)',
+    mapAreaStroke: '#7f8f58'
   }
 };
 

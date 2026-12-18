@@ -1,7 +1,7 @@
 grammar Novelaidraw
 
 entry Diagram:
-    RelationDiagram | FamilyDiagram | FloorDiagram;
+    RelationDiagram | FamilyDiagram | FloorDiagram | MapDiagram;
 
 RelationDiagram:
     'relation' ';'*
@@ -113,6 +113,37 @@ FloorEntityStatement:
         ))
     );
 
+MapDiagram:
+    'map' ';'*
+    statements+=MapStatement*;
+
+MapStatement:
+    MapGroupDecl | MapPathDecl | NoteDecl | MapEntityStatement;
+
+MapGroupDecl:
+    'group' names+=NodeRef (','? names+=NodeRef)* (attrs=AttributeBlock)? (
+        ';'+
+        | (';'* '{' ';'* statements+=MapStatement* '}' ';'*)
+    );
+
+MapPathDecl:
+    'path' names+=NodeRef (','? names+=NodeRef)* (
+        (attrs=AttributeBlock ';'+)
+        | (';'* attrs=PropertyBlock ';'*)
+        | ';'+
+    );
+
+MapEntityStatement:
+    names+=NodeRef (
+        ('--' targets+=NodeRef ('--' targets+=NodeRef)* (':' (connType=IdentifierOrKeyword | edgeLabel=STRING))? (edgeAttrs=AttributeBlock)? ';'+)
+        | (arrow=RelationArrow target=NodeRef (':' edgeLabel=LabelValue)? (edgeAttrs=AttributeBlock)? ';'+)
+        | ((','? names+=NodeRef)* (
+            (attrs=AttributeBlock ';'+)
+            | (';'* attrs=PropertyBlock ';'*)
+            | ';'+
+        ))
+    );
+
 NodeRef returns string:
     ID | STRING;
 
@@ -154,7 +185,7 @@ StairShapeHyphen returns string:
     'stairs-u' | 'stairs-l';
 
 IdentifierOrKeyword returns string:
-    ID | 'room' | 'door' | 'window' | 'item' | 'person' | 'who' | 'note' | 'group' | 'relation' | 'family' | 'floor';
+    ID | 'room' | 'door' | 'window' | 'item' | 'person' | 'who' | 'note' | 'group' | 'path' | 'relation' | 'family' | 'floor' | 'map';
 
 hidden terminal WS: /\s+/;
 hidden terminal SL_COMMENT: /\/\/[^\n\r]*/;

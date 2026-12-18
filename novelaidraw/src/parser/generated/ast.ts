@@ -42,9 +42,11 @@ export type NovelaidrawKeywordNames =
     | "in-left"
     | "in-right"
     | "item"
+    | "map"
     | "note"
     | "out-left"
     | "out-right"
+    | "path"
     | "person"
     | "relation"
     | "room"
@@ -60,7 +62,7 @@ export type NovelaidrawKeywordNames =
 export type NovelaidrawTokenNames = NovelaidrawTerminalNames | NovelaidrawKeywordNames;
 
 export interface AttributeBlock extends langium.AstNode {
-    readonly $container: DoorDecl | FamilyEntityStatement | FloorEntityStatement | GroupDecl | ItemDecl | NoteDecl | PersonDecl | RelationEntityStatement | RoomDecl | WhoDecl | WindowDecl;
+    readonly $container: DoorDecl | FamilyEntityStatement | FloorEntityStatement | GroupDecl | ItemDecl | MapEntityStatement | MapGroupDecl | MapPathDecl | NoteDecl | PersonDecl | RelationEntityStatement | RoomDecl | WhoDecl | WindowDecl;
     readonly $type: 'AttributeBlock';
     entries: Array<AttributeEntry>;
 }
@@ -97,7 +99,7 @@ export function isAttrValue(item: unknown): item is AttrValue {
     return isIdentifierOrKeyword(item) || isOpenDirection(item) || isDirectionHyphen(item) || isStairShapeHyphen(item) || (typeof item === 'string' && (/"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/.test(item) || /[0-9]+(\.[0-9]+)?x[0-9]+(\.[0-9]+)?/.test(item) || /-?[0-9]+(\.[0-9]+)?/.test(item)));
 }
 
-export type Diagram = FamilyDiagram | FloorDiagram | RelationDiagram;
+export type Diagram = FamilyDiagram | FloorDiagram | MapDiagram | RelationDiagram;
 
 export const Diagram = {
     $type: 'Diagram'
@@ -249,10 +251,10 @@ export function isGroupDecl(item: unknown): item is GroupDecl {
     return reflection.isInstance(item, GroupDecl.$type);
 }
 
-export type IdentifierOrKeyword = 'door' | 'family' | 'floor' | 'group' | 'item' | 'note' | 'person' | 'relation' | 'room' | 'who' | 'window' | string;
+export type IdentifierOrKeyword = 'door' | 'family' | 'floor' | 'group' | 'item' | 'map' | 'note' | 'path' | 'person' | 'relation' | 'room' | 'who' | 'window' | string;
 
 export function isIdentifierOrKeyword(item: unknown): item is IdentifierOrKeyword {
-    return item === 'room' || item === 'door' || item === 'window' || item === 'item' || item === 'person' || item === 'who' || item === 'note' || item === 'group' || item === 'relation' || item === 'family' || item === 'floor' || (typeof item === 'string' && (/[0-9]*[a-zA-Z_|｜《\u3040-\u309f\u30a0-\u30ff\uff65-\uff9f\u4e00-\u9fcf\u3400-\u4dbf々〇][a-zA-Z0-9_|｜《》\u3040-\u309f\u30a0-\u30ff\uff65-\uff9f\u4e00-\u9fcf\u3400-\u4dbf々〇]*/.test(item)));
+    return item === 'room' || item === 'door' || item === 'window' || item === 'item' || item === 'person' || item === 'who' || item === 'note' || item === 'group' || item === 'path' || item === 'relation' || item === 'family' || item === 'floor' || item === 'map' || (typeof item === 'string' && (/[0-9]*[a-zA-Z_|｜《\u3040-\u309f\u30a0-\u30ff\uff65-\uff9f\u4e00-\u9fcf\u3400-\u4dbf々〇][a-zA-Z0-9_|｜《》\u3040-\u309f\u30a0-\u30ff\uff65-\uff9f\u4e00-\u9fcf\u3400-\u4dbf々〇]*/.test(item)));
 }
 
 export interface ItemDecl extends langium.AstNode {
@@ -278,6 +280,95 @@ export function isLabelValue(item: unknown): item is LabelValue {
     return isIdentifierOrKeyword(item) || (typeof item === 'string' && (/"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/.test(item)));
 }
 
+export interface MapDiagram extends langium.AstNode {
+    readonly $type: 'MapDiagram';
+    statements: Array<MapStatement>;
+}
+
+export const MapDiagram = {
+    $type: 'MapDiagram',
+    statements: 'statements'
+} as const;
+
+export function isMapDiagram(item: unknown): item is MapDiagram {
+    return reflection.isInstance(item, MapDiagram.$type);
+}
+
+export interface MapEntityStatement extends langium.AstNode {
+    readonly $container: MapDiagram | MapGroupDecl;
+    readonly $type: 'MapEntityStatement';
+    arrow?: RelationArrow;
+    attrs?: AttributeBlock;
+    connType?: IdentifierOrKeyword;
+    edgeAttrs?: AttributeBlock;
+    edgeLabel?: LabelValue | string;
+    names: Array<NodeRef>;
+    target?: NodeRef;
+    targets: Array<NodeRef>;
+}
+
+export const MapEntityStatement = {
+    $type: 'MapEntityStatement',
+    arrow: 'arrow',
+    attrs: 'attrs',
+    connType: 'connType',
+    edgeAttrs: 'edgeAttrs',
+    edgeLabel: 'edgeLabel',
+    names: 'names',
+    target: 'target',
+    targets: 'targets'
+} as const;
+
+export function isMapEntityStatement(item: unknown): item is MapEntityStatement {
+    return reflection.isInstance(item, MapEntityStatement.$type);
+}
+
+export interface MapGroupDecl extends langium.AstNode {
+    readonly $container: MapDiagram | MapGroupDecl;
+    readonly $type: 'MapGroupDecl';
+    attrs?: AttributeBlock;
+    names: Array<NodeRef>;
+    statements: Array<MapStatement>;
+}
+
+export const MapGroupDecl = {
+    $type: 'MapGroupDecl',
+    attrs: 'attrs',
+    names: 'names',
+    statements: 'statements'
+} as const;
+
+export function isMapGroupDecl(item: unknown): item is MapGroupDecl {
+    return reflection.isInstance(item, MapGroupDecl.$type);
+}
+
+export interface MapPathDecl extends langium.AstNode {
+    readonly $container: MapDiagram | MapGroupDecl;
+    readonly $type: 'MapPathDecl';
+    attrs?: AttributeBlock;
+    names: Array<NodeRef>;
+}
+
+export const MapPathDecl = {
+    $type: 'MapPathDecl',
+    attrs: 'attrs',
+    names: 'names'
+} as const;
+
+export function isMapPathDecl(item: unknown): item is MapPathDecl {
+    return reflection.isInstance(item, MapPathDecl.$type);
+}
+
+export type MapStatement = MapEntityStatement | MapGroupDecl | MapPathDecl | NoteDecl;
+
+export const MapStatement = {
+    $type: 'MapStatement'
+} as const;
+
+export function isMapStatement(item: unknown): item is MapStatement {
+    return reflection.isInstance(item, MapStatement.$type);
+}
+
 export type MarriageOp = '=.=' | '===';
 
 export function isMarriageOp(item: unknown): item is MarriageOp {
@@ -291,7 +382,7 @@ export function isNodeRef(item: unknown): item is NodeRef {
 }
 
 export interface NoteDecl extends langium.AstNode {
-    readonly $container: FamilyDiagram | FloorDiagram | GroupDecl | RelationDiagram | RoomDecl;
+    readonly $container: FamilyDiagram | FloorDiagram | GroupDecl | MapDiagram | MapGroupDecl | RelationDiagram | RoomDecl;
     readonly $type: 'NoteDecl';
     attrs?: AttributeBlock;
     id?: string;
@@ -477,6 +568,11 @@ export type NovelaidrawAstType = {
     FloorStatement: FloorStatement
     GroupDecl: GroupDecl
     ItemDecl: ItemDecl
+    MapDiagram: MapDiagram
+    MapEntityStatement: MapEntityStatement
+    MapGroupDecl: MapGroupDecl
+    MapPathDecl: MapPathDecl
+    MapStatement: MapStatement
     NoteDecl: NoteDecl
     PersonDecl: PersonDecl
     RelationDiagram: RelationDiagram
@@ -667,6 +763,95 @@ export class NovelaidrawAstReflection extends langium.AbstractAstReflection {
             },
             superTypes: [FloorStatement.$type, RoomInnerStatement.$type]
         },
+        MapDiagram: {
+            name: MapDiagram.$type,
+            properties: {
+                statements: {
+                    name: MapDiagram.statements,
+                    defaultValue: [],
+                    optional: true
+                }
+            },
+            superTypes: [Diagram.$type]
+        },
+        MapEntityStatement: {
+            name: MapEntityStatement.$type,
+            properties: {
+                arrow: {
+                    name: MapEntityStatement.arrow,
+                    optional: true
+                },
+                attrs: {
+                    name: MapEntityStatement.attrs,
+                    optional: true
+                },
+                connType: {
+                    name: MapEntityStatement.connType,
+                    optional: true
+                },
+                edgeAttrs: {
+                    name: MapEntityStatement.edgeAttrs,
+                    optional: true
+                },
+                edgeLabel: {
+                    name: MapEntityStatement.edgeLabel,
+                    optional: true
+                },
+                names: {
+                    name: MapEntityStatement.names,
+                    defaultValue: []
+                },
+                target: {
+                    name: MapEntityStatement.target,
+                    optional: true
+                },
+                targets: {
+                    name: MapEntityStatement.targets,
+                    defaultValue: [],
+                    optional: true
+                }
+            },
+            superTypes: [MapStatement.$type]
+        },
+        MapGroupDecl: {
+            name: MapGroupDecl.$type,
+            properties: {
+                attrs: {
+                    name: MapGroupDecl.attrs,
+                    optional: true
+                },
+                names: {
+                    name: MapGroupDecl.names,
+                    defaultValue: []
+                },
+                statements: {
+                    name: MapGroupDecl.statements,
+                    defaultValue: [],
+                    optional: true
+                }
+            },
+            superTypes: [MapStatement.$type]
+        },
+        MapPathDecl: {
+            name: MapPathDecl.$type,
+            properties: {
+                attrs: {
+                    name: MapPathDecl.attrs,
+                    optional: true
+                },
+                names: {
+                    name: MapPathDecl.names,
+                    defaultValue: []
+                }
+            },
+            superTypes: [MapStatement.$type]
+        },
+        MapStatement: {
+            name: MapStatement.$type,
+            properties: {
+            },
+            superTypes: []
+        },
         NoteDecl: {
             name: NoteDecl.$type,
             properties: {
@@ -686,7 +871,7 @@ export class NovelaidrawAstReflection extends langium.AbstractAstReflection {
                     name: NoteDecl.text
                 }
             },
-            superTypes: [FamilyStatement.$type, FloorStatement.$type, RelationStatement.$type, RoomInnerStatement.$type]
+            superTypes: [FamilyStatement.$type, FloorStatement.$type, MapStatement.$type, RelationStatement.$type, RoomInnerStatement.$type]
         },
         PersonDecl: {
             name: PersonDecl.$type,

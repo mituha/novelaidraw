@@ -329,6 +329,11 @@ export function extractFrontmatter(input: string): FrontmatterResult {
     }
   }
 
+  const rawScale = record.scale ?? record['縮尺'];
+  if (rawScale !== undefined && rawScale !== null) {
+    metadata.scale = String(rawScale);
+  }
+
   return {
     metadata,
     body,

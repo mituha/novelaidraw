@@ -11,6 +11,7 @@ import {
   renderWindow
 } from './floor-renderer';
 import { renderGroupNode, renderPersonNode, renderUnionNode } from './node-renderer';
+import { renderMapSvg } from './map-renderer';
 import { renderPlotSvg } from './plot-renderer';
 import { renderRichTextSvg } from './rich-text';
 import { THEME_PALETTES } from './themes';
@@ -28,6 +29,8 @@ export function renderSvgFromLayout(graph: PositionedGraph): string {
   let bodySvg = '';
   if (graph.kind === 'plot' && graph.plot) {
     bodySvg = renderPlotSvg(graph.plot, palette);
+  } else if (graph.kind === 'map' && graph.map) {
+    bodySvg = renderMapSvg(graph, graph.map, palette);
   } else if (graph.kind === 'floor') {
     const roomSvg = graph.rooms.map((r) => renderRoom(r, palette)).join('\n');
     const windowSvg = graph.windows.map((w) => renderWindow(w, palette)).join('\n');

@@ -2,6 +2,7 @@ import ELK from 'elkjs/lib/elk.bundled.js';
 import type { DiagramDirection, GraphIR, PositionedGraph, RenderOptions } from '../types';
 import { buildFamilyElkGraph, convertFamilyLayoutToPositioned } from './family-layout';
 import { layoutFloorDiagram } from './floor-layout';
+import { layoutMapDiagram } from './map-layout';
 import { layoutPlotDiagram } from './plot-layout';
 import { buildRelationElkGraph, convertRelationLayoutToPositioned } from './relation-layout';
 import { layoutRelationOrganic } from './relation-organic-layout';
@@ -57,6 +58,10 @@ export async function layoutGraph(
 
   if (effectiveIR.kind === 'floor') {
     return layoutFloorDiagram(effectiveIR, direction, padding);
+  }
+
+  if (effectiveIR.kind === 'map') {
+    return layoutMapDiagram(effectiveIR, direction, padding);
   }
 
   if (layout === 'layered') {

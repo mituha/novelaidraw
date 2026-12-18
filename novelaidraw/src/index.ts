@@ -14,6 +14,14 @@ export type {
   FloorWindowIR,
   GraphIR,
   GroupNodeIR,
+  MapAreaIR,
+  MapAreaTerrain,
+  MapFeaturePathIR,
+  MapIR,
+  MapPlaceIR,
+  MapPlaceSize,
+  MapRouteIR,
+  MapRouteKind,
   MarriageKind,
   MergedPlotEvent,
   NoteIR,
@@ -42,6 +50,10 @@ export type {
   PositionedGraph,
   PositionedGroup,
   PositionedLabel,
+  PositionedMap,
+  PositionedMapArea,
+  PositionedMapLine,
+  PositionedMapPlace,
   PositionedNote,
   PositionedPersonNode,
   PositionedPlot,
@@ -115,6 +127,8 @@ export {
 } from './monarch';
 export { preprocessDsl } from './parser/preprocess';
 export { formatPlotTimeDiff } from './parser/plot-time';
+export { parseMapDistanceHours, resolveMapEdgeLength } from './parser/map-distance';
+export { CURATED_LUCIDE_ICON_NAMES, resolveLucideIcon } from './renderer/lucide-icons';
 export {
   hasLineBreak,
   hasRubyOrBouten,

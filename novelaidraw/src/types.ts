@@ -111,6 +111,8 @@ export interface DiagramMetadata {
   compass?: 'auto' | boolean;
   /** 簡易地図の縮尺・距離注記（例: "距離はおおよそ"） */
   scale?: string;
+  /** 簡易地図の惑星半径（km・省略時は地球半径 6371.0088 km） */
+  radius?: number;
 }
 
 /**
@@ -537,6 +539,10 @@ export interface MapPlaceIR {
   role?: string;
   size: MapPlaceSize;
   color?: string;
+  /** 絶対位置の緯度（省略可・高精度維持） */
+  lat?: number;
+  /** 絶対位置の経度（省略可・高精度維持） */
+  lng?: number;
   areaIds: string[];
   attributes: Record<string, string>;
 }
@@ -601,6 +607,8 @@ export interface MapIR {
   featurePaths: MapFeaturePathIR[];
   showCompass: boolean;
   scaleNote?: string;
+  /** 距離計算・投影に使用する惑星半径（km・既定は地球 6371.0088 km） */
+  planetRadiusKm?: number;
 }
 
 /**
@@ -1068,6 +1076,14 @@ export interface PositionedMap {
   lines: PositionedMapLine[];
   showCompass: boolean;
   scaleNote?: string;
+  /** 絶対位置指定（緯度経度）が存在する場合の投影・スケールバー情報 */
+  geoMeta?: {
+    centerLat: number;
+    centerLng: number;
+    pxPerKm: number;
+    scaleBarKm?: number;
+    scaleBarPx?: number;
+  };
 }
 
 /**

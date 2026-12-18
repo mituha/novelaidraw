@@ -128,6 +128,15 @@ export {
 export { preprocessDsl } from './parser/preprocess';
 export { formatPlotTimeDiff } from './parser/plot-time';
 export { parseMapDistanceHours, resolveMapEdgeLength } from './parser/map-distance';
+export {
+  EARTH_RADIUS_KM,
+  computeGeoDistanceKm,
+  formatGeoDistanceKm,
+  parseLatLngString,
+  projectGeoPoints,
+  type GeoCoord,
+  type ProjectedGeoResult
+} from './parser/map-geo';
 export { CURATED_LUCIDE_ICON_NAMES, resolveLucideIcon } from './renderer/lucide-icons';
 export {
   hasLineBreak,

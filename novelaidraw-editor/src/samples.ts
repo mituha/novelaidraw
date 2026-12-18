@@ -161,5 +161,28 @@ academy -- shrine : road [dir: W, distance: "半日"]
 capital -- port : road [dir: S, distance: "徒歩2日"]
 port -- village : river [label: "大河"]
 note for dungeon "封印が解けかけている"`
+  },
+  {
+    id: 'map-geo-hybrid',
+    label: '簡易地図（緯度経度・実距離）',
+    code: `---
+title: 東海道と秘密拠点（緯度経度ハイブリッド）
+theme: light
+---
+map
+
+tokyo "東京" [icon: Crown, size: large, lat: 35.6812, lng: 139.7671]
+yokohama "横浜" [icon: Anchor, lat: 35.4437, lng: 139.6380]
+nagoya "名古屋" [icon: Castle, latlng: "35.1815, 136.9066"]
+kyoto "京都" [icon: Landmark, latlng: "35.0116, 135.7681"]
+osaka "大阪" [icon: Building2, size: large, lat: 34.6937, lng: 135.5023]
+hideout "秘密の隠れ家" [icon: Key, role: "相対配置"]
+
+tokyo -- yokohama : highway
+tokyo -- nagoya : highway
+nagoya -- kyoto : highway
+kyoto -- osaka : highway
+kyoto -- hideout : path [dir: N, distance: "徒歩2日"]
+note for hideout "京都から北へ徒歩2日"`
   }
 ];

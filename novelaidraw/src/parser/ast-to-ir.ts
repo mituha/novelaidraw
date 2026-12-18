@@ -40,6 +40,7 @@ import {
   translateParserError
 } from './error-formatter';
 import { extractFrontmatter } from './frontmatter';
+import { parseGeoNumber, parseLatLngString } from './map-geo';
 import { isPlotBody, parsePlotBody } from './plot-parser';
 import { preprocessDsl } from './preprocess';
 import {
@@ -1708,6 +1709,20 @@ function buildMapIR(statements: MapStatement[], metadata: DiagramMetadata): Grap
       if (attrs.color !== undefined) place.color = attrs.color;
       const rawSize = attrs.size ?? attrs.importance ?? attrs.rank;
       if (rawSize !== undefined) place.size = resolveMapPlaceSize(rawSize);
+
+      // 緯度経度（latlng 文字列からの展開 → 明示的な lat / lng で上書き優先）
+      const rawLatLng = attrs.latlng ?? attrs.lat_lng ?? attrs.coord ?? attrs.coords;
+      if (rawLatLng !== undefined) {
+        const parsed = parseLatLngString(rawLatLng);
+        if (parsed) {
+          place.lat = parsed.lat;
+          place.lng = parsed.lng;
+        }
+      }
+      const explicitLat = parseGeoNumber(attrs.lat ?? attrs.latitude);
+      const explicitLng = parseGeoNumber(attrs.lng ?? attrs.long ?? attrs.longitude);
+      if (explicitLat !== undefined) place.lat = explicitLat;
+      if (explicitLng !== undefined) place.lng = explicitLng;
     }
 
     for (const areaId of areaStack) {
@@ -1891,12 +1906,16 @@ function buildMapIR(statements: MapStatement[], metadata: DiagramMetadata): Grap
 
   const showCompass = metadata.compass === false ? false : true;
   const hasAnyDistance = routes.some((r) => Boolean(r.distance));
+  const geoPlaceCount = places.filter((p) => p.lat !== undefined && p.lng !== undefined).length;
+  // 絶対位置が2地点以上あり明示 scale 未指定のときは簡易スケールバー側を表示する
   const scaleNote =
     metadata.scale !== undefined
       ? metadata.scale
-      : hasAnyDistance
-        ? (metadata.title ? `${metadata.title}（距離はおおよそ）` : '距離はおおよそ')
-        : undefined;
+      : geoPlaceCount >= 2
+        ? undefined
+        : hasAnyDistance
+          ? (metadata.title ? `${metadata.title}（距離はおおよそ）` : '距離はおおよそ')
+          : undefined;
 
   const mapIr: MapIR = {
     places,
@@ -1904,7 +1923,8 @@ function buildMapIR(statements: MapStatement[], metadata: DiagramMetadata): Grap
     routes,
     featurePaths,
     showCompass,
-    scaleNote
+    scaleNote,
+    planetRadiusKm: metadata.radius
   };
 
   return {

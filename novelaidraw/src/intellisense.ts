@@ -1010,6 +1010,34 @@ export function getCompletions(
         ],
         '03'
       );
+    } else if (/--/.test(beforeBracket) && diagramKind === 'map') {
+      addValueSpecCandidates(suggestions, COMPASS_9_SPECS, '01');
+      addPropertyCandidates(
+        suggestions,
+        [
+          { key: 'dir', detail: 'ゆるい方角 (N/NE/E/SE/S/SW/W/NW)' },
+          { key: 'distance', detail: '距離表現 (例: "徒歩3日", "10km")' },
+          { key: 'label', detail: '表示ラベル（distance より優先）' },
+          { key: 'type', detail: '経路種別 (road/highway/path/river/sea/border/mountain/coast)' },
+          { key: 'color', detail: '線カラー' }
+        ],
+        '02'
+      );
+    } else if (diagramKind === 'map' && !/(-->|==>|<-->|-\.->|---)/.test(beforeBracket)) {
+      addPropertyCandidates(
+        suggestions,
+        [
+          { key: 'icon', detail: 'Lucide アイコン名 (Crown/Castle/House/Anchor 等)' },
+          { key: 'lat', detail: '緯度（絶対位置・例: 35.6812）' },
+          { key: 'lng', detail: '経度（絶対位置・例: 139.7671 / 別名 long）' },
+          { key: 'latlng', detail: '緯度経度ペア文字列 (例: "35.6812, 139.7671")' },
+          { key: 'role', detail: 'サブラベル・説明' },
+          { key: 'size', detail: 'マーカーサイズ (large / medium / small)' },
+          { key: 'type', detail: 'アイコンまたは地形種別' },
+          { key: 'color', detail: 'アクセントカラー' }
+        ],
+        '01'
+      );
     } else if (/--/.test(beforeBracket) && diagramKind === 'floor') {
       addValueSpecCandidates(suggestions, COMPASS_4_SPECS, '01');
       addValueSpecCandidates(suggestions, OPEN_DIR_SPECS, '02');

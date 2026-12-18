@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   CURATED_LUCIDE_ICON_NAMES,
+  computeGeoDistanceKm,
+  formatGeoDistanceKm,
   layout,
   parse,
+  parseLatLngString,
   parseMapDistanceHours,
   render,
   resolveLucideIcon,
@@ -149,5 +152,80 @@ path 銀川 [type: river, via: "a, b, c"]
 
     const svgLight = await render(dsl, { theme: 'light' });
     expect(svgLight).toContain('nd-theme-light');
+  });
+
+  it('緯度経度パース・Haversine 距離計算・フォーマットが正確かつ高精度に動作する', () => {
+    const p1 = parseLatLngString('35.014320939456766, 135.71771176519536');
+    expect(p1).toEqual({ lat: 35.014320939456766, lng: 135.71771176519536 });
+    expect(parseLatLngString('(-33.8688, 151.2093)')).toEqual({ lat: -33.8688, lng: 151.2093 });
+    expect(parseLatLngString('40.7128 -74.0060')).toEqual({ lat: 40.7128, lng: -74.006 });
+    expect(parseLatLngString('invalid')).toBeUndefined();
+
+    // 東京駅 — 大阪駅: 約 396km
+    const kmTokyoOsaka = computeGeoDistanceKm(
+      { lat: 35.6812, lng: 139.7671 },
+      { lat: 34.6937, lng: 135.5023 }
+    );
+    expect(kmTokyoOsaka).toBeGreaterThan(390);
+    expect(kmTokyoOsaka).toBeLessThan(405);
+
+    expect(formatGeoDistanceKm(0.45)).toBe('450m');
+    expect(formatGeoDistanceKm(3.24)).toBe('3.2km');
+    expect(formatGeoDistanceKm(42.0)).toBe('42km');
+    expect(formatGeoDistanceKm(396.4)).toBe('396km');
+  });
+
+  it('絶対位置優先レイアウト・距離表示優先順位・ハイブリッド配置・SVG data-lat/data-lng 出力・再現性', async () => {
+    const dsl = `---
+title: 実在都市と相対拠点
+theme: light
+---
+map
+
+tokyo "東京" [icon: Crown, lat: 35.6812, lng: 139.7671]
+osaka "大阪" [icon: Building2, latlng: "34.6937, 135.5023"]
+sapporo "札幌" [icon: Snowflake, latitude: 43.0618, long: 141.3545]
+fukuoka "福岡" [icon: Anchor, lat: 33.5902, longitude: 130.4017]
+hideout "秘密拠点" [icon: Key]
+
+tokyo -- osaka : highway
+tokyo -- sapporo : sea [distance: "船2日"]
+osaka -- fukuoka : road [distance: "徒歩10日", label: "西国街道"]
+osaka -- hideout : path [dir: N, distance: "徒歩2日"]
+`;
+    const ir = parse(dsl);
+    const graph = await layout(ir);
+    const places = new Map(graph.map!.places.map((p) => [p.id, p]));
+
+    const tokyo = places.get('tokyo')!;
+    const osaka = places.get('osaka')!;
+    const sapporo = places.get('sapporo')!;
+    const fukuoka = places.get('fukuoka')!;
+    const hideout = places.get('hideout')!;
+
+    // 絶対位置の正確な東西南北関係が維持される
+    expect(sapporo.cy).toBeLessThan(tokyo.cy);
+    expect(sapporo.cx).toBeGreaterThan(tokyo.cx);
+    expect(osaka.cx).toBeLessThan(tokyo.cx);
+    expect(osaka.cy).toBeGreaterThan(tokyo.cy);
+    expect(fukuoka.cx).toBeLessThan(osaka.cx);
+    expect(fukuoka.cy).toBeGreaterThan(osaka.cy);
+    // 相対地点も大阪の北側へ自然に配置される
+    expect(hideout.cy).toBeLessThan(osaka.cy);
+
+    // 距離表示の優先順位: label > distance > 計算距離
+    const lines = graph.map!.lines;
+    expect(lines[0].label).toBe('403km'); // 東京-大阪: 未指定のため Haversine 計算距離
+    expect(lines[1].label).toBe('船2日'); // distance 指定
+    expect(lines[2].label).toBe('西国街道'); // label が distance より優先
+
+    // SVG に data-lat / data-lng / data-geo-* / スケールバーが出力され、完全再現性がある
+    const svg1 = await render(dsl);
+    const svg2 = await render(dsl);
+    expect(svg1).toBe(svg2);
+    expect(svg1).toContain('data-lat="35.6812" data-lng="139.7671"');
+    expect(svg1).toContain('data-lat="34.6937" data-lng="135.5023"');
+    expect(svg1).toContain('data-geo-px-per-km=');
+    expect(svg1).toContain('nd-map-scalebar');
   });
 });

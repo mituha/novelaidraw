@@ -1,4 +1,11 @@
-import { resolveMapEdgeLength } from '../parser/map-distance';
+import { parseMapDistanceHours, resolveMapEdgeLength } from '../parser/map-distance';
+import {
+  computeGeoDistanceKm,
+  EARTH_RADIUS_KM,
+  formatGeoDistanceKm,
+  projectGeoPoints,
+  type ProjectedGeoResult
+} from '../parser/map-geo';
 import type {
   CompassPosition,
   DiagramDirection,
@@ -49,6 +56,8 @@ interface SimNode {
   boxH: number;
   areaIds: string[];
   order: number;
+  /** 絶対位置（緯度経度）により座標が固定されているか */
+  pinned: boolean;
 }
 
 interface SimEdge {
@@ -261,15 +270,24 @@ export function layoutMapDiagram(
   // 1. シミュレーションノード構築（地点 + 経路接続されている空エリア）
   const simNodes: SimNode[] = [];
   const simNodeMap = new Map<string, SimNode>();
+  const planetRadiusKm = mapIr.planetRadiusKm ?? EARTH_RADIUS_KM;
+
+  const geoPlaces = mapIr.places.filter(
+    (p): p is MapPlaceIR & { lat: number; lng: number } => p.lat !== undefined && p.lng !== undefined
+  );
+  const geoProj: ProjectedGeoResult | undefined =
+    geoPlaces.length > 0 ? projectGeoPoints(geoPlaces, planetRadiusKm) : undefined;
+  const hasGeoScale = geoPlaces.length >= 2 && geoProj !== undefined;
 
   mapIr.places.forEach((p, idx) => {
     const m = measurePlaceBox(p);
+    const projPt = geoProj?.coords.get(p.id);
     const node: SimNode = {
       id: p.id,
       isAreaVirtual: false,
       place: p,
-      x: 0,
-      y: 0,
+      x: projPt ? projPt.x : 0,
+      y: projPt ? projPt.y : 0,
       vx: 0,
       vy: 0,
       fx: 0,
@@ -278,7 +296,8 @@ export function layoutMapDiagram(
       boxW: m.width,
       boxH: m.height,
       areaIds: p.areaIds,
-      order: idx
+      order: idx,
+      pinned: projPt !== undefined
     };
     simNodes.push(node);
     simNodeMap.set(node.id, node);
@@ -307,7 +326,8 @@ export function layoutMapDiagram(
         boxW: 110,
         boxH: 80,
         areaIds: [],
-        order: mapIr.places.length + idx
+        order: mapIr.places.length + idx,
+        pinned: false
       };
       simNodes.push(node);
       simNodeMap.set(node.id, node);
@@ -323,7 +343,15 @@ export function layoutMapDiagram(
 
   for (const r of mapIr.routes) {
     const totalSegs = Math.max(1, r.nodes.length - 1);
-    const baseLen = resolveMapEdgeLength(r.distance);
+    let baseLen = resolveMapEdgeLength(r.distance);
+    // 絶対位置2地点以上から実縮尺が求まっている場合、相対距離(徒歩換算km)を同じ縮尺へ連動（安全クランプ付き）
+    if (hasGeoScale && geoProj && r.distance) {
+      const hours = parseMapDistanceHours(r.distance);
+      if (hours !== undefined) {
+        const km = hours * 4;
+        baseLen = Math.round(Math.max(85, Math.min(320, km * geoProj.pxPerKm)));
+      }
+    }
     const segLen = totalSegs > 1 ? Math.max(100, Math.round(baseLen * 0.85)) : baseLen;
     for (let i = 0; i < r.nodes.length - 1; i++) {
       const a = r.nodes[i];
@@ -362,23 +390,40 @@ export function layoutMapDiagram(
   components.sort((a, b) => b.length - a.length || a[0].order - b[0].order);
 
   for (const comp of components) {
+    const pinnedInComp = comp.filter((n) => n.pinned);
     if (comp.length === 1) {
-      comp[0].x = 0;
-      comp[0].y = 0;
+      if (!comp[0].pinned) {
+        comp[0].x = 0;
+        comp[0].y = 0;
+      }
+      continue;
+    }
+
+    // 成分内の全ノードが絶対位置で固定されている場合はシミュレーション不要
+    if (pinnedInComp.length === comp.length) {
       continue;
     }
 
     const compIds = new Set(comp.map((n) => n.id));
     const compEdges = simEdges.filter((e) => compIds.has(e.a) && compIds.has(e.b));
 
-    // 次数最大（同数は宣言順先頭）を原点に配置し BFS で初期配置
-    const root = [...comp].sort(
-      (a, b) => (adj.get(b.id)?.length ?? 0) - (adj.get(a.id)?.length ?? 0) || a.order - b.order
-    )[0];
-    const placed = new Set<string>([root.id]);
-    root.x = 0;
-    root.y = 0;
-    const bfsQ: SimNode[] = [root];
+    // BFS 初期配置：絶対位置ノードがあればそれらを起点に、なければ次数最大ノードを原点に展開
+    const placed = new Set<string>();
+    const bfsQ: SimNode[] = [];
+    if (pinnedInComp.length > 0) {
+      for (const pn of pinnedInComp) {
+        placed.add(pn.id);
+        bfsQ.push(pn);
+      }
+    } else {
+      const root = [...comp].sort(
+        (a, b) => (adj.get(b.id)?.length ?? 0) - (adj.get(a.id)?.length ?? 0) || a.order - b.order
+      )[0];
+      root.x = 0;
+      root.y = 0;
+      placed.add(root.id);
+      bfsQ.push(root);
+    }
     let angleCursor = 0;
 
     while (bfsQ.length > 0) {
@@ -516,8 +561,13 @@ export function layoutMapDiagram(
         }
       }
 
-      // 積分＋減衰
+      // 積分＋減衰（絶対位置ピン留めノードは一切動かさない）
       for (const n of comp) {
+        if (n.pinned) {
+          n.vx = 0;
+          n.vy = 0;
+          continue;
+        }
         n.vx = (n.vx + n.fx * cooling) * 0.78;
         n.vy = (n.vy + n.fy * cooling) * 0.78;
         const maxSpeed = 16 * cooling + 1.5;
@@ -533,45 +583,61 @@ export function layoutMapDiagram(
   }
 
   // 4. 複数連結成分・孤立地点を重ならないようパッキング
+  // 絶対位置ノードを含む成分はジオメトリ維持のため動かさず、純粋な相対成分のみ空き領域へ配置
   if (components.length > 1) {
-    const mainBounds = computeNodesBounds(components[0]);
-    let cursorX = mainBounds.maxX + 95;
-    let cursorY = mainBounds.minY + 30;
-    for (let ci = 1; ci < components.length; ci++) {
-      const comp = components[ci];
-      const b = computeNodesBounds(comp);
-      const w = b.maxX - b.minX;
-      const h = b.maxY - b.minY;
-      const dx = cursorX - b.minX;
-      const dy = cursorY - b.minY;
-      for (const n of comp) {
-        n.x += dx;
-        n.y += dy;
-      }
-      cursorY += Math.max(h, 90) + 52;
-      if (cursorY > mainBounds.maxY + 60) {
-        cursorY = mainBounds.minY + 30;
-        cursorX += Math.max(w, 110) + 80;
+    const hasAnyPinned = simNodes.some((n) => n.pinned);
+    const anchoredNodes = hasAnyPinned
+      ? components.filter((c) => c.some((n) => n.pinned)).flat()
+      : components[0];
+    const floatingComps = hasAnyPinned
+      ? components.filter((c) => c.every((n) => !n.pinned))
+      : components.slice(1);
+
+    if (floatingComps.length > 0 && anchoredNodes.length > 0) {
+      const mainBounds = computeNodesBounds(anchoredNodes);
+      let cursorX = mainBounds.maxX + 95;
+      let cursorY = mainBounds.minY + 30;
+      for (const comp of floatingComps) {
+        const b = computeNodesBounds(comp);
+        const w = b.maxX - b.minX;
+        const h = b.maxY - b.minY;
+        const dx = cursorX - b.minX;
+        const dy = cursorY - b.minY;
+        for (const n of comp) {
+          n.x += dx;
+          n.y += dy;
+        }
+        cursorY += Math.max(h, 90) + 52;
+        if (cursorY > mainBounds.maxY + 60) {
+          cursorY = mainBounds.minY + 30;
+          cursorX += Math.max(w, 110) + 80;
+        }
       }
     }
   }
 
   // 5. 地点ノード同士の最終重なり解消（ラベル含むバウンディングボックス基準）
+  // 絶対位置ピン留めノードがある場合は pinned ノードを一切動かさず、相対ノードのみ押し出す
   if (simNodes.length > 1) {
-    const rects = simNodes.map((n) => ({
-      id: n.id,
-      x: n.x - n.boxW / 2,
-      y: n.y - n.radius - 4,
-      width: n.boxW,
-      height: n.boxH
-    }));
-    const resolved = resolveRectOverlaps(rects, 20, 60);
-    for (const r of resolved) {
-      const node = simNodeMap.get(r.id);
-      if (node) {
-        node.x = r.x + r.width / 2;
-        node.y = r.y + node.radius + 4;
+    const hasAnyPinned = simNodes.some((n) => n.pinned);
+    if (!hasAnyPinned) {
+      const rects = simNodes.map((n) => ({
+        id: n.id,
+        x: n.x - n.boxW / 2,
+        y: n.y - n.radius - 4,
+        width: n.boxW,
+        height: n.boxH
+      }));
+      const resolved = resolveRectOverlaps(rects, 20, 60);
+      for (const r of resolved) {
+        const node = simNodeMap.get(r.id);
+        if (node) {
+          node.x = r.x + r.width / 2;
+          node.y = r.y + node.radius + 4;
+        }
       }
+    } else {
+      resolveOverlapsKeepingPinned(simNodes, 20, 60);
     }
   }
 
@@ -776,7 +842,29 @@ export function layoutMapDiagram(
     }
 
     const curve = buildSmoothOpenCurve(controlPts);
-    const displayLabel = r.label ?? r.distance;
+    // 表示優先順位: label > distance > 両端(全経由点)が絶対位置のときの自動計算距離
+    let autoGeoLabel: string | undefined;
+    if (!r.label && !r.distance) {
+      const geoCoords: Array<{ lat: number; lng: number }> = [];
+      let allHaveGeo = true;
+      for (const nid of r.nodes) {
+        const pl = simNodeMap.get(nid)?.place;
+        if (pl && pl.lat !== undefined && pl.lng !== undefined) {
+          geoCoords.push({ lat: pl.lat, lng: pl.lng });
+        } else {
+          allHaveGeo = false;
+          break;
+        }
+      }
+      if (allHaveGeo && geoCoords.length >= 2) {
+        let totalKm = 0;
+        for (let i = 0; i < geoCoords.length - 1; i++) {
+          totalKm += computeGeoDistanceKm(geoCoords[i], geoCoords[i + 1], planetRadiusKm);
+        }
+        autoGeoLabel = formatGeoDistanceKm(totalKm);
+      }
+    }
+    const displayLabel = r.label ?? r.distance ?? autoGeoLabel;
 
     // 矢印先端を相手マーカー円の外縁まで少し手前に引く
     let arrowEnd: { x: number; y: number; angle: number } | undefined;
@@ -836,9 +924,9 @@ export function layoutMapDiagram(
     }
   }
 
-  // 10. キャンバス座標系への平行移動（コンパス・縮尺注記の余白も確保）
+  // 10. キャンバス座標系への平行移動（コンパス・縮尺注記/スケールバーの余白も確保）
   const extraRight = mapIr.showCompass ? 64 : 16;
-  const extraBottom = mapIr.scaleNote ? 34 : 16;
+  const extraBottom = mapIr.scaleNote || hasGeoScale ? 40 : 16;
   const shiftX = padding + 24 - rawMinX;
   const shiftY = padding + 20 - rawMinY;
 
@@ -924,8 +1012,12 @@ export function layoutMapDiagram(
     candidates.push(
       { x: ln.labelX, y: ln.labelY - 26 },
       { x: ln.labelX, y: ln.labelY + 26 },
-      { x: ln.labelX + 32, y: ln.labelY - 18 },
-      { x: ln.labelX - 32, y: ln.labelY + 18 }
+      { x: ln.labelX + 38, y: ln.labelY },
+      { x: ln.labelX - 38, y: ln.labelY },
+      { x: ln.labelX + 42, y: ln.labelY - 22 },
+      { x: ln.labelX - 42, y: ln.labelY + 22 },
+      { x: ln.labelX + 52, y: ln.labelY + 14 },
+      { x: ln.labelX - 52, y: ln.labelY - 14 }
     );
     const overlapsAny = (cx: number, cy: number) => {
       const box: BoxRect = { x: cx - pw / 2, y: cy - ph / 2, width: pw, height: ph };
@@ -964,7 +1056,16 @@ export function layoutMapDiagram(
     areas,
     lines,
     showCompass: mapIr.showCompass,
-    scaleNote: mapIr.scaleNote
+    scaleNote: mapIr.scaleNote,
+    geoMeta: geoProj
+      ? {
+          centerLat: geoProj.centerLat,
+          centerLng: geoProj.centerLng,
+          pxPerKm: geoProj.pxPerKm,
+          scaleBarKm: hasGeoScale ? geoProj.scaleBarKm : undefined,
+          scaleBarPx: hasGeoScale ? geoProj.scaleBarPx : undefined
+        }
+      : undefined
   };
 
   return {
@@ -987,6 +1088,52 @@ export function layoutMapDiagram(
     map: positionedMap,
     showCompass: mapIr.showCompass
   };
+}
+
+function resolveOverlapsKeepingPinned(nodes: SimNode[], gap: number, maxIter: number): void {
+  for (let iter = 0; iter < maxIter; iter++) {
+    let moved = false;
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        const a = nodes[i];
+        const b = nodes[j];
+        if (a.pinned && b.pinned) continue;
+        const acx = a.x;
+        const acy = a.y - a.radius - 4 + a.boxH / 2;
+        const bcx = b.x;
+        const bcy = b.y - b.radius - 4 + b.boxH / 2;
+        const dx = bcx - acx;
+        const dy = bcy - acy;
+        const minDx = (a.boxW + b.boxW) / 2 + gap;
+        const minDy = (a.boxH + b.boxH) / 2 + gap;
+        const overlapX = minDx - Math.abs(dx);
+        const overlapY = minDy - Math.abs(dy);
+        if (overlapX <= 0 || overlapY <= 0) continue;
+
+        let pushX = 0;
+        let pushY = 0;
+        if (overlapX < overlapY) {
+          pushX = (dx >= 0 ? 1 : -1) * (overlapX + 1);
+        } else {
+          pushY = (dy >= 0 ? 1 : -1) * (overlapY + 1);
+        }
+        if (a.pinned && !b.pinned) {
+          b.x += pushX;
+          b.y += pushY;
+        } else if (!a.pinned && b.pinned) {
+          a.x -= pushX;
+          a.y -= pushY;
+        } else {
+          a.x -= pushX / 2;
+          a.y -= pushY / 2;
+          b.x += pushX / 2;
+          b.y += pushY / 2;
+        }
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
 }
 
 function computeNodesBounds(nodes: SimNode[]): { minX: number; minY: number; maxX: number; maxY: number } {

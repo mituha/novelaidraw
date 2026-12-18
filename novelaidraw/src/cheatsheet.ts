@@ -383,6 +383,11 @@ export const SYNTAX_CHEATSHEET: CheatsheetSection[] = [
         description: 'Lucide アイコンとサイズを指定して地点を宣言'
       },
       {
+        label: '絶対位置（緯度経度）',
+        snippet: 'tokyo "東京" [icon: Crown, lat: 35.6812, lng: 139.7671]\nosaka "大阪" [icon: Building2, latlng: "34.6937, 135.5023"]',
+        description: 'lat/lng または Googleマップ形式の latlng で正確な絶対位置へ固定配置'
+      },
+      {
         label: '面エリア（囲み／独立）',
         snippet: 'group north "北部高原" [type: highland] {\n  academy "魔法学園都市" [icon: GraduationCap]\n}',
         description: '地点を囲む地形エリア（空宣言で海・森などの独立面も可）'

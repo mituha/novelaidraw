@@ -334,6 +334,26 @@ export function extractFrontmatter(input: string): FrontmatterResult {
     metadata.scale = String(rawScale);
   }
 
+  const rawRadius = record.radius ?? record['惑星半径'];
+  if (rawRadius !== undefined && rawRadius !== null) {
+    const rNum = Number(String(rawRadius).trim());
+    if (Number.isFinite(rNum) && rNum > 0) {
+      metadata.radius = rNum;
+    } else {
+      const radiusLine = findYamlKeyLine(yamlText, ['radius', '惑星半径'], yamlStartLine);
+      throw new NovelaidrawError([
+        createDiagnostic(
+          input,
+          'frontmatter',
+          radiusLine,
+          1,
+          `未対応の radius 指定です: "${String(rawRadius)}"`,
+          'radius には正の数値（km 単位、例: 6371）を指定してください。'
+        )
+      ]);
+    }
+  }
+
   return {
     metadata,
     body,

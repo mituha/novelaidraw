@@ -1,4 +1,5 @@
 import { measureTextBlock } from '../layout/text-measure';
+import { formatGeoDistanceKm } from '../parser/map-geo';
 import type {
   DiagramTheme,
   MapAreaTerrain,
@@ -275,7 +276,12 @@ function renderMapPlace(placePos: PositionedMapPlace, palette: ThemePalette): st
   </g>`
     : '';
 
-  return `<g class="nd-map-place nd-place-${escapeXml(place.size)}" data-id="${escapeXml(place.id)}">
+  const geoAttrs =
+    place.lat !== undefined && place.lng !== undefined
+      ? ` data-lat="${escapeXml(String(place.lat))}" data-lng="${escapeXml(String(place.lng))}"`
+      : '';
+
+  return `<g class="nd-map-place nd-place-${escapeXml(place.size)}" data-id="${escapeXml(place.id)}"${geoAttrs}>
   <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${radius}" fill="${palette.mapMarkerBg}" stroke="${escapeXml(accent)}" stroke-width="${place.size === 'large' ? 2.6 : 2.1}" />
   ${iconSvg}
   ${nameHalo}
@@ -296,11 +302,26 @@ export function renderMapSvg(graph: PositionedGraph, map: PositionedMap, palette
   const noteSvg = graph.notes.map((n) => renderNote(n, palette)).join('\n');
   const compassSvg = map.showCompass ? renderCompass(graph.width, palette) : '';
 
-  const scaleSvg = map.scaleNote
-    ? `<text x="22" y="${(innerH - 18).toFixed(1)}" fill="${palette.textSecondary}" font-size="11.5" font-weight="500" opacity="0.88">${escapeXml(map.scaleNote)}</text>`
-    : '';
+  let scaleSvg = '';
+  if (map.scaleNote) {
+    scaleSvg = `<text x="22" y="${(innerH - 18).toFixed(1)}" fill="${palette.textSecondary}" font-size="11.5" font-weight="500" opacity="0.88">${escapeXml(map.scaleNote)}</text>`;
+  } else if (map.geoMeta?.scaleBarKm !== undefined && map.geoMeta.scaleBarPx !== undefined) {
+    const sx = 24;
+    const sy = innerH - 20;
+    const sw = map.geoMeta.scaleBarPx;
+    const barLabel = formatGeoDistanceKm(map.geoMeta.scaleBarKm);
+    scaleSvg = `<g class="nd-map-scalebar" opacity="0.88">
+  <path d="M ${sx} ${(sy - 5).toFixed(1)} L ${sx} ${sy.toFixed(1)} L ${(sx + sw).toFixed(1)} ${sy.toFixed(1)} L ${(sx + sw).toFixed(1)} ${(sy - 5).toFixed(1)}" fill="none" stroke="${palette.textSecondary}" stroke-width="1.6" stroke-linecap="square" />
+  <text x="${(sx + sw / 2).toFixed(1)}" y="${(sy - 7).toFixed(1)}" text-anchor="middle" fill="${palette.textSecondary}" font-size="10.5" font-weight="600">${escapeXml(barLabel)}</text>
+</g>`;
+  }
 
-  return [frameSvg, areaSvg, lineSvg, placeSvg, noteSvg, compassSvg, scaleSvg]
+  const innerContent = [frameSvg, areaSvg, lineSvg, placeSvg, noteSvg, compassSvg, scaleSvg]
     .filter((s) => s.length > 0)
     .join('\n');
+
+  if (map.geoMeta) {
+    return `<g class="nd-map-root" data-geo-center-lat="${escapeXml(String(map.geoMeta.centerLat))}" data-geo-center-lng="${escapeXml(String(map.geoMeta.centerLng))}" data-geo-px-per-km="${escapeXml(map.geoMeta.pxPerKm.toFixed(6))}">\n${innerContent}\n</g>`;
+  }
+  return innerContent;
 }

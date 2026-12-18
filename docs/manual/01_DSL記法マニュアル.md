@@ -681,4 +681,64 @@ Web ライブエディター（`novelaidraw-editor`）では、別のドキュ�
 
 ---
 
+## 12. 簡易地図（`map`）の記法
+
+座標や緯度経度を指定せず、**地名（ランドマーク）・経路（街道・川・国境・山脈等）・おおよその距離・ゆるい方角・面エリア（森・高原・海・領土等）** から再現性のある簡易地図を自動生成します。
+
+### 12.1 基本書式
+
+```text
+---
+title: 王国北部
+theme: sepia        # dark | light | sepia
+compass: true       # 地図では既定 true（false で非表示）
+scale: "距離はおおよそ" # 省略時は距離指定があれば自動表示
+---
+map
+
+capital "首都" [icon: Crown, role: "王都", size: large]
+port "河口港" [icon: Anchor]
+village "街道の村" [icon: Home]
+
+group north "北部高原" [type: highland] {
+  academy "魔法学園都市" [icon: GraduationCap]
+  dungeon "旧ダンジョン" [icon: Castle]
+  shrine "森の祠" [icon: TreePine]
+}
+
+capital -- village : road [dir: N, distance: "徒歩1日"]
+village -- academy : road [dir: N, distance: "徒歩2日"]
+academy -- dungeon : road [dir: E, distance: "徒歩1日"]
+academy -- shrine : road [dir: W, distance: "半日"]
+capital -- port : road [dir: S, distance: "徒歩2日"]
+port -- village : river [label: "大河"]
+note for dungeon "封印が解けかけている"
+```
+
+### 12.2 地点・面エリア・経路・独立 `path`
+
+* **地点（ランドマーク）**:
+  - `icon`（または `type`）に厳選 Lucide アイコン名（`Crown`, `Castle`, `House`/`Home`, `Anchor`, `GraduationCap`, `TreePine`, `Mountain`, `Church`, `TrainFront`, `Hospital`, `Flag`, `MapPin` 等、kebab-case・snake_case・日本語エイリアス対応）を指定できます。未指定・未収録時は `MapPin` になります。
+  - `size`（`large` / `medium` / `small`）で重要度に応じたマーカー大きさを調整できます。
+* **面エリア（`group`）**:
+  - 地点を囲む `group <ID> "<名前>" [type: forest | highland | mountain | sea | lake | desert | plain | island | territory] { ... }` に加え、地点を含まない独立エリア（`group east_sea "東の海" [type: sea, dir: E]`）も宣言できます。
+* **ランドマーク間の経路・チェーン接続**:
+  - `A -- B : <種別> [dir: N, distance: "徒歩3日", label: "..."]`、複数地点をつなぐチェーン `A -- B -- C : highway`、向き付き矢印 `A --> B : "補給船" [type: sea]` に対応。
+  - 種別は `road`（街道・既定）、`highway`（大街道）、`path`（小道）、`river`（川）、`sea`（航路）、`border`（国境）、`mountain`（山脈）、`coast`（海岸線）。
+  - `distance` は作中の表現（`半日`, `徒歩3日`, `馬車2日`, `10km`, `3里`, `近い` 等）を緩く解釈してエッジ長へ換算します。`label` を指定した場合は表示ラベルを優先します。
+* **始点・終点ランドマークを持たない独立 `path`（隙間を縫う川・国境・山脈・海岸線）**:
+  - `path 銀川 [type: river, between: "fort, port"]`（2 地点・2 エリアの隙間を直交方向にうねって抜ける）
+  - `path 大河 [type: river, via: "a, b, c"]`（指定地点の脇をオフセットしつつ縫う）
+  - `path 北部山脈 [type: mountain, at: N]`（地図の指定方角側の外縁に沿って走る）
+
+**簡易地図（`map` / `sepia` テーマ）の出力例:**
+
+![簡易地図（王国北部・sepia）プレビュー](./images/22_簡易地図_王国北部_プレビュー.png)
+
+**チェーン接続・独立 `path`（隙間を縫う川・北部山脈）・独立エリア（`dark` テーマ）の出力例:**
+
+![簡易地図（辺境地図・dark）プレビュー](./images/23_簡易地図_辺境地図_プレビュー.png)
+
+---
+
 [← マニュアル一覧に戻る](./index.md) ｜ [🏠 ドキュメントトップ](../index.md) ｜ [🎨 Web ライブエディターで試す](https://mituha.github.io/novelaidraw/)

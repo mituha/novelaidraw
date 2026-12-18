@@ -739,6 +739,40 @@ note for dungeon "封印が解けかけている"
 
 ![簡易地図（辺境地図・dark）プレビュー](./images/23_簡易地図_辺境地図_プレビュー.png)
 
+### 12.3 絶対位置指定（緯度経度：`lat` / `lng` / `latlng`）
+
+実在都市や位置が確定しているランドマークには、緯度経度で絶対位置を指定できます。
+
+```text
+---
+title: 東海道と秘密拠点（緯度経度ハイブリッド）
+theme: light
+# radius: 6371.0088  # 任意の惑星半径(km)。省略時は地球半径
+---
+map
+
+tokyo "東京" [icon: Crown, size: large, lat: 35.6812, lng: 139.7671]
+nagoya "名古屋" [icon: Castle, latlng: "35.1815, 136.9066"]
+kyoto "京都" [icon: Landmark, latlng: "35.0116, 135.7681"]
+osaka "大阪" [icon: Building2, size: large, lat: 34.6937, lng: 135.5023]
+hideout "秘密の隠れ家" [icon: Key, role: "相対配置"]
+
+tokyo -- nagoya : highway
+nagoya -- kyoto : highway
+kyoto -- osaka : highway
+kyoto -- hideout : path [dir: N, distance: "徒歩2日"]
+```
+
+* **`lat` / `lng`（別名 `latitude` / `long` / `longitude`）**: 南緯・西経の負の小数もそのまま記述できます。
+* **`latlng`（別名 `lat_lng` / `coord` / `coords`）**: Google マップ等からコピーした `"35.014320939456766, 135.71771176519536"` 形式（括弧付き・空白区切り含む）をそのまま貼り付け可能です。
+* **絶対位置優先とハイブリッド配置**: 絶対位置を持つ地点同士は等方投影で正確な位置・角度・距離比に固定され、座標を持たない相対地点は固定地点と実縮尺を基準に周囲へ配置されます。
+* **計算距離の既定表示**: 両端に絶対位置があり `label`・`distance` 未指定の経路には、Haversine 公式で算出した実距離（例：`265km`）が自動表示されます（優先順位：`label` ＞ `distance` ＞ 計算距離）。
+* **実地図オーバーレイ向け属性＆スケールバー**: SVG の各地点へ高精度の `data-lat` / `data-lng` を出力し、絶対位置が 2 地点以上ある場合は左下に実縮尺の簡易スケールバーを表示します。
+
+**緯度経度ハイブリッド地図の出力例:**
+
+![簡易地図（緯度経度ハイブリッド）プレビュー](./images/24_簡易地図_緯度経度ハイブリッド_プレビュー.png)
+
 ---
 
 [← マニュアル一覧に戻る](./index.md) ｜ [🏠 ドキュメントトップ](../index.md) ｜ [🎨 Web ライブエディターで試す](https://mituha.github.io/novelaidraw/)

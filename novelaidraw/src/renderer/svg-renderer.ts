@@ -14,6 +14,7 @@ import { renderGroupNode, renderPersonNode, renderUnionNode } from './node-rende
 import { renderMapSvg } from './map-renderer';
 import { renderPanelSvg } from './panel-renderer';
 import { renderPlotSvg } from './plot-renderer';
+import { renderRadarSvg } from './radar-renderer';
 import { renderRichTextSvg } from './rich-text';
 import { THEME_PALETTES } from './themes';
 
@@ -34,6 +35,8 @@ export function renderSvgFromLayout(graph: PositionedGraph): string {
     bodySvg = renderMapSvg(graph, graph.map, palette);
   } else if (graph.kind === 'panel' && graph.panel) {
     bodySvg = renderPanelSvg(graph, graph.panel, palette);
+  } else if (graph.kind === 'radar' && graph.radar) {
+    bodySvg = renderRadarSvg(graph, graph.radar, palette);
   } else if (graph.kind === 'floor') {
     const roomSvg = graph.rooms.map((r) => renderRoom(r, palette)).join('\n');
     const windowSvg = graph.windows.map((w) => renderWindow(w, palette)).join('\n');

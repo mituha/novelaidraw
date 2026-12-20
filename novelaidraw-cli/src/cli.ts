@@ -26,7 +26,7 @@ interface CliArgs {
 }
 
 function printHelp(): void {
-  process.stdout.write(`novelaidraw-cli: 小説向け人物相関図・家系図・間取り図・プロット図・簡易地図・パネル図 SVG 生成ツール
+  process.stdout.write(`novelaidraw-cli: 小説向け人物相関図・家系図・間取り図・プロット図・簡易地図・パネル図・レーダーチャート SVG 生成ツール
 
 使い方:
   novelaidraw <input.ndraw> [オプション]
@@ -34,7 +34,7 @@ function printHelp(): void {
 
 オプション:
   -o, --out <file>         出力SVGファイルパス (省略時は標準出力へ出力)
-      --type <kind>        図種上書き (relation | family | floor | plot | map | panel)
+      --type <kind>        図種上書き (relation | family | floor | plot | map | panel | radar)
   -t, --theme <theme>      テーマ上書き (light | dark | sepia)
   -l, --layout <mode>      相関図レイアウト上書き (organic | layered)
   -d, --direction <dir>    展開方向・時間軸向き上書き (DOWN | RIGHT | UP | LEFT)

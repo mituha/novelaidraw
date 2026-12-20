@@ -61,6 +61,9 @@ export interface ThemePalette {
   panelCenterFill: string;
   panelRingFills: string[];
   panelTextOnFill: string;
+  radarGridStroke: string;
+  radarAxisStroke: string;
+  radarDefaultColor: string;
 }
 
 export const THEME_PALETTES: Record<DiagramTheme, ThemePalette> = {
@@ -131,7 +134,10 @@ export const THEME_PALETTES: Record<DiagramTheme, ThemePalette> = {
     panelStroke: '#0f172a',
     panelCenterFill: '#475569',
     panelRingFills: ['#15803d', '#0f766e', '#1d4ed8', '#6d28d9'],
-    panelTextOnFill: '#f8fafc'
+    panelTextOnFill: '#f8fafc',
+    radarGridStroke: '#475569',
+    radarAxisStroke: '#64748b',
+    radarDefaultColor: '#38bdf8'
   },
   light: {
     background: '#ffffff',
@@ -200,7 +206,10 @@ export const THEME_PALETTES: Record<DiagramTheme, ThemePalette> = {
     panelStroke: '#1e293b',
     panelCenterFill: '#64748b',
     panelRingFills: ['#43a047', '#2e7d32', '#0284c7', '#7c3aed'],
-    panelTextOnFill: '#ffffff'
+    panelTextOnFill: '#ffffff',
+    radarGridStroke: '#cbd5e1',
+    radarAxisStroke: '#94a3b8',
+    radarDefaultColor: '#e53935'
   },
   sepia: {
     background: '#f5efe6',
@@ -269,7 +278,10 @@ export const THEME_PALETTES: Record<DiagramTheme, ThemePalette> = {
     panelStroke: '#3e2c23',
     panelCenterFill: '#8d7361',
     panelRingFills: ['#6f8c4e', '#8c6d46', '#5c7c89', '#8d5b4c'],
-    panelTextOnFill: '#fffaf0'
+    panelTextOnFill: '#fffaf0',
+    radarGridStroke: '#c8b6a6',
+    radarAxisStroke: '#a69080',
+    radarDefaultColor: '#b91c1c'
   }
 };
 

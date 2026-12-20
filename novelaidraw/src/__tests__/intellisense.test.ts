@@ -113,7 +113,7 @@ alice === bob
   });
 
   it('novel および novelaid コードブロック（属性付き含む）でも抽出・補完・ホバー・診断が動作する', () => {
-    expect(NOVELAIDRAW_CODE_BLOCK_LANGUAGES).toEqual(['novelaid', 'novel', 'novelaidraw', 'ndraw']);
+    expect(NOVELAIDRAW_CODE_BLOCK_LANGUAGES).toEqual(['novelaid', 'novel', 'novelaidraw', 'ndraw', 'radar', 'novelaid-radar']);
 
     const md = `# 執筆ノート
 
@@ -176,7 +176,7 @@ alice "有栖川《ありすがわ》アリス" アリス [探偵]
 
     // 2. 図種未宣言時
     const emptyComps = getCompletions('', 1, 1);
-    expect(emptyComps.map((c) => c.label)).toEqual(['relation', 'family', 'floor', 'plot', 'map', 'panel']);
+    expect(emptyComps.map((c) => c.label)).toEqual(['relation', 'family', 'floor', 'plot', 'map', 'panel', 'radar']);
 
     // 3. 矢印直後の人物補完（入力途中行）
     const relDsl = `relation

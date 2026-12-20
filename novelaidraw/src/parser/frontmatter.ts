@@ -36,7 +36,10 @@ const DIAGRAM_KIND_ALIAS_MAP: Record<string, DiagramKind> = {
   '簡易地図': 'map',
   panel: 'panel',
   'パネル': 'panel',
-  'パネル図': 'panel'
+  'パネル図': 'panel',
+  radar: 'radar',
+  'レーダー': 'radar',
+  'レーダーチャート': 'radar'
 };
 
 /**
@@ -184,7 +187,7 @@ export function extractFrontmatter(input: string): FrontmatterResult {
           typeLine,
           1,
           `未対応の図種 (type) 指定です: "${String(rawType)}"`,
-          'type には relation / family / floor / plot / map / panel（または 人物相関図 / 家系図 / 間取り図 / プロット / 地図 / パネル）のいずれかを指定してください。'
+          'type には relation / family / floor / plot / map / panel / radar（または 人物相関図 / 家系図 / 間取り図 / プロット / 地図 / パネル / レーダー）のいずれかを指定してください。'
         )
       ]);
     }
@@ -452,6 +455,93 @@ export function extractFrontmatter(input: string): FrontmatterResult {
   const rawSize = record.size ?? record['サイズ'];
   if (rawSize !== undefined && rawSize !== null) {
     metadata.size = String(rawSize).trim();
+  }
+
+  const rawName = record.name ?? record['名前'];
+  if (rawName !== undefined && rawName !== null) {
+    const trimmedName = String(rawName).trim();
+    if (trimmedName.length > 0) {
+      metadata.name = trimmedName;
+    }
+  }
+
+  const rawColor = record.color ?? record['色'];
+  if (rawColor !== undefined && rawColor !== null) {
+    const trimmedColor = String(rawColor).trim();
+    if (trimmedColor.length > 0) {
+      metadata.color = trimmedColor;
+    }
+  }
+
+  const rawMin = record.min ?? record['最小'];
+  if (rawMin !== undefined && rawMin !== null && String(rawMin).trim() !== '') {
+    const numMin = Number(rawMin);
+    if (!Number.isFinite(numMin)) {
+      const minLine = findYamlKeyLine(yamlText, ['min', '最小'], yamlStartLine);
+      throw new NovelaidrawError([
+        createDiagnostic(
+          input,
+          'frontmatter',
+          minLine,
+          1,
+          `未対応の min 指定です: "${String(rawMin)}"`,
+          'min には数値（例: 0）を指定してください。'
+        )
+      ]);
+    }
+    metadata.min = numMin;
+  }
+
+  const rawMax = record.max ?? record['最大'];
+  if (rawMax !== undefined && rawMax !== null && String(rawMax).trim() !== '') {
+    const numMax = Number(rawMax);
+    if (!Number.isFinite(numMax)) {
+      const maxLine = findYamlKeyLine(yamlText, ['max', '最大'], yamlStartLine);
+      throw new NovelaidrawError([
+        createDiagnostic(
+          input,
+          'frontmatter',
+          maxLine,
+          1,
+          `未対応の max 指定です: "${String(rawMax)}"`,
+          'max には数値（例: 10 や 100）を指定してください。'
+        )
+      ]);
+    }
+    metadata.max = numMax;
+  }
+
+  if (metadata.min !== undefined && metadata.max !== undefined && metadata.min >= metadata.max) {
+    const maxLine = findYamlKeyLine(yamlText, ['max', '最大', 'min', '最小'], yamlStartLine);
+    throw new NovelaidrawError([
+      createDiagnostic(
+        input,
+        'frontmatter',
+        maxLine,
+        1,
+        `min (${metadata.min}) は max (${metadata.max}) より小さい値である必要があります。`,
+        '例: min: 0, max: 10 のように min < max を満たす数値を指定してください。'
+      )
+    ]);
+  }
+
+  const rawTicks = record.ticks ?? record['目盛り'] ?? record['段数'];
+  if (rawTicks !== undefined && rawTicks !== null && String(rawTicks).trim() !== '') {
+    const numTicks = Number(rawTicks);
+    if (!Number.isInteger(numTicks) || numTicks < 2 || numTicks > 10) {
+      const ticksLine = findYamlKeyLine(yamlText, ['ticks', '目盛り', '段数'], yamlStartLine);
+      throw new NovelaidrawError([
+        createDiagnostic(
+          input,
+          'frontmatter',
+          ticksLine,
+          1,
+          `未対応の ticks 指定です: "${String(rawTicks)}"`,
+          'ticks には 2〜10 の整数（例: 5）を指定してください。'
+        )
+      ]);
+    }
+    metadata.ticks = numTicks;
   }
 
   return {

@@ -92,10 +92,19 @@ export const NOVELAIDRAW_CODE_BLOCK_LANGUAGES = [
   'novelaid',
   'novel',
   'novelaidraw',
-  'ndraw'
+  'ndraw',
+  'radar',
+  'novelaid-radar'
 ] as const;
 
 const TARGET_BLOCK_LANGUAGES = new Set<string>(NOVELAIDRAW_CODE_BLOCK_LANGUAGES);
+
+function inferBlockOverrideType(language: string): DiagramKind | undefined {
+  if (language === 'radar' || language === 'novelaid-radar') {
+    return 'radar';
+  }
+  return undefined;
+}
 
 /**
  * Markdown テキストから `novelaid` / `novel` / `novelaidraw` / `ndraw` フェンスコードブロックを抽出する
@@ -408,7 +417,7 @@ function fallbackExtractSymbols(code: string, excludeLine1Based?: number): Novel
       if (line === '---') inFm = false;
       continue;
     }
-    if (/^(relation|family|floor|plot|map|panel);?$/.test(line) || line === '}' || line === '{') continue;
+    if (/^(relation|family|floor|plot|map|panel|radar);?$/.test(line) || line === '}' || line === '{') continue;
 
     // plot 用の @場所・#イベントを簡易抽出
     for (const m of line.matchAll(/@([^\s,、[\]{}:;"']+)/g)) {
@@ -822,7 +831,8 @@ export function getCompletions(
           { value: 'floor', detail: '間取り図', keywords: '間取り 間取り図 見取り図' },
           { value: 'plot', detail: 'プロット図', keywords: 'プロット プロット図 時系列' },
           { value: 'map', detail: '簡易地図', keywords: '地図 簡易地図 マップ' },
-          { value: 'panel', detail: '均一パネル図', keywords: 'パネル パネル図 スキルパネル' }
+          { value: 'panel', detail: '均一パネル図', keywords: 'パネル パネル図 スキルパネル' },
+          { value: 'radar', detail: 'レーダーチャート', keywords: 'レーダー レーダーチャート ステータス' }
         ],
         '01'
       );
@@ -863,7 +873,7 @@ export function getCompletions(
     addPropertyCandidates(
       suggestions,
       [
-        { key: 'type', detail: '図種 (relation / family / floor / plot / map / panel)', keywords: 'kind 図種 タイプ' },
+        { key: 'type', detail: '図種 (relation / family / floor / plot / map / panel / radar)', keywords: 'kind 図種 タイプ' },
         { key: 'title', detail: '図のタイトル（日本語可）', keywords: 'タイトル' },
         { key: 'theme', detail: 'カラーテーマ (dark / light / sepia)', keywords: 'テーマ' },
         { key: 'layout', detail: '配置方式 (organic / layered)', keywords: 'レイアウト 配置' },
@@ -872,7 +882,12 @@ export function getCompletions(
         { key: 'groupBy', detail: 'プロット図レーン分類 (who / where / thread / flag)', keywords: '分類 レーン' },
         { key: 'order', detail: 'プロット図並び順 (time / appearance)', keywords: '並び順 時系列 出現順' },
         { key: 'padding', detail: '外周余白 (compact / normal / wide / 数値)', keywords: '余白 パディング' },
-        { key: 'compass', detail: '間取り図の方位コンパス (auto / true / false)', keywords: '方位 コンパス' }
+        { key: 'compass', detail: '間取り図の方位コンパス (auto / true / false)', keywords: '方位 コンパス' },
+        { key: 'name', detail: 'レーダーチャート簡易記法の系列名', keywords: '名前 キャラ名' },
+        { key: 'color', detail: 'レーダーチャート簡易記法の系列色', keywords: '色 カラー' },
+        { key: 'min', detail: 'レーダーチャートの全体最小値', keywords: '最小' },
+        { key: 'max', detail: 'レーダーチャートの全体最大値', keywords: '最大' },
+        { key: 'ticks', detail: 'レーダーチャートの目盛り段数 (2〜10)', keywords: '目盛り 段数' }
       ],
       '01'
     );
@@ -888,7 +903,8 @@ export function getCompletions(
       { label: 'floor', kind: 'keyword', insertText: 'floor\n', detail: '間取り図を開始', sortText: '03_floor' },
       { label: 'plot', kind: 'keyword', insertText: 'plot\n', detail: 'プロット図を開始', sortText: '04_plot' },
       { label: 'map', kind: 'keyword', insertText: 'map\n', detail: '簡易地図を開始', sortText: '05_map' },
-      { label: 'panel', kind: 'keyword', insertText: 'panel\n', detail: '均一パネル図を開始', sortText: '06_panel' }
+      { label: 'panel', kind: 'keyword', insertText: 'panel\n', detail: '均一パネル図を開始', sortText: '06_panel' },
+      { label: 'radar', kind: 'keyword', insertText: 'radar\n', detail: 'レーダーチャートを開始', sortText: '07_radar' }
     );
     return dedupeCompletions(suggestions);
   }
@@ -1295,7 +1311,7 @@ export function getMarkdownCompletions(
   const block = findNovelaidrawBlockAtLine(markdown, line1Based);
   if (!block) return [];
   const localLine = line1Based - block.contentStartLine + 1;
-  return getCompletions(block.code, localLine, column1Based);
+  return getCompletions(block.code, localLine, column1Based, inferBlockOverrideType(block.language));
 }
 
 const KEYWORD_HOVER_DOCS: Record<string, { title: string; contents: string }> = {
@@ -1305,6 +1321,7 @@ const KEYWORD_HOVER_DOCS: Record<string, { title: string; contents: string }> = 
   plot: { title: 'plot (プロット図)', contents: '出来事とシーンを時間・場所・人物・フラグ・スレッドの関係で統合可視化するプロット図を開始します。' },
   map: { title: 'map (簡易地図)', contents: '地点・経路・地形エリア・緯度経度から簡易地図を描画します。' },
   panel: { title: 'panel (均一パネル図)', contents: '六角形・四角形グリッド上のスキルパネルやマトリクス図を描画します。' },
+  radar: { title: 'radar (レーダーチャート)', contents: 'キャラクター等のステータスを直線多角形グリッドのレーダーチャートとして描画します。' },
   scene: { title: 'scene (シーン)', contents: '共通の時刻・人物・場所・スレッドを継承するシーンのまとまりを定義します。\n例: `scene 書斎の夜 { when: 2026/12/04 21:00-23:00 ... }`' },
   who: { title: 'who (人物)', contents: '登場人物の宣言またはイベントの関与人物を指定します（`person` / `character` 別名対応）。' },
   where: { title: 'where (場所)', contents: '場所の事前定義またはイベント発生場所を指定します（`@場所`、`place` / `location` / `room` 別名対応）。' },
@@ -1450,7 +1467,7 @@ export function getMarkdownHoverInfo(
   const block = findNovelaidrawBlockAtLine(markdown, line1Based);
   if (!block) return undefined;
   const localLine = line1Based - block.contentStartLine + 1;
-  return getHoverInfo(block.code, localLine, column1Based);
+  return getHoverInfo(block.code, localLine, column1Based, inferBlockOverrideType(block.language));
 }
 
 /**
@@ -1462,7 +1479,7 @@ export function validateMarkdown(markdown: string): MarkdownNovelaidrawDiagnosti
   const allDiagnostics: MarkdownNovelaidrawDiagnostic[] = [];
 
   for (const block of blocks) {
-    const localDiagnostics = validateNovelaidraw(block.code);
+    const localDiagnostics = validateNovelaidraw(block.code, inferBlockOverrideType(block.language));
     for (const diag of localDiagnostics) {
       allDiagnostics.push({
         ...diag,

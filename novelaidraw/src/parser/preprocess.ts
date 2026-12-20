@@ -61,7 +61,7 @@ export function preprocessDsl(body: string): string {
       trimmedCode.length === 0 ||
       inQuote !== null ||
       bracketDepth > 0 ||
-      /^(relation|family|floor|map|panel)$/.test(trimmedCode) ||
+      /^(relation|family|floor|map|panel|radar)$/.test(trimmedCode) ||
       /[{[},;]$/.test(trimmedCode);
 
     if (shouldSkip) {

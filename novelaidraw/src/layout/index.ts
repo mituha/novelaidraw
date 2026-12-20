@@ -5,6 +5,7 @@ import { layoutFloorDiagram } from './floor-layout';
 import { layoutMapDiagram } from './map-layout';
 import { layoutPanelDiagram } from './panel-layout';
 import { layoutPlotDiagram } from './plot-layout';
+import { layoutRadarDiagram } from './radar-layout';
 import { buildRelationElkGraph, convertRelationLayoutToPositioned } from './relation-layout';
 import { layoutRelationOrganic } from './relation-organic-layout';
 
@@ -67,6 +68,10 @@ export async function layoutGraph(
 
   if (effectiveIR.kind === 'panel') {
     return layoutPanelDiagram(effectiveIR, direction, padding);
+  }
+
+  if (effectiveIR.kind === 'radar') {
+    return layoutRadarDiagram(effectiveIR, direction, padding);
   }
 
   if (layout === 'layered') {

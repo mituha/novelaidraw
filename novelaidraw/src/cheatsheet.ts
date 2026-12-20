@@ -470,10 +470,36 @@ export const SYNTAX_CHEATSHEET: CheatsheetSection[] = [
         { value: 'color', description: 'パネル背景色' }
       ])
     ]
+  },
+  {
+    kind: 'radar',
+    title: 'レーダーチャート (radar)',
+    items: [
+      {
+        label: 'グループ記法（正規形）',
+        snippet: 'wanta "わん太" [color: "#e53935"] {\n  力: 9\n  魔力: 10\n  精神力: 10\n  魅力: 8\n  器用さ: 7\n  運: 5\n}',
+        description: 'キャラクター名・色・各ステータス軸をブロックで記述'
+      },
+      {
+        label: '軸アイコン付き指定',
+        snippet: '力: 9 [icon: Sword]',
+        description: '軸ラベルの先頭に厳選 Lucide アイコンを表示',
+        sampleCode: '力: 9 [icon: Sword]\n魔力: 10 [icon: Sparkles]\n運: 5'
+      }
+    ],
+    keywords: [
+      kwGroup('フロントマター項目', [
+        { value: 'min', description: '全体最小値（省略時は自動決定）' },
+        { value: 'max', description: '全体最大値（省略時はデータ最大値）' },
+        { value: 'ticks', description: '多角形グリッドの段数（2〜10、既定 5）' },
+        { value: 'name', description: '簡易記法時の系列名（名前 でも可）' },
+        { value: 'color', description: '簡易記法時の系列色（色 でも可）' }
+      ])
+    ]
   }
 ];
 
-const DIAGRAM_KIND_LINE_RE = /^(relation|family|floor|plot|map|panel)(?![a-zA-Z0-9_])/;
+const DIAGRAM_KIND_LINE_RE = /^(relation|family|floor|plot|map|panel|radar)(?![a-zA-Z0-9_])/;
 
 /**
  * 入力 DSL 文字列から現在のダイアグラム種別（relation / family / floor / plot / map / panel）を判定する。

@@ -11,7 +11,8 @@ const KIND_LABELS: Record<DiagramKind, string> = {
   floor: '間取り図 (floor)',
   plot: 'プロット図 (plot)',
   map: '簡易地図 (map)',
-  panel: '均一パネル図 (panel)'
+  panel: '均一パネル図 (panel)',
+  radar: 'レーダーチャート (radar)'
 };
 
 export function Cheatsheet({ diagramKind, onInsert }: CheatsheetProps) {

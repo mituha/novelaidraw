@@ -34,6 +34,9 @@ import type {
   PanelShape,
   ParentChildKind,
   PersonNodeIR,
+  RadarAxisIR,
+  RadarIR,
+  RadarSeriesIR,
   RelationArrowKind,
   RelationEdgeIR
 } from '../types';
@@ -62,6 +65,8 @@ import {
   isPanelDiagram,
   isPanelGroupDecl,
   isPersonDecl,
+  isRadarDiagram,
+  isRadarExplicitGroupDecl,
   isRelationDiagram,
   isRoomDecl,
   isWhoDecl,
@@ -73,6 +78,8 @@ import {
   type MapStatement,
   type NoteDecl,
   type PanelStatement,
+  type RadarAxisDecl,
+  type RadarStatement,
   type RelationStatement
 } from './generated/ast';
 import { NovelaidrawGeneratedModule, NovelaidrawGeneratedSharedModule } from './generated/module';
@@ -652,7 +659,7 @@ class NodeRegistry {
   }
 }
 
-const DIAGRAM_KIND_RE = /^(relation|family|floor|plot|map|panel)(?![a-zA-Z0-9_])/;
+const DIAGRAM_KIND_RE = /^(relation|family|floor|plot|map|panel|radar)(?![a-zA-Z0-9_])/;
 
 /**
  * コメントや空行を除いた DSL 本体の先頭ステートメントが図種宣言か判定する
@@ -690,7 +697,7 @@ function replaceLeadingBodyKind(body: string, offsetLines: number, nextKind: Dia
   const lines = body.split('\n');
   if (offsetLines < 0 || offsetLines >= lines.length) return body;
   lines[offsetLines] = lines[offsetLines].replace(
-    /^(\s*)(?:relation|family|floor|plot|map|panel)(?![a-zA-Z0-9_])/,
+    /^(\s*)(?:relation|family|floor|plot|map|panel|radar)(?![a-zA-Z0-9_])/,
     `$1${nextKind}`
   );
   return lines.join('\n');
@@ -734,7 +741,7 @@ function analyzeNovelaidraw(
           'parser',
           bodyStartLine,
           1,
-          'ダイアグラム本体が空です。"relation"、"family"、"floor"、"plot"、"map"、または "panel" で開始してください。',
+          'ダイアグラム本体が空です。"relation"、"family"、"floor"、"plot"、"map"、"panel"、または "radar" で開始してください。',
           '本文先頭に図種を記述するか、フロントマターに "type: relation" のように指定して本体を記述してください。'
         )
       ]
@@ -862,6 +869,13 @@ function analyzeNovelaidraw(
     return { metadata, ast: parseResult.value, diagnostics };
   }
 
+  if (isRadarDiagram(parseResult.value)) {
+    const radarCheck = validateRadarAst(parseResult.value.statements, input, bodyStartLine);
+    if (radarCheck.length > 0) {
+      return { metadata, ast: parseResult.value, diagnostics: radarCheck };
+    }
+  }
+
   return { metadata, ast: parseResult.value, diagnostics: [] };
 }
 
@@ -901,7 +915,7 @@ export function parseNovelaidraw(
         'parser',
         1,
         1,
-        '未対応のダイアグラム種別です。"relation"、"family"、"floor"、"plot"、"map"、または "panel" を指定してください。'
+        '未対応のダイアグラム種別です。"relation"、"family"、"floor"、"plot"、"map"、"panel"、または "radar" を指定してください。'
       )
     ]);
   }
@@ -920,6 +934,9 @@ export function parseNovelaidraw(
   }
   if (isPanelDiagram(ast)) {
     return buildPanelIR(ast.statements, metadata);
+  }
+  if (isRadarDiagram(ast)) {
+    return buildRadarIR(ast.statements, metadata);
   }
 
   throw new NovelaidrawError([
@@ -2274,5 +2291,150 @@ function buildPanelIR(statements: PanelStatement[], metadata: DiagramMetadata): 
     connections: [],
     notes,
     panel: panelIr
+  };
+}
+
+function validateRadarAst(
+  statements: RadarStatement[],
+  fullInput: string,
+  bodyStartLine: number
+): NovelaidrawDiagnostic[] {
+  let topAxisCount = 0;
+  const groupAxisCounts: number[] = [];
+
+  for (const stmt of statements) {
+    if (isNoteDecl(stmt)) continue;
+    if (isRadarExplicitGroupDecl(stmt)) {
+      groupAxisCounts.push(stmt.axes.length);
+    } else if (stmt.value !== undefined) {
+      topAxisCount++;
+    } else {
+      groupAxisCounts.push(stmt.axes.length);
+    }
+  }
+
+  const primaryAxisCount = topAxisCount > 0 ? topAxisCount : (groupAxisCounts[0] ?? 0);
+  if (primaryAxisCount < 3) {
+    return [
+      createDiagnostic(
+        fullInput,
+        'semantic',
+        bodyStartLine,
+        1,
+        `レーダーチャートには 3 つ以上の軸が必要です（現在 ${primaryAxisCount} 軸）。`,
+        '「力: 9」「魔力: 10」「精神力: 10」のように 3 つ以上の項目を記述してください。'
+      )
+    ];
+  }
+  return [];
+}
+
+function buildRadarIR(
+  statements: RadarStatement[],
+  metadata: DiagramMetadata
+): GraphIR {
+  const series: RadarSeriesIR[] = [];
+  const topAxes: RadarAxisIR[] = [];
+  const notes: NoteIR[] = [];
+  let noteSeq = 1;
+  let axisSeq = 1;
+
+  const convertAxis = (
+    rawLabel: string,
+    rawValue: string,
+    attrsBlock?: Parameters<typeof extractAttributes>[0]
+  ): RadarAxisIR => {
+    const label = normalizeAttrValue(rawLabel);
+    const canonicalLabel = stripNovelSyntax(label);
+    const attrs = extractAttributes(attrsBlock, 'person');
+    const numeric = Number(rawValue);
+    return {
+      id: `axis_${axisSeq++}`,
+      label,
+      canonicalLabel,
+      value: Number.isFinite(numeric) ? numeric : 0,
+      icon: attrs.icon,
+      attributes: attrs
+    };
+  };
+
+  const convertAxes = (decls: RadarAxisDecl[]): RadarAxisIR[] =>
+    decls.map((d) => convertAxis(d.label, d.value, d.attrs));
+
+  for (const stmt of statements) {
+    if (isNoteDecl(stmt)) {
+      notes.push(parseNoteDecl(stmt, () => noteSeq++));
+      continue;
+    }
+
+    if (isRadarExplicitGroupDecl(stmt)) {
+      const attrs = extractAttributes(stmt.attrs, 'person');
+      const decl = resolveDeclaredNames(stmt.names);
+      const id = stripNovelSyntax(decl.explicitId ?? decl.displayName);
+      const name = decl.explicitId ? decl.displayName : (attrs.label ?? decl.displayName);
+      series.push({
+        id,
+        name,
+        canonicalName: stripNovelSyntax(name),
+        aliases: decl.aliases.length > 0 ? decl.aliases : undefined,
+        color: attrs.color,
+        icon: attrs.icon,
+        role: attrs.role,
+        axes: convertAxes(stmt.axes),
+        attributes: attrs
+      });
+      continue;
+    }
+
+    if (stmt.value !== undefined) {
+      topAxes.push(convertAxis(stmt.names[0], stmt.value, stmt.axisAttrs));
+    } else {
+      const attrs = extractAttributes(stmt.groupAttrs, 'person');
+      const decl = resolveDeclaredNames(stmt.names);
+      const id = stripNovelSyntax(decl.explicitId ?? decl.displayName);
+      const name = decl.explicitId ? decl.displayName : (attrs.label ?? decl.displayName);
+      series.push({
+        id,
+        name,
+        canonicalName: stripNovelSyntax(name),
+        aliases: decl.aliases.length > 0 ? decl.aliases : undefined,
+        color: attrs.color,
+        icon: attrs.icon,
+        role: attrs.role,
+        axes: convertAxes(stmt.axes),
+        attributes: attrs
+      });
+    }
+  }
+
+  if (topAxes.length > 0) {
+    series.unshift({
+      id: 'default',
+      name: metadata.name,
+      canonicalName: metadata.name ? stripNovelSyntax(metadata.name) : undefined,
+      color: metadata.color,
+      axes: topAxes,
+      attributes: {}
+    });
+  }
+
+  const radarIr: RadarIR = {
+    series,
+    min: metadata.min,
+    max: metadata.max,
+    ticks: metadata.ticks ?? 5
+  };
+
+  return {
+    kind: 'radar',
+    metadata,
+    nodes: [],
+    groups: [],
+    edges: [],
+    unions: [],
+    rooms: [],
+    connections: [],
+    notes,
+    radar: radarIr
   };
 }

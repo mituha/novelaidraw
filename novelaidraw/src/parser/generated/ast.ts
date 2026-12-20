@@ -49,6 +49,7 @@ export type NovelaidrawKeywordNames =
     | "panel"
     | "path"
     | "person"
+    | "radar"
     | "relation"
     | "room"
     | "stairs-l"
@@ -63,7 +64,7 @@ export type NovelaidrawKeywordNames =
 export type NovelaidrawTokenNames = NovelaidrawTerminalNames | NovelaidrawKeywordNames;
 
 export interface AttributeBlock extends langium.AstNode {
-    readonly $container: DoorDecl | FamilyEntityStatement | FloorEntityStatement | GroupDecl | ItemDecl | MapEntityStatement | MapGroupDecl | MapPathDecl | NoteDecl | PanelEntityStatement | PanelGroupDecl | PersonDecl | RelationEntityStatement | RoomDecl | WhoDecl | WindowDecl;
+    readonly $container: DoorDecl | FamilyEntityStatement | FloorEntityStatement | GroupDecl | ItemDecl | MapEntityStatement | MapGroupDecl | MapPathDecl | NoteDecl | PanelEntityStatement | PanelGroupDecl | PersonDecl | RadarAxisDecl | RadarEntryStatement | RadarExplicitGroupDecl | RelationEntityStatement | RoomDecl | WhoDecl | WindowDecl;
     readonly $type: 'AttributeBlock';
     entries: Array<AttributeEntry>;
 }
@@ -100,7 +101,7 @@ export function isAttrValue(item: unknown): item is AttrValue {
     return isIdentifierOrKeyword(item) || isOpenDirection(item) || isDirectionHyphen(item) || isStairShapeHyphen(item) || (typeof item === 'string' && (/"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/.test(item) || /[0-9]+(\.[0-9]+)?x[0-9]+(\.[0-9]+)?/.test(item) || /-?[0-9]+(\.[0-9]+)?/.test(item)));
 }
 
-export type Diagram = FamilyDiagram | FloorDiagram | MapDiagram | PanelDiagram | RelationDiagram;
+export type Diagram = FamilyDiagram | FloorDiagram | MapDiagram | PanelDiagram | RadarDiagram | RelationDiagram;
 
 export const Diagram = {
     $type: 'Diagram'
@@ -252,10 +253,10 @@ export function isGroupDecl(item: unknown): item is GroupDecl {
     return reflection.isInstance(item, GroupDecl.$type);
 }
 
-export type IdentifierOrKeyword = 'door' | 'family' | 'floor' | 'group' | 'item' | 'map' | 'note' | 'panel' | 'path' | 'person' | 'relation' | 'room' | 'who' | 'window' | string;
+export type IdentifierOrKeyword = 'door' | 'family' | 'floor' | 'group' | 'item' | 'map' | 'note' | 'panel' | 'path' | 'person' | 'radar' | 'relation' | 'room' | 'who' | 'window' | string;
 
 export function isIdentifierOrKeyword(item: unknown): item is IdentifierOrKeyword {
-    return item === 'room' || item === 'door' || item === 'window' || item === 'item' || item === 'person' || item === 'who' || item === 'note' || item === 'group' || item === 'path' || item === 'relation' || item === 'family' || item === 'floor' || item === 'map' || item === 'panel' || (typeof item === 'string' && (/[0-9]*[a-zA-Z_|｜《\u3040-\u309f\u30a0-\u30ff\uff65-\uff9f\u4e00-\u9fcf\u3400-\u4dbf々〇][a-zA-Z0-9_|｜《》\u3040-\u309f\u30a0-\u30ff\uff65-\uff9f\u4e00-\u9fcf\u3400-\u4dbf々〇]*/.test(item)));
+    return item === 'room' || item === 'door' || item === 'window' || item === 'item' || item === 'person' || item === 'who' || item === 'note' || item === 'group' || item === 'path' || item === 'relation' || item === 'family' || item === 'floor' || item === 'map' || item === 'panel' || item === 'radar' || (typeof item === 'string' && (/[0-9]*[a-zA-Z_|｜《\u3040-\u309f\u30a0-\u30ff\uff65-\uff9f\u4e00-\u9fcf\u3400-\u4dbf々〇][a-zA-Z0-9_|｜《》\u3040-\u309f\u30a0-\u30ff\uff65-\uff9f\u4e00-\u9fcf\u3400-\u4dbf々〇]*/.test(item)));
 }
 
 export interface ItemDecl extends langium.AstNode {
@@ -383,7 +384,7 @@ export function isNodeRef(item: unknown): item is NodeRef {
 }
 
 export interface NoteDecl extends langium.AstNode {
-    readonly $container: FamilyDiagram | FloorDiagram | GroupDecl | MapDiagram | MapGroupDecl | PanelDiagram | PanelGroupDecl | RelationDiagram | RoomDecl;
+    readonly $container: FamilyDiagram | FloorDiagram | GroupDecl | MapDiagram | MapGroupDecl | PanelDiagram | PanelGroupDecl | RadarDiagram | RelationDiagram | RoomDecl;
     readonly $type: 'NoteDecl';
     attrs?: AttributeBlock;
     id?: string;
@@ -500,6 +501,91 @@ export const PersonDecl = {
 
 export function isPersonDecl(item: unknown): item is PersonDecl {
     return reflection.isInstance(item, PersonDecl.$type);
+}
+
+export interface RadarAxisDecl extends langium.AstNode {
+    readonly $container: RadarEntryStatement | RadarExplicitGroupDecl;
+    readonly $type: 'RadarAxisDecl';
+    attrs?: AttributeBlock;
+    label: LabelValue;
+    value: string;
+}
+
+export const RadarAxisDecl = {
+    $type: 'RadarAxisDecl',
+    attrs: 'attrs',
+    label: 'label',
+    value: 'value'
+} as const;
+
+export function isRadarAxisDecl(item: unknown): item is RadarAxisDecl {
+    return reflection.isInstance(item, RadarAxisDecl.$type);
+}
+
+export interface RadarDiagram extends langium.AstNode {
+    readonly $type: 'RadarDiagram';
+    statements: Array<RadarStatement>;
+}
+
+export const RadarDiagram = {
+    $type: 'RadarDiagram',
+    statements: 'statements'
+} as const;
+
+export function isRadarDiagram(item: unknown): item is RadarDiagram {
+    return reflection.isInstance(item, RadarDiagram.$type);
+}
+
+export interface RadarEntryStatement extends langium.AstNode {
+    readonly $container: RadarDiagram;
+    readonly $type: 'RadarEntryStatement';
+    axes: Array<RadarAxisDecl>;
+    axisAttrs?: AttributeBlock;
+    groupAttrs?: AttributeBlock;
+    names: Array<NodeRef>;
+    value?: string;
+}
+
+export const RadarEntryStatement = {
+    $type: 'RadarEntryStatement',
+    axes: 'axes',
+    axisAttrs: 'axisAttrs',
+    groupAttrs: 'groupAttrs',
+    names: 'names',
+    value: 'value'
+} as const;
+
+export function isRadarEntryStatement(item: unknown): item is RadarEntryStatement {
+    return reflection.isInstance(item, RadarEntryStatement.$type);
+}
+
+export interface RadarExplicitGroupDecl extends langium.AstNode {
+    readonly $container: RadarDiagram;
+    readonly $type: 'RadarExplicitGroupDecl';
+    attrs?: AttributeBlock;
+    axes: Array<RadarAxisDecl>;
+    names: Array<NodeRef>;
+}
+
+export const RadarExplicitGroupDecl = {
+    $type: 'RadarExplicitGroupDecl',
+    attrs: 'attrs',
+    axes: 'axes',
+    names: 'names'
+} as const;
+
+export function isRadarExplicitGroupDecl(item: unknown): item is RadarExplicitGroupDecl {
+    return reflection.isInstance(item, RadarExplicitGroupDecl.$type);
+}
+
+export type RadarStatement = NoteDecl | RadarEntryStatement | RadarExplicitGroupDecl;
+
+export const RadarStatement = {
+    $type: 'RadarStatement'
+} as const;
+
+export function isRadarStatement(item: unknown): item is RadarStatement {
+    return reflection.isInstance(item, RadarStatement.$type);
 }
 
 export type RelationArrow = '---' | '-->' | '-.->' | '<-->' | '==>';
@@ -650,6 +736,11 @@ export type NovelaidrawAstType = {
     PanelGroupDecl: PanelGroupDecl
     PanelStatement: PanelStatement
     PersonDecl: PersonDecl
+    RadarAxisDecl: RadarAxisDecl
+    RadarDiagram: RadarDiagram
+    RadarEntryStatement: RadarEntryStatement
+    RadarExplicitGroupDecl: RadarExplicitGroupDecl
+    RadarStatement: RadarStatement
     RelationDiagram: RelationDiagram
     RelationEntityStatement: RelationEntityStatement
     RelationStatement: RelationStatement
@@ -946,7 +1037,7 @@ export class NovelaidrawAstReflection extends langium.AbstractAstReflection {
                     name: NoteDecl.text
                 }
             },
-            superTypes: [FamilyStatement.$type, FloorStatement.$type, MapStatement.$type, PanelStatement.$type, RelationStatement.$type, RoomInnerStatement.$type]
+            superTypes: [FamilyStatement.$type, FloorStatement.$type, MapStatement.$type, PanelStatement.$type, RadarStatement.$type, RelationStatement.$type, RoomInnerStatement.$type]
         },
         PanelDiagram: {
             name: PanelDiagram.$type,
@@ -1031,6 +1122,85 @@ export class NovelaidrawAstReflection extends langium.AbstractAstReflection {
                 }
             },
             superTypes: [FloorStatement.$type, RoomInnerStatement.$type]
+        },
+        RadarAxisDecl: {
+            name: RadarAxisDecl.$type,
+            properties: {
+                attrs: {
+                    name: RadarAxisDecl.attrs,
+                    optional: true
+                },
+                label: {
+                    name: RadarAxisDecl.label
+                },
+                value: {
+                    name: RadarAxisDecl.value
+                }
+            },
+            superTypes: []
+        },
+        RadarDiagram: {
+            name: RadarDiagram.$type,
+            properties: {
+                statements: {
+                    name: RadarDiagram.statements,
+                    defaultValue: [],
+                    optional: true
+                }
+            },
+            superTypes: [Diagram.$type]
+        },
+        RadarEntryStatement: {
+            name: RadarEntryStatement.$type,
+            properties: {
+                axes: {
+                    name: RadarEntryStatement.axes,
+                    defaultValue: [],
+                    optional: true
+                },
+                axisAttrs: {
+                    name: RadarEntryStatement.axisAttrs,
+                    optional: true
+                },
+                groupAttrs: {
+                    name: RadarEntryStatement.groupAttrs,
+                    optional: true
+                },
+                names: {
+                    name: RadarEntryStatement.names,
+                    defaultValue: []
+                },
+                value: {
+                    name: RadarEntryStatement.value,
+                    optional: true
+                }
+            },
+            superTypes: [RadarStatement.$type]
+        },
+        RadarExplicitGroupDecl: {
+            name: RadarExplicitGroupDecl.$type,
+            properties: {
+                attrs: {
+                    name: RadarExplicitGroupDecl.attrs,
+                    optional: true
+                },
+                axes: {
+                    name: RadarExplicitGroupDecl.axes,
+                    defaultValue: [],
+                    optional: true
+                },
+                names: {
+                    name: RadarExplicitGroupDecl.names,
+                    defaultValue: []
+                }
+            },
+            superTypes: [RadarStatement.$type]
+        },
+        RadarStatement: {
+            name: RadarStatement.$type,
+            properties: {
+            },
+            superTypes: []
         },
         RelationDiagram: {
             name: RelationDiagram.$type,

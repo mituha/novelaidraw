@@ -16,7 +16,7 @@ export type RelationLayoutMode = 'organic' | 'layered';
 /**
  * ダイアグラム種別
  */
-export type DiagramKind = 'relation' | 'family' | 'floor' | 'plot' | 'map' | 'panel';
+export type DiagramKind = 'relation' | 'family' | 'floor' | 'plot' | 'map' | 'panel' | 'radar';
 
 /**
  * 均一パネル図のマス形状 ('hex': 六角形 [既定], 'square': 四角形格子)
@@ -126,6 +126,16 @@ export interface DiagramMetadata {
   grid?: boolean;
   /** 均一パネル図の盤面サイズ（Hex: リング数 "3" / Square: "5x5" 等） */
   size?: string;
+  /** レーダーチャート簡易記法の暗黙系列名（name / 名前） */
+  name?: string;
+  /** レーダーチャート簡易記法の暗黙系列色（color / 色） */
+  color?: string;
+  /** レーダーチャートの全体最小値（min / 最小） */
+  min?: number;
+  /** レーダーチャートの全体最大値（max / 最大） */
+  max?: number;
+  /** レーダーチャートの目盛り段数（ticks / 目盛り / 段数、既定 5） */
+  ticks?: number;
 }
 
 /**
@@ -504,6 +514,7 @@ export interface GraphIR {
   plot?: PlotIR;
   map?: MapIR;
   panel?: PanelIR;
+  radar?: RadarIR;
   /** 間取り図・簡易地図で方位コンパスを描画するかどうか */
   showCompass?: boolean;
 }
@@ -562,6 +573,47 @@ export interface PanelIR {
   nodes: PanelNodeIR[];
   edges: PanelEdgeIR[];
   groups: PanelGroupIR[];
+}
+
+/**
+ * レーダーチャートの各軸項目の中間表現 (IR)
+ */
+export interface RadarAxisIR {
+  id: string;
+  label: string;
+  canonicalLabel: string;
+  value: number;
+  icon?: string;
+  attributes: Record<string, string>;
+}
+
+/**
+ * レーダーチャートの系列（グループ）の中間表現 (IR)
+ */
+export interface RadarSeriesIR {
+  id: string;
+  name?: string;
+  canonicalName?: string;
+  aliases?: string[];
+  color?: string;
+  icon?: string;
+  role?: string;
+  axes: RadarAxisIR[];
+  attributes: Record<string, string>;
+}
+
+/**
+ * レーダーチャート専用の中間表現 (Radar IR)
+ */
+export interface RadarIR {
+  /** 系列配列（初期範囲では先頭 1 系列を描画、将来の複数系列重ね表示に対応） */
+  series: RadarSeriesIR[];
+  /** 明示指定の全体最小値（省略時はレイアウト層で自動決定） */
+  min?: number;
+  /** 明示指定の全体最大値（省略時はレイアウト層で自動決定） */
+  max?: number;
+  /** 多角形グリッドの同心段数（既定 5） */
+  ticks: number;
 }
 
 /**
@@ -1223,6 +1275,51 @@ export interface PositionedPanel {
 }
 
 /**
+ * レイアウト確定済みのレーダーチャート軸
+ */
+export interface PositionedRadarAxis {
+  axis: RadarAxisIR;
+  angleRad: number;
+  /** 外周頂点座標 */
+  outerX: number;
+  outerY: number;
+  /** 外側ラベル基準座標 */
+  labelX: number;
+  labelY: number;
+  /** テキストアンカー */
+  textAnchor: 'start' | 'middle' | 'end';
+  /** 値テキスト（整形済み） */
+  valueText: string;
+}
+
+/**
+ * レイアウト確定済みのレーダーチャート系列ポリゴン
+ */
+export interface PositionedRadarSeries {
+  series: RadarSeriesIR;
+  color: string;
+  points: Point2D[];
+}
+
+/**
+ * レイアウト確定済みのレーダーチャートデータ
+ */
+export interface PositionedRadar {
+  cx: number;
+  cy: number;
+  radius: number;
+  min: number;
+  max: number;
+  ticks: number;
+  /** 内側から外側への同心多角形グリッド頂点列 */
+  gridPolygons: Point2D[][];
+  axes: PositionedRadarAxis[];
+  series: PositionedRadarSeries[];
+  /** タイトル直下に表示するサブタイトル（系列名など） */
+  subtitle?: string;
+}
+
+/**
  * レイアウト結果から変換された SVG 描画用の確定グラフ構造
  */
 export interface PositionedGraph {
@@ -1246,6 +1343,7 @@ export interface PositionedGraph {
   plot?: PositionedPlot;
   map?: PositionedMap;
   panel?: PositionedPanel;
+  radar?: PositionedRadar;
   /** 間取り図・簡易地図で方位コンパスを描画するかどうか */
   showCompass?: boolean;
 }

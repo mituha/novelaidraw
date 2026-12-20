@@ -244,5 +244,24 @@ free "FREE" [at: "1,1", icon: Star, color: "#b45309"]
 c4 "王都訪問" [at: "0,1", icon: Crown]
 c5 "迷宮踏破" [at: "2,2", icon: Lock, status: locked]
 note for c3 "上段ビンゴ達成！"`
+  },
+  {
+    id: 'radar-status-group',
+    label: 'レーダーチャート（ステータス）',
+    code: `---
+title: キャラクターステータス
+max: 10
+theme: dark
+---
+radar
+
+wanta "猫乃《ねこの》わん太" [color: "#e53935"] {
+  力: 9 [icon: Sword]
+  魔力: 10 [icon: Sparkles]
+  精神力: 10 [icon: Shield]
+  魅力: 8 [icon: Heart]
+  器用さ: 7 [icon: Compass]
+  運: 5 [icon: Star]
+}`
   }
 ];

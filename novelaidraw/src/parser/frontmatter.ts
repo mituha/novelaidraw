@@ -1,6 +1,7 @@
 import { parse as parseYaml } from 'yaml';
 import type {
   DiagramDirection,
+  DiagramKind,
   DiagramMetadata,
   DiagramTheme,
   PlotGroupBy,
@@ -18,6 +19,33 @@ export interface FrontmatterResult {
 
 const VALID_THEMES = new Set<string>(['light', 'dark', 'sepia']);
 const VALID_DIRECTIONS = new Set<string>(['DOWN', 'RIGHT', 'UP', 'LEFT']);
+const DIAGRAM_KIND_ALIAS_MAP: Record<string, DiagramKind> = {
+  relation: 'relation',
+  '人物相関図': 'relation',
+  '相関図': 'relation',
+  family: 'family',
+  '家系図': 'family',
+  floor: 'floor',
+  '間取り': 'floor',
+  '間取り図': 'floor',
+  plot: 'plot',
+  'プロット': 'plot',
+  'プロット図': 'plot',
+  map: 'map',
+  '地図': 'map',
+  '簡易地図': 'map',
+  panel: 'panel',
+  'パネル': 'panel',
+  'パネル図': 'panel'
+};
+
+/**
+ * 文字列を図種 (DiagramKind) へ正規化する（英語・日本語エイリアス両対応）
+ */
+export function normalizeDiagramKind(raw: string): DiagramKind | undefined {
+  const key = raw.trim().toLowerCase();
+  return DIAGRAM_KIND_ALIAS_MAP[key];
+}
 const LAYOUT_ALIAS_MAP: Record<string, RelationLayoutMode> = {
   organic: 'organic',
   auto: 'organic',
@@ -143,6 +171,25 @@ export function extractFrontmatter(input: string): FrontmatterResult {
 
   const record = parsed as Record<string, unknown>;
   const metadata: DiagramMetadata = {};
+
+  const rawType = record.type ?? record.kind ?? record['図種'] ?? record['タイプ'];
+  if (rawType !== undefined && rawType !== null) {
+    const normalizedType = normalizeDiagramKind(String(rawType));
+    if (!normalizedType) {
+      const typeLine = findYamlKeyLine(yamlText, ['type', 'kind', '図種', 'タイプ'], yamlStartLine);
+      throw new NovelaidrawError([
+        createDiagnostic(
+          input,
+          'frontmatter',
+          typeLine,
+          1,
+          `未対応の図種 (type) 指定です: "${String(rawType)}"`,
+          'type には relation / family / floor / plot / map / panel（または 人物相関図 / 家系図 / 間取り図 / プロット / 地図 / パネル）のいずれかを指定してください。'
+        )
+      ]);
+    }
+    metadata.type = normalizedType;
+  }
 
   const rawTitle = record.title ?? record['タイトル'];
   if (rawTitle !== undefined && rawTitle !== null) {
@@ -412,6 +459,20 @@ export function extractFrontmatter(input: string): FrontmatterResult {
     body,
     bodyStartLine
   };
+}
+
+/**
+ * フロントマターから図種名だけを軽量・安全に推測する（エディター・補完用）
+ */
+export function detectTypeHint(input: string): DiagramKind | undefined {
+  const normalized = input.replace(/\r\n/g, '\n');
+  const match = normalized.match(/^\s*---\n([\s\S]*?)\n---(?:\n|$)/);
+  if (!match) return undefined;
+  const typeLineMatch = match[1].match(
+    /^(?:type|kind|図種|タイプ)\s*:\s*["']?([^\s"'#\r\n]+)["']?/m
+  );
+  if (!typeLineMatch) return undefined;
+  return normalizeDiagramKind(typeLineMatch[1]);
 }
 
 /**

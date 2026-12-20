@@ -32,6 +32,7 @@ export type {
   PanelNodeIR,
   PanelShape,
   ParentChildKind,
+  ParseOptions,
   PersonNodeIR,
   PlotEntityIR,
   PlotFragmentIR,
@@ -88,6 +89,7 @@ import { renderSvgFromLayout } from './renderer/svg-renderer';
 import type {
   GraphIR,
   NovelaidrawDiagnostic,
+  ParseOptions,
   PersonNodeIR,
   PositionedGraph,
   RenderOptions,
@@ -164,15 +166,28 @@ export {
 /**
  * novelaidraw DSL 文字列を構文検証し、構造化診断情報配列を返す
  */
-export function validate(code: string): NovelaidrawDiagnostic[] {
-  return validateNovelaidraw(code);
+export function validate(
+  code: string,
+  options?: Pick<ParseOptions, 'type'>
+): NovelaidrawDiagnostic[] {
+  return validateNovelaidraw(code, options?.type);
 }
 
 /**
  * novelaidraw DSL 文字列を構文解析し、Graph IR (中間表現) を返す
  */
-export function parse(code: string, sharedEntities?: PersonNodeIR[]): GraphIR {
-  return parseNovelaidraw(code, sharedEntities);
+export function parse(
+  code: string,
+  optionsOrSharedEntities?: ParseOptions | PersonNodeIR[]
+): GraphIR {
+  if (Array.isArray(optionsOrSharedEntities)) {
+    return parseNovelaidraw(code, optionsOrSharedEntities);
+  }
+  return parseNovelaidraw(
+    code,
+    optionsOrSharedEntities?.sharedEntities,
+    optionsOrSharedEntities?.type
+  );
 }
 
 /**
@@ -198,7 +213,10 @@ export async function renderResult(
   options?: RenderOptions
 ): Promise<RenderResult> {
   try {
-    const ir = parse(code, options?.sharedEntities);
+    const ir = parse(code, {
+      type: options?.type,
+      sharedEntities: options?.sharedEntities
+    });
     const positioned = await layout(ir, options);
     return {
       svg: renderSvgFromLayout(positioned),
@@ -238,7 +256,10 @@ export async function render(
     const result = await renderResult(code, options);
     return result.svg;
   }
-  const ir = parse(code, options?.sharedEntities);
+  const ir = parse(code, {
+    type: options?.type,
+    sharedEntities: options?.sharedEntities
+  });
   const positioned = await layout(ir, options);
   return renderSvgFromLayout(positioned);
 }

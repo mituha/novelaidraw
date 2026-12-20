@@ -176,7 +176,7 @@ alice "有栖川《ありすがわ》アリス" アリス [探偵]
 
     // 2. 図種未宣言時
     const emptyComps = getCompletions('', 1, 1);
-    expect(emptyComps.map((c) => c.label)).toEqual(['relation', 'family', 'floor', 'plot']);
+    expect(emptyComps.map((c) => c.label)).toEqual(['relation', 'family', 'floor', 'plot', 'map', 'panel']);
 
     // 3. 矢印直後の人物補完（入力途中行）
     const relDsl = `relation

@@ -1,3 +1,4 @@
+import { detectTypeHint } from './parser/frontmatter';
 import type { DiagramKind } from './types';
 
 export type CheatsheetKind = 'common' | DiagramKind;
@@ -475,16 +476,22 @@ export const SYNTAX_CHEATSHEET: CheatsheetSection[] = [
 const DIAGRAM_KIND_LINE_RE = /^(relation|family|floor|plot|map|panel)(?![a-zA-Z0-9_])/;
 
 /**
- * 入力 DSL 文字列から現在のダイアグラム種別（relation / family / floor）を判定する。
- * YAML フロントマター・空行・コメント行を読み飛ばして最初の宣言行を参照する。
+ * 入力 DSL 文字列から現在のダイアグラム種別（relation / family / floor / plot / map / panel）を判定する。
+ * 優先順位: 上位オーバーライド (overrideType) > YAML フロントマター (type/kind/図種/タイプ) > 本文先頭キーワード行。
  */
-export function detectDiagramKind(code: string): DiagramKind | undefined {
+export function detectDiagramKind(
+  code: string,
+  overrideType?: DiagramKind
+): DiagramKind | undefined {
+  if (overrideType) return overrideType;
   if (!code) return undefined;
   const normalized = code.replace(/\r\n/g, '\n');
 
   let body = normalized;
   const fmMatch = normalized.match(/^\s*---\n([\s\S]*?)\n---(?:\n|$)/);
   if (fmMatch) {
+    const fmType = detectTypeHint(normalized);
+    if (fmType) return fmType;
     body = normalized.slice(fmMatch[0].length);
   } else if (/^\s*---\n/.test(normalized)) {
     // 書きかけの未閉鎖フロントマター内では誤検出を避けるため undefined を返す

@@ -2,6 +2,7 @@ import { createDefaultCoreModule, createDefaultSharedCoreModule, EmptyFileSystem
 import type {
   CardinalDirection,
   CompassPosition,
+  DiagramKind,
   DiagramMetadata,
   FamilyUnionIR,
   FloorConnectionIR,
@@ -46,7 +47,7 @@ import {
 } from './error-formatter';
 import { extractFrontmatter } from './frontmatter';
 import { parseGeoNumber, parseLatLngString } from './map-geo';
-import { isPlotBody, parsePlotBody } from './plot-parser';
+import { parsePlotBody } from './plot-parser';
 import { preprocessDsl } from './preprocess';
 import {
   isDoorDecl,
@@ -651,7 +652,7 @@ class NodeRegistry {
   }
 }
 
-const DIAGRAM_KIND_RE = /^(?:relation|family|floor|plot)(?![a-zA-Z0-9_])/;
+const DIAGRAM_KIND_RE = /^(relation|family|floor|plot|map|panel)(?![a-zA-Z0-9_])/;
 
 /**
  * コメントや空行を除いた DSL 本体の先頭ステートメントが図種宣言か判定する
@@ -668,11 +669,40 @@ function findFirstNonCommentLine(body: string): { text: string; offsetLines: num
 }
 
 /**
+ * 本文先頭の図種キーワード行を抽出する
+ */
+function extractLeadingBodyKind(
+  firstStmt: { text: string; offsetLines: number } | undefined
+): { kind: DiagramKind; offsetLines: number } | undefined {
+  if (!firstStmt) return undefined;
+  const match = firstStmt.text.match(DIAGRAM_KIND_RE);
+  if (!match) return undefined;
+  return {
+    kind: match[1] as DiagramKind,
+    offsetLines: firstStmt.offsetLines
+  };
+}
+
+/**
+ * 本文指定行の先頭図種キーワードだけを別図種へ置換する（行数は維持）
+ */
+function replaceLeadingBodyKind(body: string, offsetLines: number, nextKind: DiagramKind): string {
+  const lines = body.split('\n');
+  if (offsetLines < 0 || offsetLines >= lines.length) return body;
+  lines[offsetLines] = lines[offsetLines].replace(
+    /^(\s*)(?:relation|family|floor|plot|map|panel)(?![a-zA-Z0-9_])/,
+    `$1${nextKind}`
+  );
+  return lines.join('\n');
+}
+
+/**
  * フロントマター抽出＋パーサー解析（plot は専用 Pure TS、他は Langium）を実行し、構造化診断情報を返す
  */
 function analyzeNovelaidraw(
   input: string,
-  sharedEntities?: PersonNodeIR[]
+  sharedEntities?: PersonNodeIR[],
+  overrideType?: DiagramKind
 ): {
   metadata?: DiagramMetadata;
   ast?: Diagram;
@@ -704,20 +734,50 @@ function analyzeNovelaidraw(
           'parser',
           bodyStartLine,
           1,
-          'ダイアグラム本体が空です。"relation"、"family"、"floor"、または "plot" で開始してください。',
-          '人物相関図なら "relation"、家系図なら "family"、間取り図なら "floor"、プロット図なら "plot" を記述してください。'
+          'ダイアグラム本体が空です。"relation"、"family"、"floor"、"plot"、"map"、または "panel" で開始してください。',
+          '本文先頭に図種を記述するか、フロントマターに "type: relation" のように指定して本体を記述してください。'
         )
       ]
     };
   }
 
-  if (isPlotBody(body)) {
+  const firstStmt = findFirstNonCommentLine(body);
+  const bodyKindInfo = extractLeadingBodyKind(firstStmt);
+
+  // 上位オプション未指定時に、フロントマター type と本文先頭図種キーワードが不整合ならエラー報告（案B）
+  if (!overrideType && metadata.type && bodyKindInfo && metadata.type !== bodyKindInfo.kind) {
+    const mismatchLine = bodyStartLine + bodyKindInfo.offsetLines;
+    return {
+      metadata,
+      diagnostics: [
+        createDiagnostic(
+          input,
+          'parser',
+          mismatchLine,
+          1,
+          `フロントマターの図種 "${metadata.type}" と本文先頭の図種宣言 "${bodyKindInfo.kind}" が一致しません。`,
+          `フロントマターの "type: ${metadata.type}" と本文先頭の図種宣言を揃えるか、どちらか一方のみを記述してください。`
+        )
+      ]
+    };
+  }
+
+  const effectiveKind: DiagramKind | undefined =
+    overrideType ?? metadata.type ?? bodyKindInfo?.kind;
+
+  if (effectiveKind === 'plot') {
+    const effectivePlotBody =
+      overrideType === 'plot' && bodyKindInfo && bodyKindInfo.kind !== 'plot'
+        ? replaceLeadingBodyKind(body, bodyKindInfo.offsetLines, 'plot')
+        : body;
+    const allowImplicitHeader = Boolean(overrideType ?? metadata.type);
     const { ir, diagnostics } = parsePlotBody(
-      body,
+      effectivePlotBody,
       metadata,
       bodyStartLine,
       input,
-      sharedEntities
+      sharedEntities,
+      allowImplicitHeader
     );
     return {
       metadata,
@@ -726,17 +786,29 @@ function analyzeNovelaidraw(
     };
   }
 
-  const firstStmt = findFirstNonCommentLine(body);
-  const missingDiagramKind = firstStmt !== undefined && !DIAGRAM_KIND_RE.test(firstStmt.text);
+  const missingDiagramKind = !effectiveKind && firstStmt !== undefined;
+
+  let effectiveBody = body;
+  let injectedHeaderLines = 0;
+  if (overrideType && bodyKindInfo && overrideType !== bodyKindInfo.kind) {
+    effectiveBody = replaceLeadingBodyKind(body, bodyKindInfo.offsetLines, overrideType);
+  } else if (!bodyKindInfo && effectiveKind) {
+    injectedHeaderLines = 1;
+  }
 
   const services = getParserServices();
-  const preprocessedBody = preprocessDsl(body);
-  const parseResult = services.parser.LangiumParser.parse<Diagram>(preprocessedBody);
+  const preprocessedBody = preprocessDsl(effectiveBody);
+  const parseTarget =
+    injectedHeaderLines > 0 && effectiveKind
+      ? `${effectiveKind};\n${preprocessedBody}`
+      : preprocessedBody;
+  const parseResult = services.parser.LangiumParser.parse<Diagram>(parseTarget);
   const diagnostics: NovelaidrawDiagnostic[] = [];
   const seenPos = new Set<string>();
 
   for (const err of parseResult.lexerErrors) {
-    const line = (err.line ?? 1) + bodyStartLine - 1;
+    const adjustedRawLine = Math.max(1, (err.line ?? 1) - injectedHeaderLines);
+    const line = adjustedRawLine + bodyStartLine - 1;
     const column = err.column ?? 1;
     const key = `lexer:${line}:${column}`;
     if (seenPos.has(key)) continue;
@@ -757,7 +829,8 @@ function analyzeNovelaidraw(
     const rawLine = !isEof
       ? token.startLine!
       : (prevToken?.endLine ?? (firstStmt && missingDiagramKind ? firstStmt.offsetLines + 1 : 1));
-    const line = rawLine + bodyStartLine - 1;
+    const adjustedRawLine = Math.max(1, rawLine - injectedHeaderLines);
+    const line = adjustedRawLine + bodyStartLine - 1;
     const column = !isEof
       ? (token.startColumn ?? 1)
       : Math.max(1, (prevToken?.endColumn ?? 0) + 1);
@@ -795,15 +868,26 @@ function analyzeNovelaidraw(
 /**
  * novelaidraw DSL テキストの構文検証のみを実行し、構造化診断情報配列を返す
  */
-export function validateNovelaidraw(input: string): NovelaidrawDiagnostic[] {
-  return analyzeNovelaidraw(input).diagnostics;
+export function validateNovelaidraw(
+  input: string,
+  overrideType?: DiagramKind
+): NovelaidrawDiagnostic[] {
+  return analyzeNovelaidraw(input, undefined, overrideType).diagnostics;
 }
 
 /**
  * novelaidraw DSL テキストを構文解析し、Graph IR (中間表現) を構築する
  */
-export function parseNovelaidraw(input: string, sharedEntities?: PersonNodeIR[]): GraphIR {
-  const { metadata, ast, plotIR, diagnostics } = analyzeNovelaidraw(input, sharedEntities);
+export function parseNovelaidraw(
+  input: string,
+  sharedEntities?: PersonNodeIR[],
+  overrideType?: DiagramKind
+): GraphIR {
+  const { metadata, ast, plotIR, diagnostics } = analyzeNovelaidraw(
+    input,
+    sharedEntities,
+    overrideType
+  );
   if (diagnostics.length > 0) {
     throw new NovelaidrawError(diagnostics);
   }
@@ -817,7 +901,7 @@ export function parseNovelaidraw(input: string, sharedEntities?: PersonNodeIR[])
         'parser',
         1,
         1,
-        '未対応のダイアグラム種別です。"relation"、"family"、"floor"、または "plot" を指定してください。'
+        '未対応のダイアグラム種別です。"relation"、"family"、"floor"、"plot"、"map"、または "panel" を指定してください。'
       )
     ]);
   }

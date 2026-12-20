@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import {
   render,
   type DiagramDirection,
+  type DiagramKind,
   type DiagramTheme,
   type PlotGroupBy,
   type PlotOrderMode,
@@ -14,6 +15,7 @@ import {
 interface CliArgs {
   inputPath?: string;
   outputPath?: string;
+  type?: DiagramKind;
   theme?: DiagramTheme;
   direction?: DiagramDirection;
   layout?: RelationLayoutMode;
@@ -24,7 +26,7 @@ interface CliArgs {
 }
 
 function printHelp(): void {
-  process.stdout.write(`novelaidraw-cli: 小説向け人物相関図・家系図・間取り図・プロット図 SVG 生成ツール
+  process.stdout.write(`novelaidraw-cli: 小説向け人物相関図・家系図・間取り図・プロット図・簡易地図・パネル図 SVG 生成ツール
 
 使い方:
   novelaidraw <input.ndraw> [オプション]
@@ -32,6 +34,7 @@ function printHelp(): void {
 
 オプション:
   -o, --out <file>         出力SVGファイルパス (省略時は標準出力へ出力)
+      --type <kind>        図種上書き (relation | family | floor | plot | map | panel)
   -t, --theme <theme>      テーマ上書き (light | dark | sepia)
   -l, --layout <mode>      相関図レイアウト上書き (organic | layered)
   -d, --direction <dir>    展開方向・時間軸向き上書き (DOWN | RIGHT | UP | LEFT)
@@ -50,6 +53,8 @@ function parseArgs(argv: string[]): CliArgs {
       result.help = true;
     } else if (arg === '-o' || arg === '--out') {
       result.outputPath = argv[++i];
+    } else if (arg === '--type') {
+      result.type = argv[++i] as DiagramKind;
     } else if (arg === '-t' || arg === '--theme') {
       result.theme = argv[++i] as DiagramTheme;
     } else if (arg === '-l' || arg === '--layout') {
@@ -89,6 +94,7 @@ async function main(): Promise<void> {
     : await readFile(resolve(args.inputPath), 'utf8');
 
   const svg = await render(inputText, {
+    type: args.type,
     theme: args.theme,
     direction: args.direction,
     layout: args.layout,

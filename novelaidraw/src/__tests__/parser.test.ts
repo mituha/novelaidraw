@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   NovelaidrawError,
+  detectDiagramKind,
+  getCompletions,
   hasRubyOrBouten,
+  parse,
   parseNovelRichText,
   preprocessDsl,
+  render,
+  renderResult,
   splitDisplayLines,
   stripNovelSyntax,
   validate
@@ -725,5 +730,190 @@ room 書斎 size: 2x2 color: "#334155" {
       status: 'deceased',
       at: 'C'
     });
+  });
+});
+
+describe('Diagram type specification (frontmatter & upper-layer options)', () => {
+  it('フロントマター type / kind / 図種 により全6図種を本文先頭キーワード行なしで解析できる', () => {
+    const rel = parse(`---
+type: relation
+---
+alice "アリス"
+bob "ボブ"
+alice --> bob : 信頼
+`);
+    expect(rel.kind).toBe('relation');
+    expect(rel.nodes).toHaveLength(2);
+    expect(rel.edges).toHaveLength(1);
+
+    const fam = parse(`---
+kind: family
+---
+king "国王"
+queen "王妃"
+king === queen -> prince "王子"
+`);
+    expect(fam.kind).toBe('family');
+    expect(fam.unions).toHaveLength(1);
+
+    const fl = parse(`---
+図種: 間取り図
+---
+room 書斎 [2x2]
+room 廊下 [1x2]
+書斎 -- 廊下 [dir: R]
+`);
+    expect(fl.kind).toBe('floor');
+    expect(fl.rooms).toHaveLength(2);
+
+    const pl = parse(`---
+タイプ: プロット
+---
+scene 第1章 {
+  when: 2026/12/04 21:00
+  who: アリス
+  what: "書斎へ入る"
+}
+`);
+    expect(pl.kind).toBe('plot');
+    expect(pl.plot?.scenes).toHaveLength(1);
+
+    const mp = parse(`---
+type: map
+---
+capital "王都" [icon: Crown]
+port "港町" [icon: Anchor]
+capital -- port : road [dir: E]
+`);
+    expect(mp.kind).toBe('map');
+    expect(mp.map?.places).toHaveLength(2);
+
+    const pn = parse(`---
+type: panel
+---
+core "基本剣術" [at: "0"]
+slash "斬撃" [at: "1:1"]
+core --> slash
+`);
+    expect(pn.kind).toBe('panel');
+    expect(pn.panel?.nodes).toHaveLength(2);
+  });
+
+  it('上位オプション (parse / validate / render) で本文先頭キーワード行なしのDSLを処理できる', async () => {
+    const relationBody = `alice "アリス"
+bob "ボブ"
+alice --> bob : 協力`;
+    expect(validate(relationBody, { type: 'relation' })).toHaveLength(0);
+    const ir = parse(relationBody, { type: 'relation' });
+    expect(ir.kind).toBe('relation');
+    expect(ir.edges).toHaveLength(1);
+
+    const svg = await render(relationBody, { type: 'relation' });
+    expect(svg).toContain('<svg');
+    expect(svg).toContain('アリス');
+
+    const plotBody = `scene 導入 {
+  when: 2026/12/05 朝
+  who: ボブ
+  - "旅立ち"
+}`;
+    const plotRes = await renderResult(plotBody, { type: 'plot' });
+    expect(plotRes.hasError).toBe(false);
+    expect(plotRes.svg).toContain('旅立ち');
+  });
+
+  it('上位オプション type はフロントマター type および本文先頭キーワード行より優先して上書きする', () => {
+    const dsl = `---
+type: family
+---
+family
+alice "アリス"
+bob "ボブ"
+alice --> bob : 信頼
+`;
+    const ir = parse(dsl, { type: 'relation' });
+    expect(ir.kind).toBe('relation');
+    expect(ir.edges).toHaveLength(1);
+  });
+
+  it('上位オプション未指定時にフロントマター type と本文先頭キーワード行が不整合ならエラー報告する（案B）', () => {
+    const mismatched = `---
+type: family
+---
+relation
+alice "アリス"
+`;
+    const diags = validate(mismatched);
+    expect(diags).toHaveLength(1);
+    expect(diags[0]).toMatchObject({
+      kind: 'parser',
+      line: 4
+    });
+    expect(diags[0].message).toContain('family');
+    expect(diags[0].message).toContain('relation');
+    expect(() => parse(mismatched)).toThrow(NovelaidrawError);
+
+    // 一致している場合は正常にパースできる
+    const matched = `---
+type: relation
+---
+relation
+alice "アリス"
+`;
+    expect(validate(matched)).toHaveLength(0);
+    expect(parse(matched).kind).toBe('relation');
+  });
+
+  it('フロントマターの type が不正値のときは正確な行番号で frontmatter エラーを返す', () => {
+    const bad = `---
+title: テスト
+type: unknown_kind
+---
+alice "アリス"
+`;
+    const diags = validate(bad);
+    expect(diags).toHaveLength(1);
+    expect(diags[0]).toMatchObject({
+      kind: 'frontmatter',
+      line: 3
+    });
+    expect(diags[0].message).toContain('未対応の図種');
+  });
+
+  it('先頭キーワード省略時にエラーが起きても元テキストの正確な1始まり行番号を保持する', () => {
+    const withFrontmatter = `---
+type: relation
+---
+alice "アリス"
+bob "ボブ`;
+    const fmDiags = validate(withFrontmatter);
+    expect(fmDiags.length).toBeGreaterThanOrEqual(1);
+    expect(fmDiags[0].line).toBe(5);
+
+    const withOverride = `alice "アリス"
+bob "ボブ`;
+    const ovDiags = validate(withOverride, { type: 'relation' });
+    expect(ovDiags.length).toBeGreaterThanOrEqual(1);
+    expect(ovDiags[0].line).toBe(2);
+  });
+
+  it('detectDiagramKind と getCompletions がフロントマター type と overrideType を認識する', () => {
+    const fmCode = `---
+type: map
+---
+capital "王都"`;
+    expect(detectDiagramKind(fmCode)).toBe('map');
+    expect(detectDiagramKind('alice "アリス"', 'relation')).toBe('relation');
+    expect(detectDiagramKind(fmCode, 'panel')).toBe('panel');
+
+    const typeKeyCompletions = getCompletions(`---
+type: 
+---`, 2, 7);
+    expect(typeKeyCompletions.map((c) => c.label)).toContain('panel');
+    expect(typeKeyCompletions.map((c) => c.label)).toContain('map');
+
+    const bodyCompletions = getCompletions(`alice "アリス"
+`, 2, 1, 'relation');
+    expect(bodyCompletions.map((c) => c.label)).toContain('group');
   });
 });

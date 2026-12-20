@@ -13,6 +13,7 @@ import {
   NovelaidrawError,
   renderResult,
   type DiagramDirection,
+  type DiagramKind,
   type DiagramTheme,
   type NovelaidrawDiagnostic,
   type PersonNodeIR,
@@ -49,6 +50,8 @@ export interface NovelaidrawDiagramHandle {
 export interface NovelaidrawDiagramProps {
   /** novelaidraw DSL 文字列 */
   code: string;
+  /** 図種の上書き指定（指定時はフロントマター・本文先頭キーワード行より優先） */
+  type?: DiagramKind;
   /** テーマの上書き指定 */
   theme?: DiagramTheme;
   /** 展開方向の上書き指定 */
@@ -145,6 +148,7 @@ export const NovelaidrawDiagram = forwardRef<
 >(function NovelaidrawDiagram(
   {
     code,
+    type,
     theme,
     direction,
     layout,
@@ -207,6 +211,7 @@ export const NovelaidrawDiagram = forwardRef<
 
       try {
         const result = await renderResult(code, {
+          type,
           theme,
           direction,
           layout,
@@ -254,7 +259,7 @@ export const NovelaidrawDiagram = forwardRef<
     return () => {
       active = false;
     };
-  }, [code, theme, direction, layout, view, groupBy, order, sharedEntities, title, errorDisplay]);
+  }, [code, type, theme, direction, layout, view, groupBy, order, sharedEntities, title, errorDisplay]);
 
   const svgDimensions = useMemo(() => parseSvgDimensions(svg), [svg]);
   const svgIsError = useMemo(() => isErrorSvg(svg), [svg]);

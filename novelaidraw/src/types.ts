@@ -104,6 +104,8 @@ export type FloorItemShape =
  * フロントマターおよびレンダリング設定
  */
 export interface DiagramMetadata {
+  /** 図種（フロントマター type / kind / 図種 / タイプ 指定時） */
+  type?: DiagramKind;
   title?: string;
   theme?: DiagramTheme;
   direction?: DiagramDirection;
@@ -680,9 +682,21 @@ export interface MapIR {
 }
 
 /**
+ * parse / validate 関数のオプション
+ */
+export interface ParseOptions {
+  /** 図種の上位オーバーライド（フロントマター・本文先頭キーワード行より優先） */
+  type?: DiagramKind;
+  /** 相関図等で定義済みの人物情報（ID・別名・ルビ・色）をプロット図へ流用する */
+  sharedEntities?: PersonNodeIR[];
+}
+
+/**
  * render / layout 関数のオプション
  */
 export interface RenderOptions {
+  /** 図種の上位オーバーライド（フロントマター・本文先頭キーワード行より優先） */
+  type?: DiagramKind;
   theme?: DiagramTheme;
   direction?: DiagramDirection;
   layout?: RelationLayoutMode;

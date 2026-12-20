@@ -638,7 +638,8 @@ export function parsePlotBody(
   metadata: DiagramMetadata,
   bodyStartLine: number,
   fullInput: string,
-  sharedEntities?: PersonNodeIR[]
+  sharedEntities?: PersonNodeIR[],
+  allowImplicitHeader = false
 ): { ir: GraphIR | null; diagnostics: NovelaidrawDiagnostic[] } {
   const diagnostics: NovelaidrawDiagnostic[] = [];
   const rawLines = body.replace(/\r\n/g, '\n').split('\n');
@@ -679,23 +680,27 @@ export function parsePlotBody(
     const normalized = trimmed.endsWith(';') && !trimmed.endsWith('{') ? trimmed.slice(0, -1).trim() : trimmed;
     if (!normalized) continue;
 
-    // 1. 先頭の `plot` 宣言
+    // 1. 先頭の `plot` 宣言（フロントマター type: plot や上位オプション指定時は省略可）
     if (!sawPlotHeader) {
       if (normalized === 'plot') {
         sawPlotHeader = true;
         continue;
       }
-      diagnostics.push(
-        createDiagnostic(
-          fullInput,
-          'parser',
-          lineNo,
-          1,
-          'プロット図の先頭に図種宣言 "plot" が必要です。',
-          '先頭行に plot と記述してください。'
-        )
-      );
-      continue;
+      if (allowImplicitHeader) {
+        sawPlotHeader = true;
+      } else {
+        diagnostics.push(
+          createDiagnostic(
+            fullInput,
+            'parser',
+            lineNo,
+            1,
+            'プロット図の先頭に図種宣言 "plot" が必要です。',
+            '先頭行に plot と記述するか、フロントマターに type: plot を指定してください。'
+          )
+        );
+        continue;
+      }
     }
 
     // 2. ブロック閉じ `}`

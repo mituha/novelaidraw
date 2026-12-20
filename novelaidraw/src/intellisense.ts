@@ -1,7 +1,7 @@
 import { SYNTAX_CHEATSHEET, detectDiagramKind } from './cheatsheet';
 import { parseNovelaidraw, validateNovelaidraw } from './parser/ast-to-ir';
 import { CURATED_LUCIDE_ICON_NAMES } from './renderer/lucide-icons';
-import type { GraphIR, NovelaidrawDiagnostic } from './types';
+import type { DiagramKind, GraphIR, NovelaidrawDiagnostic } from './types';
 import { stripNovelSyntax } from './utils/novel-text';
 
 export interface MarkdownCodeBlock {
@@ -408,7 +408,7 @@ function fallbackExtractSymbols(code: string, excludeLine1Based?: number): Novel
       if (line === '---') inFm = false;
       continue;
     }
-    if (/^(relation|family|floor|plot);?$/.test(line) || line === '}' || line === '{') continue;
+    if (/^(relation|family|floor|plot|map|panel);?$/.test(line) || line === '}' || line === '{') continue;
 
     // plot 用の @場所・#イベントを簡易抽出
     for (const m of line.matchAll(/@([^\s,、[\]{}:;"']+)/g)) {
@@ -458,9 +458,13 @@ function fallbackExtractSymbols(code: string, excludeLine1Based?: number): Novel
 /**
  * 入力途中の構文エラーを含む DSL からも定義済みシンボル（人物・エイリアス・グループ・部屋・家具）を抽出する
  */
-export function extractSymbols(code: string, excludeLine1Based?: number): NovelaidrawSymbol[] {
+export function extractSymbols(
+  code: string,
+  excludeLine1Based?: number,
+  overrideType?: DiagramKind
+): NovelaidrawSymbol[] {
   try {
-    const ir = parseNovelaidraw(code);
+    const ir = parseNovelaidraw(code, undefined, overrideType);
     return irToSymbols(ir);
   } catch {
     // 入力途中エラー時のフォールバック解析へ進む
@@ -474,10 +478,10 @@ export function extractSymbols(code: string, excludeLine1Based?: number): Novela
   for (let attempt = 0; attempt < 2; attempt++) {
     const candidate = maskLinesBlank(code, Array.from(maskedSet));
     try {
-      const ir = parseNovelaidraw(candidate);
+      const ir = parseNovelaidraw(candidate, undefined, overrideType);
       return irToSymbols(ir);
     } catch {
-      const diags = validateNovelaidraw(candidate);
+      const diags = validateNovelaidraw(candidate, overrideType);
       let added = false;
       for (const d of diags) {
         if (!maskedSet.has(d.line)) {
@@ -798,7 +802,8 @@ function addPropertyCandidates(
 export function getCompletions(
   code: string,
   line1Based: number,
-  column1Based: number
+  column1Based: number,
+  overrideType?: DiagramKind
 ): NovelaidrawCompletionItem[] {
   const lines = code.replace(/\r\n/g, '\n').split('\n');
   const safeLineIdx = Math.max(0, Math.min(lines.length - 1, line1Based - 1));
@@ -808,6 +813,21 @@ export function getCompletions(
 
   // 1. YAML フロントマター内の補完
   if (isInsideFrontmatterAtLine(lines, line1Based)) {
+    if (/(?:type|kind|図種|タイプ)\s*:\s*[^:\n]*$/.test(linePrefix)) {
+      addValueSpecCandidates(
+        suggestions,
+        [
+          { value: 'relation', detail: '人物相関図', keywords: '相関図 人物相関図' },
+          { value: 'family', detail: '家系図', keywords: '家系図 家族' },
+          { value: 'floor', detail: '間取り図', keywords: '間取り 間取り図 見取り図' },
+          { value: 'plot', detail: 'プロット図', keywords: 'プロット プロット図 時系列' },
+          { value: 'map', detail: '簡易地図', keywords: '地図 簡易地図 マップ' },
+          { value: 'panel', detail: '均一パネル図', keywords: 'パネル パネル図 スキルパネル' }
+        ],
+        '01'
+      );
+      return dedupeCompletions(suggestions);
+    }
     if (/(?:theme|テーマ)\s*:\s*[^:\n]*$/.test(linePrefix)) {
       addValueSpecCandidates(suggestions, THEME_SPECS, '01');
       return dedupeCompletions(suggestions);
@@ -843,6 +863,7 @@ export function getCompletions(
     addPropertyCandidates(
       suggestions,
       [
+        { key: 'type', detail: '図種 (relation / family / floor / plot / map / panel)', keywords: 'kind 図種 タイプ' },
         { key: 'title', detail: '図のタイトル（日本語可）', keywords: 'タイトル' },
         { key: 'theme', detail: 'カラーテーマ (dark / light / sepia)', keywords: 'テーマ' },
         { key: 'layout', detail: '配置方式 (organic / layered)', keywords: 'レイアウト 配置' },
@@ -859,18 +880,20 @@ export function getCompletions(
   }
 
   // 2. 図種未宣言時
-  const diagramKind = detectDiagramKind(code);
+  const diagramKind = detectDiagramKind(code, overrideType);
   if (!diagramKind) {
     suggestions.push(
       { label: 'relation', kind: 'keyword', insertText: 'relation\n', detail: '人物相関図を開始', sortText: '01_relation' },
       { label: 'family', kind: 'keyword', insertText: 'family\n', detail: '家系図を開始', sortText: '02_family' },
       { label: 'floor', kind: 'keyword', insertText: 'floor\n', detail: '間取り図を開始', sortText: '03_floor' },
-      { label: 'plot', kind: 'keyword', insertText: 'plot\n', detail: 'プロット図を開始', sortText: '04_plot' }
+      { label: 'plot', kind: 'keyword', insertText: 'plot\n', detail: 'プロット図を開始', sortText: '04_plot' },
+      { label: 'map', kind: 'keyword', insertText: 'map\n', detail: '簡易地図を開始', sortText: '05_map' },
+      { label: 'panel', kind: 'keyword', insertText: 'panel\n', detail: '均一パネル図を開始', sortText: '06_panel' }
     );
     return dedupeCompletions(suggestions);
   }
 
-  const symbols = extractSymbols(code, line1Based);
+  const symbols = extractSymbols(code, line1Based, overrideType);
   const rooms = symbols.filter((s) => s.kind === 'room');
   const persons = symbols.filter((s) => s.kind === 'person');
   const places = symbols.filter((s) => s.kind === 'place');
@@ -1280,6 +1303,8 @@ const KEYWORD_HOVER_DOCS: Record<string, { title: string; contents: string }> = 
   family: { title: 'family (家系図)', contents: '婚姻・親子関係による世代別家系図の描画を開始する先頭宣言です。' },
   floor: { title: 'floor (間取り図)', contents: '部屋の隣接トポロジー・ドア・9方位室内要素の間取り図を開始する先頭宣言です。' },
   plot: { title: 'plot (プロット図)', contents: '出来事とシーンを時間・場所・人物・フラグ・スレッドの関係で統合可視化するプロット図を開始します。' },
+  map: { title: 'map (簡易地図)', contents: '地点・経路・地形エリア・緯度経度から簡易地図を描画します。' },
+  panel: { title: 'panel (均一パネル図)', contents: '六角形・四角形グリッド上のスキルパネルやマトリクス図を描画します。' },
   scene: { title: 'scene (シーン)', contents: '共通の時刻・人物・場所・スレッドを継承するシーンのまとまりを定義します。\n例: `scene 書斎の夜 { when: 2026/12/04 21:00-23:00 ... }`' },
   who: { title: 'who (人物)', contents: '登場人物の宣言またはイベントの関与人物を指定します（`person` / `character` 別名対応）。' },
   where: { title: 'where (場所)', contents: '場所の事前定義またはイベント発生場所を指定します（`@場所`、`place` / `location` / `room` 別名対応）。' },
@@ -1345,7 +1370,8 @@ function extractTokenAtColumn(lineText: string, column1Based: number): string | 
 export function getHoverInfo(
   code: string,
   line1Based: number,
-  column1Based: number
+  column1Based: number,
+  overrideType?: DiagramKind
 ): NovelaidrawHoverInfo | undefined {
   const lines = code.replace(/\r\n/g, '\n').split('\n');
   const lineText = lines[line1Based - 1];
@@ -1355,7 +1381,7 @@ export function getHoverInfo(
   if (!token) return undefined;
 
   // 1. 定義済みシンボル（@付きは place、#付きは event を優先照合）
-  const symbols = extractSymbols(code);
+  const symbols = extractSymbols(code, undefined, overrideType);
   const preferredKind: NovelaidrawSymbolKind | undefined = token.startsWith('@')
     ? 'place'
     : token.startsWith('#')

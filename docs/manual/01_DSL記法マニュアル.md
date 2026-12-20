@@ -28,7 +28,7 @@ direction: RIGHT   # DOWN | RIGHT | UP | LEFT (階層レイアウト・家系図
 
 | キー | 指定可能な値 | 説明 |
 | :--- | :--- | :--- |
-| `type` | `relation` / `family` / `floor` / `plot` / `map` / `panel`（別名: `kind`, `図種`, `タイプ`） | 図の種類（指定した場合は本文先頭の図種キーワード行を省略可能。本文先頭にも別図種を書いた場合はエラーとなります。また API `options.type`・React `<NovelaidrawDiagram type="..." />`・CLI `--type <kind>` で上位から上書き指定することもできます） |
+| `type` | `relation` / `family` / `floor` / `plot` / `map` / `panel` / `radar`（別名: `kind`, `図種`, `タイプ`） | 図の種類（指定した場合は本文先頭の図種キーワード行を省略可能。本文先頭にも別図種を書いた場合はエラーとなります。また API `options.type`・React `<NovelaidrawDiagram type="..." />`・CLI `--type <kind>` で上位から上書き指定することもできます） |
 | `title` | 文字列 | 図の上部に表示するタイトル |
 | `theme` | `light` / `dark` / `sepia` | カラーテーマ |
 | `layout` | `organic` / `layered` | 人物相関図（既定 `organic`）およびプロット図のシーン図（既定 `layered`）の配置方式 |
@@ -820,6 +820,61 @@ note for jikosaisei "ぬいぐるみと裁縫の両方が必要"
 **冒険者ビンゴ（Square 3x3・Lucide アイコン・状態枠・グループ色分け）の出力例:**
 
 ![均一パネル図（ビンゴ Square）プレビュー](./images/26_均一パネル図_ビンゴSquare_プレビュー.png)
+
+---
+
+## 14. レーダーチャート（`radar`）の記法
+
+キャラクターのステータス（力・魔力・精神力・魅力など）を、直線の多角形グリッドで静的 SVG として描画する図種です。他の図種と統一された **グループ記法（正規形）** と、従来の `novelaid-radar` と同じ **簡易記法** の両方をサポートします。
+
+### 14.1 正規形（グループ記法・ルビ・Lucide アイコン対応）
+
+```text
+---
+title: 冒険者ステータス
+max: 10            # 全体最大値（省略時はデータ最大値を自動採用）
+min: 0             # 全体最小値（省略時は 0、負値がある場合はデータ最小値）
+ticks: 5           # 多角形グリッドの段数（2〜10、既定 5）
+theme: sepia
+---
+radar
+
+wanta "猫乃《ねこの》わん太" [color: "#b91c1c"] {
+  力: 9 [icon: Sword]
+  魔力: 10 [icon: Sparkles]
+  精神力: 10 [icon: Shield]
+  魅力: 8 [icon: Heart]
+  器用さ: 7 [icon: Compass]
+  運: 5 [icon: Star]
+}
+```
+
+### 14.2 簡易記法（既存 `novelaid-radar` / `radar` ブロック互換）
+
+上位ホスト（`options.type: 'radar'`）またはフロントマター `type: radar` を指定した場合、先頭の `radar` 行およびグループブロックを省略してトップレベルに軸と値を直接並べることができます。フロントマターの `name` / `名前`・`color` / `色` がそのまま適用されます。
+
+```text
+---
+type: radar
+title: "ステータス"
+名前: "わん太"
+color: "#FF5252"
+---
+力: 9
+魔力: 10
+精神力: 10
+魅力: 8
+器用さ: 7
+運: 5
+```
+
+**簡易記法（ダークテーマ）の出力例:**
+
+![レーダーチャート（簡易記法・ダーク）プレビュー](./images/27_レーダーチャート_簡易記法_ダーク.png)
+
+**正規形グループ記法（ルビ・Lucide アイコン・セピアテーマ）の出力例:**
+
+![レーダーチャート（アイコン付・セピア）プレビュー](./images/28_レーダーチャート_アイコン付_セピア.png)
 
 ---
 

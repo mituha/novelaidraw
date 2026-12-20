@@ -18,6 +18,7 @@
 
 ```yaml
 ---
+type: relation     # relation | family | floor | plot | map | panel (指定時は本文先頭の図種行を省略可)
 title: 物語の人物相関図
 theme: dark        # light | dark | sepia (省略時は dark)
 layout: organic    # 相関図: organic(全方位/省略時) | layered(階層固定)
@@ -27,6 +28,7 @@ direction: RIGHT   # DOWN | RIGHT | UP | LEFT (階層レイアウト・家系図
 
 | キー | 指定可能な値 | 説明 |
 | :--- | :--- | :--- |
+| `type` | `relation` / `family` / `floor` / `plot` / `map` / `panel`（別名: `kind`, `図種`, `タイプ`） | 図の種類（指定した場合は本文先頭の図種キーワード行を省略可能。本文先頭にも別図種を書いた場合はエラーとなります。また API `options.type`・React `<NovelaidrawDiagram type="..." />`・CLI `--type <kind>` で上位から上書き指定することもできます） |
 | `title` | 文字列 | 図の上部に表示するタイトル |
 | `theme` | `light` / `dark` / `sepia` | カラーテーマ |
 | `layout` | `organic` / `layered` | 人物相関図（既定 `organic`）およびプロット図のシーン図（既定 `layered`）の配置方式 |

@@ -184,5 +184,65 @@ nagoya -- kyoto : highway
 kyoto -- osaka : highway
 kyoto -- hideout : path [dir: N, distance: "徒歩2日"]
 note for hideout "京都から北へ徒歩2日"`
+  },
+  {
+    id: 'panel-skill-hex',
+    label: '均一パネル図（スキルパネル Hex）',
+    code: `---
+title: スキルパネル（Hex）
+shape: hex
+grid: true
+size: 3
+theme: dark
+---
+panel
+
+skill "スキル" [at: "0,0"]
+nuigurumi "ぬいぐるみ" [at: "1,6"]
+saihou "裁縫" [at: "1,5"]
+mokkou "木工"
+random "ランダム"
+ryouri "料理"
+fuyuu "浮遊"
+mahoujin "魔法陣"
+jikosaisei "自己再生"
+
+skill --> nuigurumi
+skill --> saihou
+skill --> mokkou
+skill --> random
+skill --> ryouri
+skill --> fuyuu
+ryouri --> kaitai "解体"
+nuigurumi --> jikosaisei
+saihou --> jikosaisei
+fuyuu --> maryoku "魔力操作"
+maryoku --> tsutsuki "憑啄木鳥"
+fuyuu --> tsutsuki
+maryoku --> mahoujin
+saihou --> mahoujin
+mahoujin --> kii "奇異鳥怨霊"
+note for jikosaisei "ぬいぐるみと裁縫の両方が必要"`
+  },
+  {
+    id: 'panel-bingo-square',
+    label: '均一パネル図（ビンゴ Square）',
+    code: `---
+title: 冒険者ビンゴ（Square 3x3）
+shape: square
+size: 3x3
+theme: sepia
+---
+panel
+
+group cleared "達成済" [color: "#5c7a3e"] {
+  c1 "初依頼" [at: "0,0", icon: Scroll, status: active]
+  c2 "魔物討伐" [at: "1,0", icon: Swords, status: active]
+  c3 "薬草採取" [at: "2,0", icon: Flower2, status: active]
+}
+free "FREE" [at: "1,1", icon: Star, color: "#b45309"]
+c4 "王都訪問" [at: "0,1", icon: Crown]
+c5 "迷宮踏破" [at: "2,2", icon: Lock, status: locked]
+note for c3 "上段ビンゴ達成！"`
   }
 ];

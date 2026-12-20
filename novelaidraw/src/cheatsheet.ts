@@ -433,10 +433,46 @@ export const SYNTAX_CHEATSHEET: CheatsheetSection[] = [
         { value: 'MapPin', description: '既定マーカー' }
       ])
     ]
+  },
+  {
+    kind: 'panel',
+    title: '均一パネル図 (panel)',
+    items: [
+      {
+        label: 'パネル項目（座標・アイコン・状態）',
+        snippet: 'skill "スキル" [at: "0,0", icon: Sparkles, status: active]',
+        description: 'Hex は "リング,スロット"（時計盤規約）、Square は "x,y" で指定'
+      },
+      {
+        label: '依存関係（インライン宣言可）',
+        snippet: 'ryouri --> kaitai "解体"',
+        description: '依存で結ばれた項目同士を隣接マスへ自動配置（複数前提も対応）'
+      },
+      {
+        label: 'グループ色分け',
+        snippet: 'group combat "戦闘系" [color: "#ef4444"] {\n  slash "斬撃" [icon: Swords]\n}',
+        description: '系統ごとのパネル背景色をまとめて指定'
+      }
+    ],
+    keywords: [
+      kwGroup('盤面形状 (frontmatter shape)', [
+        { value: 'hex', description: '六角形パネル（Pointy-top・既定）' },
+        { value: 'square', description: '四角形格子・ビンゴ盤面' }
+      ]),
+      kwGroup('状態 (status)', [
+        { value: 'active', description: '取得済・強調枠' },
+        { value: 'locked', description: '未取得・未解放（半透明＋破線）' }
+      ]),
+      kwGroup('主要属性', [
+        { value: 'at', description: '座標指定（Hex: "r,s" / Square: "x,y"）' },
+        { value: 'icon', description: 'Lucide アイコン名' },
+        { value: 'color', description: 'パネル背景色' }
+      ])
+    ]
   }
 ];
 
-const DIAGRAM_KIND_LINE_RE = /^(relation|family|floor|plot|map)(?![a-zA-Z0-9_])/;
+const DIAGRAM_KIND_LINE_RE = /^(relation|family|floor|plot|map|panel)(?![a-zA-Z0-9_])/;
 
 /**
  * 入力 DSL 文字列から現在のダイアグラム種別（relation / family / floor）を判定する。

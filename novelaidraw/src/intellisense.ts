@@ -321,6 +321,29 @@ function irToSymbols(ir: GraphIR): NovelaidrawSymbol[] {
     }
   }
 
+  if (ir.panel) {
+    for (const pn of ir.panel.nodes) {
+      symbols.push({
+        kind: 'item',
+        id: pn.id,
+        displayName: pn.name,
+        canonicalName: pn.canonicalName ?? stripNovelSyntax(pn.name),
+        aliases: pn.aliases ?? [],
+        role: pn.role,
+        status: pn.status
+      });
+    }
+    for (const pg of ir.panel.groups) {
+      symbols.push({
+        kind: 'group',
+        id: pg.id,
+        displayName: pg.label,
+        canonicalName: stripNovelSyntax(pg.label),
+        aliases: []
+      });
+    }
+  }
+
   return symbols;
 }
 
@@ -1035,6 +1058,18 @@ export function getCompletions(
           { key: 'size', detail: 'マーカーサイズ (large / medium / small)' },
           { key: 'type', detail: 'アイコンまたは地形種別' },
           { key: 'color', detail: 'アクセントカラー' }
+        ],
+        '01'
+      );
+    } else if (diagramKind === 'panel') {
+      addPropertyCandidates(
+        suggestions,
+        [
+          { key: 'at', detail: 'パネル座標（Hex: "ring,slot" / Square: "x,y"）' },
+          { key: 'icon', detail: 'Lucide アイコン名 (Sparkles/Swords/Star/Lock 等)' },
+          { key: 'status', detail: '状態 (active / locked / deceased)' },
+          { key: 'role', detail: 'サブラベル・補足' },
+          { key: 'color', detail: 'パネル背景色' }
         ],
         '01'
       );

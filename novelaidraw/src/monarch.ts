@@ -42,6 +42,7 @@ export const NOVELAIDRAW_MONARCH_LANGUAGE: MonarchLanguageDefinition = {
     'floor',
     'plot',
     'map',
+    'panel',
     'group',
     'path',
     'room',

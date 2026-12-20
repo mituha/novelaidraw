@@ -26,6 +26,11 @@ export type {
   MergedPlotEvent,
   NoteIR,
   NovelaidrawDiagnostic,
+  PanelEdgeIR,
+  PanelGroupIR,
+  PanelIR,
+  PanelNodeIR,
+  PanelShape,
   ParentChildKind,
   PersonNodeIR,
   PlotEntityIR,
@@ -55,6 +60,9 @@ export type {
   PositionedMapLine,
   PositionedMapPlace,
   PositionedNote,
+  PositionedPanel,
+  PositionedPanelCell,
+  PositionedPanelEdge,
   PositionedPersonNode,
   PositionedPlot,
   PositionedPlotConnector,
@@ -138,6 +146,12 @@ export {
   type ProjectedGeoResult
 } from './parser/map-geo';
 export { CURATED_LUCIDE_ICON_NAMES, resolveLucideIcon } from './renderer/lucide-icons';
+export {
+  enumerateHexRing,
+  hexAxialDistance,
+  hexAxialToRingSlot,
+  hexRingSlotToAxial
+} from './layout/panel-layout';
 export {
   hasLineBreak,
   hasRubyOrBouten,

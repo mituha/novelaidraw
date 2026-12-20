@@ -26,6 +26,11 @@ import type {
   MarriageKind,
   NoteIR,
   NovelaidrawDiagnostic,
+  PanelEdgeIR,
+  PanelGroupIR,
+  PanelIR,
+  PanelNodeIR,
+  PanelShape,
   ParentChildKind,
   PersonNodeIR,
   RelationArrowKind,
@@ -53,6 +58,8 @@ import {
   isMapGroupDecl,
   isMapPathDecl,
   isNoteDecl,
+  isPanelDiagram,
+  isPanelGroupDecl,
   isPersonDecl,
   isRelationDiagram,
   isRoomDecl,
@@ -64,6 +71,7 @@ import {
   type FloorStatement,
   type MapStatement,
   type NoteDecl,
+  type PanelStatement,
   type RelationStatement
 } from './generated/ast';
 import { NovelaidrawGeneratedModule, NovelaidrawGeneratedSharedModule } from './generated/module';
@@ -825,6 +833,9 @@ export function parseNovelaidraw(input: string, sharedEntities?: PersonNodeIR[])
   }
   if (isMapDiagram(ast)) {
     return buildMapIR(ast.statements, metadata);
+  }
+  if (isPanelDiagram(ast)) {
+    return buildPanelIR(ast.statements, metadata);
   }
 
   throw new NovelaidrawError([
@@ -1939,5 +1950,245 @@ function buildMapIR(statements: MapStatement[], metadata: DiagramMetadata): Grap
     notes,
     map: mapIr,
     showCompass
+  };
+}
+
+/**
+ * パネル座標文字列（"1,4", "(0, 0)", "2 3" 等）を [a, b] の整数ペアへパースする
+ */
+function parsePanelCoord(raw?: string): [number, number] | undefined {
+  if (!raw) return undefined;
+  const cleaned = raw
+    .replace(/[０-９－]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .replace(/[、，]/g, ',')
+    .replace(/^\s*[([（【]\s*/, '')
+    .replace(/\s*[)\]）】]\s*$/, '')
+    .trim();
+  if (!cleaned) return undefined;
+  const parts = cleaned.includes(',')
+    ? cleaned.split(',').map((s) => s.trim()).filter((s) => s.length > 0)
+    : cleaned.split(/\s+/).filter((s) => s.length > 0);
+  if (parts.length < 2) return undefined;
+  const a = Number(parts[0]);
+  const b = Number(parts[1]);
+  if (!Number.isInteger(a) || !Number.isInteger(b)) return undefined;
+  return [a, b];
+}
+
+function buildPanelIR(statements: PanelStatement[], metadata: DiagramMetadata): GraphIR {
+  const shape: PanelShape = metadata.shape ?? 'hex';
+  const showGrid = metadata.grid !== false;
+
+  let hexRings: number | undefined;
+  let squareCols: number | undefined;
+  let squareRows: number | undefined;
+  if (metadata.size) {
+    const s = metadata.size.trim().toLowerCase();
+    const gridMatch = s.match(/^(\d+)\s*x\s*(\d+)$/);
+    if (gridMatch) {
+      squareCols = Math.max(1, Math.min(20, Number(gridMatch[1])));
+      squareRows = Math.max(1, Math.min(20, Number(gridMatch[2])));
+      if (shape === 'hex') {
+        hexRings = Math.max(0, Math.min(10, Math.max(squareCols, squareRows)));
+      }
+    } else {
+      const n = Number(s);
+      if (Number.isInteger(n) && n >= 0) {
+        if (shape === 'hex') {
+          hexRings = Math.min(10, n);
+        } else {
+          squareCols = Math.max(1, Math.min(20, n));
+          squareRows = Math.max(1, Math.min(20, n));
+        }
+      }
+    }
+  }
+
+  const nodes: PanelNodeIR[] = [];
+  const nodeMap = new Map<string, PanelNodeIR>();
+  const nodeByCanonical = new Map<string, string>();
+  const edges: PanelEdgeIR[] = [];
+  const groups: PanelGroupIR[] = [];
+  const groupMap = new Map<string, PanelGroupIR>();
+  const notes: NoteIR[] = [];
+
+  let edgeSeq = 1;
+  let noteSeq = 1;
+
+  const resolvePanelNodeId = (rawIdOrName: string): string => {
+    const unquoted = normalizeAttrValue(rawIdOrName);
+    if (nodeMap.has(unquoted)) return unquoted;
+    const byExact = nodeByCanonical.get(unquoted);
+    if (byExact) return byExact;
+    const stripped = stripNovelSyntax(unquoted);
+    if (nodeMap.has(stripped)) return stripped;
+    return nodeByCanonical.get(stripped) ?? stripped;
+  };
+
+  const applyPanelNodeAttrs = (node: PanelNodeIR, attrs?: Record<string, string>, groupId?: string) => {
+    if (groupId) {
+      node.groupId = groupId;
+      const g = groupMap.get(groupId);
+      if (g && !g.nodeIds.includes(node.id)) g.nodeIds.push(node.id);
+    }
+    if (!attrs) return;
+    Object.assign(node.attributes, attrs);
+    const rawAt = attrs.at ?? attrs.pos ?? attrs.position;
+    if (rawAt !== undefined) {
+      const coord = parsePanelCoord(rawAt);
+      if (coord) node.at = coord;
+    }
+    const rawIcon = attrs.icon ?? attrs.type;
+    if (rawIcon !== undefined) node.icon = rawIcon;
+    if (attrs.role !== undefined) node.role = attrs.role;
+    if (attrs.status !== undefined) node.status = attrs.status;
+    if (attrs.color !== undefined) node.color = attrs.color;
+  };
+
+  const registerPanelNode = (
+    rawNames: string[],
+    attrs?: Record<string, string>,
+    groupId?: string
+  ): PanelNodeIR => {
+    const decl = resolveDeclaredNames(rawNames);
+    const rawId = decl.explicitId ?? decl.displayName;
+    const id = resolvePanelNodeId(rawId);
+    const displayName = decl.explicitId ? decl.displayName : (attrs?.label ?? decl.displayName);
+
+    let node = nodeMap.get(id);
+    if (!node) {
+      node = {
+        id,
+        name: displayName,
+        canonicalName: stripNovelSyntax(displayName),
+        aliases: decl.aliases.length > 0 ? [...decl.aliases] : undefined,
+        attributes: {}
+      };
+      nodeMap.set(id, node);
+      nodes.push(node);
+      nodeByCanonical.set(id, id);
+      nodeByCanonical.set(stripNovelSyntax(id), id);
+    } else if (decl.explicitId && node.name === node.id && displayName !== node.id) {
+      node.name = displayName;
+      node.canonicalName = stripNovelSyntax(displayName);
+    } else if (!hasRubyOrBouten(node.name) && hasRubyOrBouten(displayName)) {
+      node.name = displayName;
+    }
+
+    nodeByCanonical.set(displayName, id);
+    nodeByCanonical.set(stripNovelSyntax(displayName), id);
+    for (const alias of decl.aliases) {
+      if (!alias) continue;
+      nodeByCanonical.set(alias, id);
+      nodeByCanonical.set(stripNovelSyntax(alias), id);
+      if (!node.aliases) node.aliases = [];
+      if (!node.aliases.includes(alias)) node.aliases.push(alias);
+    }
+
+    applyPanelNodeAttrs(node, attrs, groupId);
+    return node;
+  };
+
+  const ensurePanelNode = (rawId: string, inlineLabel?: string, groupId?: string): PanelNodeIR => {
+    if (inlineLabel !== undefined) {
+      return registerPanelNode([rawId, inlineLabel], undefined, groupId);
+    }
+    const id = resolvePanelNodeId(rawId);
+    const existing = nodeMap.get(id);
+    if (existing) {
+      if (groupId && !existing.groupId) applyPanelNodeAttrs(existing, undefined, groupId);
+      return existing;
+    }
+    return registerPanelNode([rawId], undefined, groupId);
+  };
+
+  // 第1パス：グループおよび明示的な項目宣言を登録
+  const walkDeclarations = (stmts: PanelStatement[], activeGroupId?: string) => {
+    for (const stmt of stmts) {
+      if (isPanelGroupDecl(stmt)) {
+        const attrs = extractAttributes(stmt.attrs, 'person');
+        const decl = resolveDeclaredNames(stmt.names);
+        const rawGid = decl.explicitId ?? decl.displayName;
+        const gid = stripNovelSyntax(rawGid);
+        const gLabel = decl.explicitId ? decl.displayName : (attrs.label ?? decl.displayName);
+        let group = groupMap.get(gid);
+        if (!group) {
+          group = { id: gid, label: gLabel, color: attrs.color, nodeIds: [] };
+          groupMap.set(gid, group);
+          groups.push(group);
+        } else if (attrs.color) {
+          group.color = attrs.color;
+        }
+        walkDeclarations(stmt.statements, gid);
+      } else if (!isNoteDecl(stmt) && !stmt.target) {
+        const attrs = extractAttributes(stmt.attrs, 'person');
+        registerPanelNode(stmt.names, attrs, activeGroupId);
+      }
+    }
+  };
+
+  walkDeclarations(statements);
+
+  // 第2パス：依存・接続行（インライン右辺宣言含む）および吹き出しを解決
+  const walkRelations = (stmts: PanelStatement[], activeGroupId?: string) => {
+    for (const stmt of stmts) {
+      if (isPanelGroupDecl(stmt)) {
+        const decl = resolveDeclaredNames(stmt.names);
+        const gid = stripNovelSyntax(decl.explicitId ?? decl.displayName);
+        walkRelations(stmt.statements, gid);
+      } else if (isNoteDecl(stmt)) {
+        notes.push(parseNoteDecl(stmt, () => noteSeq++, undefined, resolvePanelNodeId));
+      } else if (stmt.target) {
+        const fromNode = ensurePanelNode(stmt.names[0], undefined, activeGroupId);
+        const toNode = ensurePanelNode(stmt.target, stmt.targetLabel, activeGroupId);
+        const edgeAttrs = extractAttributes(stmt.edgeAttrs, 'edge');
+
+        // 依存行に at / pos / position / icon / status が書かれた場合は右辺ノード属性として適用
+        const nodeAttrsOnEdge: Record<string, string> = {};
+        for (const k of ['at', 'pos', 'position', 'icon', 'type', 'status', 'role']) {
+          if (edgeAttrs[k] !== undefined) nodeAttrsOnEdge[k] = edgeAttrs[k];
+        }
+        if (Object.keys(nodeAttrsOnEdge).length > 0) {
+          applyPanelNodeAttrs(toNode, nodeAttrsOnEdge, activeGroupId);
+        }
+
+        const rawEdgeLabel = stmt.edgeLabel !== undefined ? normalizeAttrValue(stmt.edgeLabel) : undefined;
+        edges.push({
+          id: `pe_${edgeSeq++}`,
+          from: fromNode.id,
+          to: toNode.id,
+          arrow: (stmt.arrow as RelationArrowKind | undefined) ?? '--',
+          label: rawEdgeLabel ?? edgeAttrs.label,
+          color: edgeAttrs.color,
+          attributes: edgeAttrs
+        });
+      }
+    }
+  };
+
+  walkRelations(statements);
+
+  const panelIr: PanelIR = {
+    shape,
+    showGrid,
+    hexRings,
+    squareCols,
+    squareRows,
+    nodes,
+    edges,
+    groups
+  };
+
+  return {
+    kind: 'panel',
+    metadata,
+    nodes: [],
+    groups: [],
+    edges: [],
+    unions: [],
+    rooms: [],
+    connections: [],
+    notes,
+    panel: panelIr
   };
 }

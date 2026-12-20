@@ -46,6 +46,7 @@ export type NovelaidrawKeywordNames =
     | "note"
     | "out-left"
     | "out-right"
+    | "panel"
     | "path"
     | "person"
     | "relation"
@@ -62,7 +63,7 @@ export type NovelaidrawKeywordNames =
 export type NovelaidrawTokenNames = NovelaidrawTerminalNames | NovelaidrawKeywordNames;
 
 export interface AttributeBlock extends langium.AstNode {
-    readonly $container: DoorDecl | FamilyEntityStatement | FloorEntityStatement | GroupDecl | ItemDecl | MapEntityStatement | MapGroupDecl | MapPathDecl | NoteDecl | PersonDecl | RelationEntityStatement | RoomDecl | WhoDecl | WindowDecl;
+    readonly $container: DoorDecl | FamilyEntityStatement | FloorEntityStatement | GroupDecl | ItemDecl | MapEntityStatement | MapGroupDecl | MapPathDecl | NoteDecl | PanelEntityStatement | PanelGroupDecl | PersonDecl | RelationEntityStatement | RoomDecl | WhoDecl | WindowDecl;
     readonly $type: 'AttributeBlock';
     entries: Array<AttributeEntry>;
 }
@@ -99,7 +100,7 @@ export function isAttrValue(item: unknown): item is AttrValue {
     return isIdentifierOrKeyword(item) || isOpenDirection(item) || isDirectionHyphen(item) || isStairShapeHyphen(item) || (typeof item === 'string' && (/"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/.test(item) || /[0-9]+(\.[0-9]+)?x[0-9]+(\.[0-9]+)?/.test(item) || /-?[0-9]+(\.[0-9]+)?/.test(item)));
 }
 
-export type Diagram = FamilyDiagram | FloorDiagram | MapDiagram | RelationDiagram;
+export type Diagram = FamilyDiagram | FloorDiagram | MapDiagram | PanelDiagram | RelationDiagram;
 
 export const Diagram = {
     $type: 'Diagram'
@@ -251,10 +252,10 @@ export function isGroupDecl(item: unknown): item is GroupDecl {
     return reflection.isInstance(item, GroupDecl.$type);
 }
 
-export type IdentifierOrKeyword = 'door' | 'family' | 'floor' | 'group' | 'item' | 'map' | 'note' | 'path' | 'person' | 'relation' | 'room' | 'who' | 'window' | string;
+export type IdentifierOrKeyword = 'door' | 'family' | 'floor' | 'group' | 'item' | 'map' | 'note' | 'panel' | 'path' | 'person' | 'relation' | 'room' | 'who' | 'window' | string;
 
 export function isIdentifierOrKeyword(item: unknown): item is IdentifierOrKeyword {
-    return item === 'room' || item === 'door' || item === 'window' || item === 'item' || item === 'person' || item === 'who' || item === 'note' || item === 'group' || item === 'path' || item === 'relation' || item === 'family' || item === 'floor' || item === 'map' || (typeof item === 'string' && (/[0-9]*[a-zA-Z_|｜《\u3040-\u309f\u30a0-\u30ff\uff65-\uff9f\u4e00-\u9fcf\u3400-\u4dbf々〇][a-zA-Z0-9_|｜《》\u3040-\u309f\u30a0-\u30ff\uff65-\uff9f\u4e00-\u9fcf\u3400-\u4dbf々〇]*/.test(item)));
+    return item === 'room' || item === 'door' || item === 'window' || item === 'item' || item === 'person' || item === 'who' || item === 'note' || item === 'group' || item === 'path' || item === 'relation' || item === 'family' || item === 'floor' || item === 'map' || item === 'panel' || (typeof item === 'string' && (/[0-9]*[a-zA-Z_|｜《\u3040-\u309f\u30a0-\u30ff\uff65-\uff9f\u4e00-\u9fcf\u3400-\u4dbf々〇][a-zA-Z0-9_|｜《》\u3040-\u309f\u30a0-\u30ff\uff65-\uff9f\u4e00-\u9fcf\u3400-\u4dbf々〇]*/.test(item)));
 }
 
 export interface ItemDecl extends langium.AstNode {
@@ -382,7 +383,7 @@ export function isNodeRef(item: unknown): item is NodeRef {
 }
 
 export interface NoteDecl extends langium.AstNode {
-    readonly $container: FamilyDiagram | FloorDiagram | GroupDecl | MapDiagram | MapGroupDecl | RelationDiagram | RoomDecl;
+    readonly $container: FamilyDiagram | FloorDiagram | GroupDecl | MapDiagram | MapGroupDecl | PanelDiagram | PanelGroupDecl | RelationDiagram | RoomDecl;
     readonly $type: 'NoteDecl';
     attrs?: AttributeBlock;
     id?: string;
@@ -406,6 +407,76 @@ export type OpenDirection = 'in-left' | 'in-right' | 'out-left' | 'out-right';
 
 export function isOpenDirection(item: unknown): item is OpenDirection {
     return item === 'in-left' || item === 'in-right' || item === 'out-left' || item === 'out-right';
+}
+
+export interface PanelDiagram extends langium.AstNode {
+    readonly $type: 'PanelDiagram';
+    statements: Array<PanelStatement>;
+}
+
+export const PanelDiagram = {
+    $type: 'PanelDiagram',
+    statements: 'statements'
+} as const;
+
+export function isPanelDiagram(item: unknown): item is PanelDiagram {
+    return reflection.isInstance(item, PanelDiagram.$type);
+}
+
+export interface PanelEntityStatement extends langium.AstNode {
+    readonly $container: PanelDiagram | PanelGroupDecl;
+    readonly $type: 'PanelEntityStatement';
+    arrow?: RelationArrow;
+    attrs?: AttributeBlock;
+    edgeAttrs?: AttributeBlock;
+    edgeLabel?: LabelValue;
+    names: Array<NodeRef>;
+    target?: NodeRef;
+    targetLabel?: string;
+}
+
+export const PanelEntityStatement = {
+    $type: 'PanelEntityStatement',
+    arrow: 'arrow',
+    attrs: 'attrs',
+    edgeAttrs: 'edgeAttrs',
+    edgeLabel: 'edgeLabel',
+    names: 'names',
+    target: 'target',
+    targetLabel: 'targetLabel'
+} as const;
+
+export function isPanelEntityStatement(item: unknown): item is PanelEntityStatement {
+    return reflection.isInstance(item, PanelEntityStatement.$type);
+}
+
+export interface PanelGroupDecl extends langium.AstNode {
+    readonly $container: PanelDiagram | PanelGroupDecl;
+    readonly $type: 'PanelGroupDecl';
+    attrs?: AttributeBlock;
+    names: Array<NodeRef>;
+    statements: Array<PanelStatement>;
+}
+
+export const PanelGroupDecl = {
+    $type: 'PanelGroupDecl',
+    attrs: 'attrs',
+    names: 'names',
+    statements: 'statements'
+} as const;
+
+export function isPanelGroupDecl(item: unknown): item is PanelGroupDecl {
+    return reflection.isInstance(item, PanelGroupDecl.$type);
+}
+
+export type PanelStatement = NoteDecl | PanelEntityStatement | PanelGroupDecl;
+
+export const PanelStatement = {
+    $type: 'PanelStatement'
+} as const;
+
+export function isPanelStatement(item: unknown): item is PanelStatement {
+    return reflection.isInstance(item, PanelStatement.$type);
 }
 
 export type ParentChildOp = '-.->' | '->';
@@ -574,6 +645,10 @@ export type NovelaidrawAstType = {
     MapPathDecl: MapPathDecl
     MapStatement: MapStatement
     NoteDecl: NoteDecl
+    PanelDiagram: PanelDiagram
+    PanelEntityStatement: PanelEntityStatement
+    PanelGroupDecl: PanelGroupDecl
+    PanelStatement: PanelStatement
     PersonDecl: PersonDecl
     RelationDiagram: RelationDiagram
     RelationEntityStatement: RelationEntityStatement
@@ -871,7 +946,77 @@ export class NovelaidrawAstReflection extends langium.AbstractAstReflection {
                     name: NoteDecl.text
                 }
             },
-            superTypes: [FamilyStatement.$type, FloorStatement.$type, MapStatement.$type, RelationStatement.$type, RoomInnerStatement.$type]
+            superTypes: [FamilyStatement.$type, FloorStatement.$type, MapStatement.$type, PanelStatement.$type, RelationStatement.$type, RoomInnerStatement.$type]
+        },
+        PanelDiagram: {
+            name: PanelDiagram.$type,
+            properties: {
+                statements: {
+                    name: PanelDiagram.statements,
+                    defaultValue: [],
+                    optional: true
+                }
+            },
+            superTypes: [Diagram.$type]
+        },
+        PanelEntityStatement: {
+            name: PanelEntityStatement.$type,
+            properties: {
+                arrow: {
+                    name: PanelEntityStatement.arrow,
+                    optional: true
+                },
+                attrs: {
+                    name: PanelEntityStatement.attrs,
+                    optional: true
+                },
+                edgeAttrs: {
+                    name: PanelEntityStatement.edgeAttrs,
+                    optional: true
+                },
+                edgeLabel: {
+                    name: PanelEntityStatement.edgeLabel,
+                    optional: true
+                },
+                names: {
+                    name: PanelEntityStatement.names,
+                    defaultValue: []
+                },
+                target: {
+                    name: PanelEntityStatement.target,
+                    optional: true
+                },
+                targetLabel: {
+                    name: PanelEntityStatement.targetLabel,
+                    optional: true
+                }
+            },
+            superTypes: [PanelStatement.$type]
+        },
+        PanelGroupDecl: {
+            name: PanelGroupDecl.$type,
+            properties: {
+                attrs: {
+                    name: PanelGroupDecl.attrs,
+                    optional: true
+                },
+                names: {
+                    name: PanelGroupDecl.names,
+                    defaultValue: []
+                },
+                statements: {
+                    name: PanelGroupDecl.statements,
+                    defaultValue: [],
+                    optional: true
+                }
+            },
+            superTypes: [PanelStatement.$type]
+        },
+        PanelStatement: {
+            name: PanelStatement.$type,
+            properties: {
+            },
+            superTypes: []
         },
         PersonDecl: {
             name: PersonDecl.$type,

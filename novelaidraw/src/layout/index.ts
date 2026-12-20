@@ -3,6 +3,7 @@ import type { DiagramDirection, GraphIR, PositionedGraph, RenderOptions } from '
 import { buildFamilyElkGraph, convertFamilyLayoutToPositioned } from './family-layout';
 import { layoutFloorDiagram } from './floor-layout';
 import { layoutMapDiagram } from './map-layout';
+import { layoutPanelDiagram } from './panel-layout';
 import { layoutPlotDiagram } from './plot-layout';
 import { buildRelationElkGraph, convertRelationLayoutToPositioned } from './relation-layout';
 import { layoutRelationOrganic } from './relation-organic-layout';
@@ -62,6 +63,10 @@ export async function layoutGraph(
 
   if (effectiveIR.kind === 'map') {
     return layoutMapDiagram(effectiveIR, direction, padding);
+  }
+
+  if (effectiveIR.kind === 'panel') {
+    return layoutPanelDiagram(effectiveIR, direction, padding);
   }
 
   if (layout === 'layered') {

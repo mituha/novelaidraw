@@ -55,6 +55,12 @@ export interface ThemePalette {
   mapLabelHalo: string;
   mapAreaFill: string;
   mapAreaStroke: string;
+  panelGridStroke: string;
+  panelEdgeStroke: string;
+  panelStroke: string;
+  panelCenterFill: string;
+  panelRingFills: string[];
+  panelTextOnFill: string;
 }
 
 export const THEME_PALETTES: Record<DiagramTheme, ThemePalette> = {
@@ -119,7 +125,13 @@ export const THEME_PALETTES: Record<DiagramTheme, ThemePalette> = {
     mapMarkerStroke: '#f59e0b',
     mapLabelHalo: '#131d2f',
     mapAreaFill: 'rgba(52, 211, 153, 0.14)',
-    mapAreaStroke: '#6ee7b7'
+    mapAreaStroke: '#6ee7b7',
+    panelGridStroke: '#334155',
+    panelEdgeStroke: '#94a3b8',
+    panelStroke: '#0f172a',
+    panelCenterFill: '#475569',
+    panelRingFills: ['#15803d', '#0f766e', '#1d4ed8', '#6d28d9'],
+    panelTextOnFill: '#f8fafc'
   },
   light: {
     background: '#ffffff',
@@ -182,7 +194,13 @@ export const THEME_PALETTES: Record<DiagramTheme, ThemePalette> = {
     mapMarkerStroke: '#0284c7',
     mapLabelHalo: '#f8fafc',
     mapAreaFill: 'rgba(134, 239, 172, 0.32)',
-    mapAreaStroke: '#15803d'
+    mapAreaStroke: '#15803d',
+    panelGridStroke: '#cbd5e1',
+    panelEdgeStroke: '#64748b',
+    panelStroke: '#1e293b',
+    panelCenterFill: '#64748b',
+    panelRingFills: ['#43a047', '#2e7d32', '#0284c7', '#7c3aed'],
+    panelTextOnFill: '#ffffff'
   },
   sepia: {
     background: '#f5efe6',
@@ -245,7 +263,13 @@ export const THEME_PALETTES: Record<DiagramTheme, ThemePalette> = {
     mapMarkerStroke: '#8a5a2b',
     mapLabelHalo: '#f6ecd7',
     mapAreaFill: 'rgba(182, 198, 134, 0.42)',
-    mapAreaStroke: '#7f8f58'
+    mapAreaStroke: '#7f8f58',
+    panelGridStroke: '#cbb99e',
+    panelEdgeStroke: '#7a624a',
+    panelStroke: '#3e2c23',
+    panelCenterFill: '#8d7361',
+    panelRingFills: ['#6f8c4e', '#8c6d46', '#5c7c89', '#8d5b4c'],
+    panelTextOnFill: '#fffaf0'
   }
 };
 

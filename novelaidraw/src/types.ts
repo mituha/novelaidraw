@@ -16,7 +16,12 @@ export type RelationLayoutMode = 'organic' | 'layered';
 /**
  * ダイアグラム種別
  */
-export type DiagramKind = 'relation' | 'family' | 'floor' | 'plot' | 'map';
+export type DiagramKind = 'relation' | 'family' | 'floor' | 'plot' | 'map' | 'panel';
+
+/**
+ * 均一パネル図のマス形状 ('hex': 六角形 [既定], 'square': 四角形格子)
+ */
+export type PanelShape = 'hex' | 'square';
 
 /**
  * プロット図の表示モード ('swimlane': スイムレーン [既定], 'scene': シーン図)
@@ -113,6 +118,12 @@ export interface DiagramMetadata {
   scale?: string;
   /** 簡易地図の惑星半径（km・省略時は地球半径 6371.0088 km） */
   radius?: number;
+  /** 均一パネル図のマス形状 ('hex' | 'square') */
+  shape?: PanelShape;
+  /** 均一パネル図の空白グリッド表示可否（既定 true） */
+  grid?: boolean;
+  /** 均一パネル図の盤面サイズ（Hex: リング数 "3" / Square: "5x5" 等） */
+  size?: string;
 }
 
 /**
@@ -490,8 +501,65 @@ export interface GraphIR {
   notes: NoteIR[];
   plot?: PlotIR;
   map?: MapIR;
+  panel?: PanelIR;
   /** 間取り図・簡易地図で方位コンパスを描画するかどうか */
   showCompass?: boolean;
+}
+
+/**
+ * 均一パネル図の項目（パネルマス）中間表現 (IR)
+ */
+export interface PanelNodeIR {
+  id: string;
+  name: string;
+  canonicalName?: string;
+  aliases?: string[];
+  /** 明示座標（Hex: [ring, slot] / Square: [x, y]） */
+  at?: [number, number];
+  icon?: string;
+  role?: string;
+  status?: string;
+  color?: string;
+  groupId?: string;
+  attributes: Record<string, string>;
+}
+
+/**
+ * 均一パネル図の依存関係・接続エッジ中間表現 (IR)
+ */
+export interface PanelEdgeIR {
+  id: string;
+  from: string;
+  to: string;
+  arrow: RelationArrowKind | '--';
+  label?: string;
+  color?: string;
+  attributes: Record<string, string>;
+}
+
+/**
+ * 均一パネル図のグループ（系統色分け用）中間表現 (IR)
+ */
+export interface PanelGroupIR {
+  id: string;
+  label: string;
+  color?: string;
+  nodeIds: string[];
+}
+
+/**
+ * 均一パネル図専用の中間表現 (Panel IR)
+ */
+export interface PanelIR {
+  shape: PanelShape;
+  showGrid: boolean;
+  /** 明示盤面サイズ（Hex: リング数 / Square: [cols, rows]） */
+  hexRings?: number;
+  squareCols?: number;
+  squareRows?: number;
+  nodes: PanelNodeIR[];
+  edges: PanelEdgeIR[];
+  groups: PanelGroupIR[];
 }
 
 /**
@@ -1087,6 +1155,60 @@ export interface PositionedMap {
 }
 
 /**
+ * レイアウト確定済みの均一パネル図セル（項目あり／空白グリッド共通）
+ */
+export interface PositionedPanelCell {
+  /** 項目がある場合は PanelNodeIR、空白グリッドマスの場合は undefined */
+  node?: PanelNodeIR;
+  /** Hex: 軸座標 [q, r]、Square: 格子座標 [x, y] */
+  coord: [number, number];
+  /** Hex: リング番号（中心 0）、Square: 中心からのマンハッタン距離 */
+  ring: number;
+  /** Hex: 時計盤スロット番号（中心 0）、Square: y 座標 */
+  slot: number;
+  cx: number;
+  cy: number;
+  /** 描画用ポリゴン頂点（Hex: 6頂点、Square: 4頂点） */
+  points: Point2D[];
+  /** 決定済み背景色（個別 color > グループ color > リング深度配色） */
+  fillColor?: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * レイアウト確定済みの均一パネル図接続線
+ */
+export interface PositionedPanelEdge {
+  id: string;
+  from: string;
+  to: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  isAdjacent: boolean;
+  directed: boolean;
+  arrow: RelationArrowKind | '--';
+  label?: string;
+  color?: string;
+}
+
+/**
+ * レイアウト確定済みの均一パネル図データ
+ */
+export interface PositionedPanel {
+  shape: PanelShape;
+  showGrid: boolean;
+  cellRadius: number;
+  cells: PositionedPanelCell[];
+  emptyCells: PositionedPanelCell[];
+  edges: PositionedPanelEdge[];
+}
+
+/**
  * レイアウト結果から変換された SVG 描画用の確定グラフ構造
  */
 export interface PositionedGraph {
@@ -1109,6 +1231,7 @@ export interface PositionedGraph {
   notes: PositionedNote[];
   plot?: PositionedPlot;
   map?: PositionedMap;
+  panel?: PositionedPanel;
   /** 間取り図・簡易地図で方位コンパスを描画するかどうか */
   showCompass?: boolean;
 }

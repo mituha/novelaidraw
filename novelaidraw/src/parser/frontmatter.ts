@@ -354,6 +354,59 @@ export function extractFrontmatter(input: string): FrontmatterResult {
     }
   }
 
+  const rawShape = record.shape ?? record['形状'];
+  if (rawShape !== undefined && rawShape !== null) {
+    const shapeKey = String(rawShape).trim().toLowerCase();
+    if (['hex', 'hexagon', '六角', '六角形'].includes(shapeKey)) {
+      metadata.shape = 'hex';
+    } else if (['square', 'rect', 'grid', 'bingo', '四角', '四角形', '格子', 'ビンゴ'].includes(shapeKey)) {
+      metadata.shape = 'square';
+    } else {
+      const shapeLine = findYamlKeyLine(yamlText, ['shape', '形状'], yamlStartLine);
+      throw new NovelaidrawError([
+        createDiagnostic(
+          input,
+          'frontmatter',
+          shapeLine,
+          1,
+          `未対応の shape 指定です: "${String(rawShape)}"`,
+          'shape には hex（六角形）または square（四角形）を指定してください。'
+        )
+      ]);
+    }
+  }
+
+  const rawGrid = record.grid ?? record['グリッド'];
+  if (rawGrid !== undefined && rawGrid !== null) {
+    if (typeof rawGrid === 'boolean') {
+      metadata.grid = rawGrid;
+    } else {
+      const gridKey = String(rawGrid).trim().toLowerCase();
+      if (['true', 'on', 'show', 'yes', '表示'].includes(gridKey)) {
+        metadata.grid = true;
+      } else if (['false', 'off', 'hide', 'no', '非表示'].includes(gridKey)) {
+        metadata.grid = false;
+      } else {
+        const gridLine = findYamlKeyLine(yamlText, ['grid', 'グリッド'], yamlStartLine);
+        throw new NovelaidrawError([
+          createDiagnostic(
+            input,
+            'frontmatter',
+            gridLine,
+            1,
+            `未対応の grid 指定です: "${String(rawGrid)}"`,
+            'grid には true または false を指定してください。'
+          )
+        ]);
+      }
+    }
+  }
+
+  const rawSize = record.size ?? record['サイズ'];
+  if (rawSize !== undefined && rawSize !== null) {
+    metadata.size = String(rawSize).trim();
+  }
+
   return {
     metadata,
     body,

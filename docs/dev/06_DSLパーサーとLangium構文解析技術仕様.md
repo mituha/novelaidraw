@@ -132,8 +132,22 @@ Langium に文字列を渡す直前に、2つの軽量な前処理（`frontmatte
 [frontmatter.ts](../../novelaidraw/src/parser/frontmatter.ts) の `extractFrontmatter(input)` は、入力全体から先頭の `--- ... ---` ブロックを `yaml` ライブラリで抽出します。
 
 1. **改行正規化**: `\r\n` を `\n` に統一します。
-2. **日英キー正規化**: `title` / `タイトル`、`theme` / `テーマ`、`direction` / `向き`、`layout` / `レイアウト` の双方を受け付け、`VALID_THEMES`（`light`, `dark`, `sepia`）・`VALID_DIRECTIONS`（`DOWN`, `RIGHT`, `UP`, `LEFT`）・`VALID_LAYOUTS`（`organic`［互換: `全方位`］, `layered`［互換: `階層`］）で検証します。
+2. **日英キー正規化**: `title` / `タイトル`、`type` / `kind` / `図種` / `タイプ`、`theme` / `テーマ`、`direction` / `向き`、`layout` / `レイアウト` などの双方を受け付け、各列挙値で検証します。
+   - `type` は全図種（`relation` / `family` / `floor` / `plot` / `map` / `panel`）および日本語エイリアス（`人物相関図` / `相関図` / `家系図` / `間取り図` / `プロット` / `地図` / `パネル` 等）を受け付け、不正値には日本語の `NovelaidrawDiagnostic` エラーを返します。
 3. **`bodyStartLine` の保持**: フロントマターを取り除いた後の DSL 本体が**元テキストの何行目から始まるか**（`bodyStartLine`）を返します。後段のエラー報告時に `(errLine + bodyStartLine - 1)` を計算することで、ユーザーが見ているエディター行番号と完全に一致するエラー位置を報告できます。
+
+#### 図種（`type`）の3経路解決と優先順位（`v0.19.0`）
+
+図種（`DiagramKind`）は以下の3経路から指定でき、優先順位に従って解決されます。これにより、外部ホスト（Markdown レンダラーの ```` ```radar ```` 等のコードブロック）やフロントマター経由で図種を指定した場合、**DSL 本文先頭の図種キーワード行を省略可能**です。
+
+1. **上位呼び出し元オプション（最優先）**: `parse(code, { type })` / `validate(code, { type })` / `render(code, { type })` / `renderResult(code, { type })` / `<NovelaidrawDiagram type="..." />` / CLI `--type <kind>`
+2. **YAML フロントマター（第2優先）**: `type:`（エイリアス: `kind`, `図種`, `タイプ`）
+3. **DSL 本文先頭の図種キーワード行（第3優先・従来仕様）**: `relation` / `family` / `floor` / `plot` / `map` / `panel`
+
+**不整合時の挙動と行番号保持**:
+* **ユーザー記述同士の不整合はエラー**: 上位オプション `options.type` が未指定で、かつフロントマター `type:` と本文先頭キーワード行の両方が記述されていて図種が一致しない場合は、書き間違いを早期検出するため日本語の `NovelaidrawDiagnostic`（`phase: 'parser'`）エラーを返します。
+* **上位オプションによる上書き**: `options.type` が明示された場合は、フロントマターや本文先頭キーワード行より優先して上書きします（本文先頭に別図種キーワードがある場合は当該1行のみを置換し、行番号をずらしません）。
+* **先頭キーワード省略時の行番号保持**: Langium 対象図種で本文先頭キーワード行が省略されている場合は、内部的に `${effectiveKind};\n` を1行だけ先頭補完してパースし、字句・構文エラー報告時に `rawLine - 1 + bodyStartLine - 1` へ補正することで元テキストの行番号を厳密に保持します。`plot` 図では `parsePlotBody(..., allowImplicitHeader = true)` により先頭 `plot` 行なしで解析します。
 
 ### 3.2 Stage 2：行末 `;` 自動補完前処理（`preprocess.ts`）
 

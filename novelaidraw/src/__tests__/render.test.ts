@@ -864,4 +864,76 @@ w1 -- shopB : door [dir: T]
     expect(shopB.x).toBeCloseTo(shopA.x + shopA.width, 1);
     expect(shopB.x + shopB.width).toBeCloseTo(w1.x + w1.width, 1);
   });
+
+  it('円形広間から斜め方向へ伸びる通路の両側に店舗が同一回転角で追随し、共有壁中央に開口部が乗る', async () => {
+    const dsl = `floor
+room center "中央の丸い広間" [size: 3x3, shape: circle] {
+  door "南口" [at: B]
+  window "北窓" [at: T]
+}
+room diagNE "右上通路" [size: 3x1]
+room diagSE "右下通路" [size: 2x1]
+room diagSW "左下通路" [size: 2x1]
+room diagNW "左上通路" [size: 2x1]
+room shopL1 "左上店舗1" [size: 1x1]
+room shopL2 "左上店舗2" [size: 1x1]
+room shopR "右下店舗" [size: 1x1]
+
+center -- diagNE : opening
+center -- diagSE : opening
+center -- diagSW : opening
+center -- diagNW : opening
+diagNE -- shopL1 : opening [dir: T]
+diagNE -- shopL2 : opening [dir: T]
+diagNE -- shopR : opening [dir: B]
+`;
+    const ir = parse(dsl);
+    const pos = await layout(ir);
+    const diagNE = pos.rooms.find((r) => r.id === 'diagNE')!;
+    const shopL1 = pos.rooms.find((r) => r.id === 'shopL1')!;
+    const shopL2 = pos.rooms.find((r) => r.id === 'shopL2')!;
+    const shopR = pos.rooms.find((r) => r.id === 'shopR')!;
+
+    // 6スロット均等配置のため diagNE は斜め（-30°）に回転していること
+    expect(Math.abs(diagNE.rotationDeg ?? 0)).toBeGreaterThan(10);
+    // 両側店舗が親通路と完全に同一の回転角を継承していること
+    expect(shopL1.rotationDeg).toBeCloseTo(diagNE.rotationDeg!, 2);
+    expect(shopL2.rotationDeg).toBeCloseTo(diagNE.rotationDeg!, 2);
+    expect(shopR.rotationDeg).toBeCloseTo(diagNE.rotationDeg!, 2);
+
+    // 親のローカル座標系へ逆回転すると、shopL1/shopL2 は上壁 (-lh/2) に隙間なく横並び、shopR は下壁 (+lh/2) に接すること
+    const rad = (-(diagNE.rotationDeg ?? 0) * Math.PI) / 180;
+    const toLocal = (r: typeof shopL1) => {
+      const dx = r.cx! - diagNE.cx!;
+      const dy = r.cy! - diagNE.cy!;
+      return {
+        x: dx * Math.cos(rad) - dy * Math.sin(rad),
+        y: dx * Math.sin(rad) + dy * Math.cos(rad)
+      };
+    };
+    const l1 = toLocal(shopL1);
+    const l2 = toLocal(shopL2);
+    const sr = toLocal(shopR);
+    const expectedTopY = -(diagNE.localHeight! / 2 + shopL1.localHeight! / 2);
+    const expectedBotY = diagNE.localHeight! / 2 + shopR.localHeight! / 2;
+
+    expect(l1.y).toBeCloseTo(expectedTopY, 1);
+    expect(l2.y).toBeCloseTo(expectedTopY, 1);
+    expect(Math.abs(l2.x - l1.x)).toBeCloseTo(shopL1.localWidth!, 1);
+    expect(sr.y).toBeCloseTo(expectedBotY, 1);
+    expect(sr.x).toBeCloseTo(0, 1);
+
+    // diagNE -- shopR の開口部が斜め共有壁の中央に乗っていること
+    const doorR = pos.doors.find(
+      (d) => (d.connection.from === 'diagNE' && d.connection.to === 'shopR') || (d.connection.from === 'shopR' && d.connection.to === 'diagNE')
+    )!;
+    expect(doorR).toBeDefined();
+    expect(doorR.angleDeg).toBeCloseTo(diagNE.rotationDeg!, 1);
+    const localDoorR = {
+      x: (doorR.x - diagNE.cx!) * Math.cos(rad) - (doorR.y - diagNE.cy!) * Math.sin(rad),
+      y: (doorR.x - diagNE.cx!) * Math.sin(rad) + (doorR.y - diagNE.cy!) * Math.cos(rad)
+    };
+    expect(localDoorR.y).toBeCloseTo(diagNE.localHeight! / 2, 1);
+    expect(localDoorR.x).toBeCloseTo(0, 1);
+  });
 });

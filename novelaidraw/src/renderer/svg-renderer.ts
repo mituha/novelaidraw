@@ -3,6 +3,8 @@ import { hasRubyOrBouten } from '../utils/novel-text';
 import { renderEdges } from './edge-renderer';
 import {
   renderCompass,
+  renderCorridorFloor,
+  renderCorridorWall,
   renderDoor,
   renderFloorItem,
   renderFloorPerson,
@@ -38,14 +40,16 @@ export function renderSvgFromLayout(graph: PositionedGraph): string {
   } else if (graph.kind === 'radar' && graph.radar) {
     bodySvg = renderRadarSvg(graph, graph.radar, palette);
   } else if (graph.kind === 'floor') {
+    const corridorWallSvg = (graph.corridors ?? []).map((c) => renderCorridorWall(c, palette)).join('\n');
     const roomSvg = graph.rooms.map((r) => renderRoom(r, palette)).join('\n');
+    const corridorFloorSvg = (graph.corridors ?? []).map((c) => renderCorridorFloor(c, palette)).join('\n');
     const windowSvg = graph.windows.map((w) => renderWindow(w, palette)).join('\n');
     const doorSvg = graph.doors.map((d) => renderDoor(d, palette)).join('\n');
     const itemSvg = graph.items.map((it) => renderFloorItem(it, palette)).join('\n');
     const personSvg = graph.nodes.map((n) => renderFloorPerson(n, palette)).join('\n');
     const compassSvg = graph.showCompass ? renderCompass(width, palette) : '';
 
-    bodySvg = [roomSvg, windowSvg, itemSvg, doorSvg, edgeSvg, personSvg, noteSvg, compassSvg]
+    bodySvg = [corridorWallSvg, roomSvg, corridorFloorSvg, windowSvg, itemSvg, doorSvg, edgeSvg, personSvg, noteSvg, compassSvg]
       .filter((s) => s.length > 0)
       .join('\n');
   } else {

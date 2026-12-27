@@ -3,6 +3,7 @@ import type {
   CompassPosition,
   FloorStairFlow,
   Point2D,
+  PositionedFloorCorridor,
   PositionedFloorDoor,
   PositionedFloorItem,
   PositionedFloorWindow,
@@ -292,6 +293,82 @@ function renderStairsGraphic(
     }
   }
   return parts.join('\n  ');
+}
+
+/**
+ * 建築廊下の中心線パス文字列 (SVG path d属性) を生成する
+ */
+function buildCorridorPathD(corridor: PositionedFloorCorridor): string {
+  const pts = corridor.points;
+  if (pts.length < 2) return '';
+  if (corridor.curved && pts.length === 4) {
+    return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)} C ${pts[1].x.toFixed(1)} ${pts[1].y.toFixed(1)}, ${pts[2].x.toFixed(1)} ${pts[2].y.toFixed(1)}, ${pts[3].x.toFixed(1)} ${pts[3].y.toFixed(1)}`;
+  }
+  return pts
+    .map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+    .join(' ');
+}
+
+/**
+ * 建築廊下の外壁レイヤーを描画する（部屋の背面へ配置）
+ */
+export function renderCorridorWall(
+  corridor: PositionedFloorCorridor,
+  palette: ThemePalette
+): string {
+  const d = buildCorridorPathD(corridor);
+  if (!d) return '';
+  const wallStrokeW = corridor.width + 8;
+  return `<g class="nd-floor-corridor nd-floor-corridor-wall" data-id="${escapeXml(corridor.id)}" data-from="${escapeXml(corridor.connection.from)}" data-to="${escapeXml(corridor.connection.to)}">
+  <path d="${d}" fill="none" stroke="${palette.floorWallStroke}" stroke-width="${wallStrokeW}" stroke-linecap="butt" stroke-linejoin="round" />
+</g>`;
+}
+
+/**
+ * 建築廊下の床塗り＆内壁細線レイヤーを描画する（部屋の壁を貫通してシームレスに接続）
+ */
+export function renderCorridorFloor(
+  corridor: PositionedFloorCorridor,
+  palette: ThemePalette
+): string {
+  const d = buildCorridorPathD(corridor);
+  if (!d) return '';
+  const floorW = corridor.width;
+  const innerLineW = Math.max(4, corridor.width - 4);
+  const parts: string[] = [
+    `<path d="${d}" fill="none" stroke="${palette.floorRoomBg}" stroke-width="${floorW}" stroke-linecap="butt" stroke-linejoin="round" />`,
+    `<path d="${d}" fill="none" stroke="${palette.floorWallStroke}" stroke-width="${innerLineW}" stroke-linecap="butt" stroke-linejoin="round" opacity="0.12" />`,
+    `<path d="${d}" fill="none" stroke="${palette.floorRoomBg}" stroke-width="${Math.max(2, innerLineW - 2)}" stroke-linecap="butt" stroke-linejoin="round" />`
+  ];
+  if (corridor.connection.label) {
+    const pts = corridor.points;
+    let mx: number;
+    let my: number;
+    if (corridor.curved && pts.length === 4) {
+      // 3次ベジェ t = 0.5 の中点
+      mx = 0.125 * pts[0].x + 0.375 * pts[1].x + 0.375 * pts[2].x + 0.125 * pts[3].x;
+      my = 0.125 * pts[0].y + 0.375 * pts[1].y + 0.375 * pts[2].y + 0.125 * pts[3].y;
+    } else {
+      const midIdx = Math.floor(pts.length / 2);
+      const pA = pts[Math.max(0, midIdx - 1)];
+      const pB = pts[midIdx];
+      mx = (pA.x + pB.x) / 2;
+      my = (pA.y + pB.y) / 2;
+    }
+    parts.push(
+      renderRichTextSvg(corridor.connection.label, {
+        x: Number(mx.toFixed(1)),
+        y: Number((my - corridor.width / 2 - 6).toFixed(1)),
+        textAnchor: 'middle',
+        fill: palette.floorDoorColor,
+        fontSize: 10,
+        fontWeight: 600
+      })
+    );
+  }
+  return `<g class="nd-floor-corridor-floor" data-id="${escapeXml(corridor.id)}">
+  ${parts.join('\n  ')}
+</g>`;
 }
 
 /**

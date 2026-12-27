@@ -4,12 +4,14 @@ import type {
   DiagramDirection,
   FloorAlignMode,
   FloorConnectionIR,
+  FloorCorridorRoute,
   FloorDirection,
   FloorItemIR,
   FloorRoomIR,
   GraphIR,
   Point2D,
   PositionedEdge,
+  PositionedFloorCorridor,
   PositionedFloorDoor,
   PositionedFloorItem,
   PositionedFloorWindow,
@@ -117,6 +119,217 @@ function sectorHalfWidthDeg(dir: FloorDirection): number {
 }
 
 /**
+ * 間取り図の distance 指定（グリッド単位数値 / 定性表現 / 物理距離）を px 単位の廊下長へ換算する
+ * 省略時・"0" は 0px（壁密着）
+ */
+function parseFloorCorridorDistancePx(raw?: string, defaultRaw?: string): number {
+  const text = (raw ?? defaultRaw)?.trim();
+  if (!text) return 0;
+  const lower = text.toLowerCase();
+  if (lower === '0' || lower === 'none' || lower === 'なし' || lower === '密着') return 0;
+
+  // 純数値（グリッド単位: 1 = 120px, 0.5 = 60px）
+  if (/^[0-9]+(?:\.[0-9]+)?$/.test(text)) {
+    const val = Number(text);
+    return Number.isFinite(val) && val > 0 ? Math.min(360, Math.round(val * 120)) : 0;
+  }
+
+  // 定性表現
+  if (['すぐ近く', 'ごく短い', '極短', 'short'].includes(lower)) return 64;
+  if (['短い', '近い', 'near', 'close'].includes(lower)) return 72;
+  if (['普通', '中', 'medium', 'normal'].includes(lower)) return 112;
+  if (['長い', '遠い', 'long', 'far'].includes(lower)) return 180;
+  if (['とても長い', 'かなり長い', 'はるか遠く', 'very long'].includes(lower)) return 240;
+
+  // 物理距離（m / 歩 / km 等）
+  const numMatch = text.match(/([0-9]+(?:\.[0-9]+)?)/);
+  if (numMatch) {
+    const n = Number(numMatch[1]);
+    if (Number.isFinite(n) && n > 0) {
+      const meters = /km|キロ/i.test(text) ? n * 1000 : /歩/.test(text) ? n * 0.7 : n;
+      const px = Math.round(52 + Math.log10(Math.max(1, meters)) * 70);
+      return Math.max(56, Math.min(280, px));
+    }
+  }
+  return 96;
+}
+
+/**
+ * 部屋の指定方向側外壁ポート座標と外向き単位法線ベクトルを求める
+ */
+function getRoomWallPort(
+  room: PositionedRoom,
+  toward: Point2D
+): { pt: Point2D; normal: Point2D } {
+  const cx = room.cx ?? (room.x + room.width / 2);
+  const cy = room.cy ?? (room.y + room.height / 2);
+  const dx = toward.x - cx;
+  const dy = toward.y - cy;
+  const len = Math.hypot(dx, dy) || 1;
+
+  if (room.shape === 'circle' && room.radius !== undefined) {
+    const nx = dx / len;
+    const ny = dy / len;
+    return {
+      pt: { x: cx + nx * room.radius, y: cy + ny * room.radius },
+      normal: { x: nx, y: ny }
+    };
+  }
+
+  const rot = room.rotationDeg ?? 0;
+  const lw = room.localWidth ?? room.width;
+  const lh = room.localHeight ?? room.height;
+  const rel = rotatePoint(dx, dy, -rot);
+  // ローカル座標系で最も向いている壁を選択
+  const ax = Math.abs(rel.x) / Math.max(1, lw / 2);
+  const ay = Math.abs(rel.y) / Math.max(1, lh / 2);
+
+  let localPt: Point2D;
+  let localNormal: Point2D;
+  if (ax >= ay) {
+    const s = rel.x >= 0 ? 1 : -1;
+    localPt = { x: s * (lw / 2), y: Math.max(-lh / 2 + 24, Math.min(lh / 2 - 24, rel.y)) };
+    localNormal = { x: s, y: 0 };
+  } else {
+    const s = rel.y >= 0 ? 1 : -1;
+    localPt = { x: Math.max(-lw / 2 + 24, Math.min(lw / 2 - 24, rel.x)), y: s * (lh / 2) };
+    localNormal = { x: 0, y: s };
+  }
+
+  const wPt = rotatePoint(localPt.x, localPt.y, rot);
+  const wNorm = rotatePoint(localNormal.x, localNormal.y, rot);
+  return {
+    pt: { x: cx + wPt.x, y: cy + wPt.y },
+    normal: wNorm
+  };
+}
+
+/**
+ * 離れた2部屋を結ぶ建築廊下（直線 / 直角折れ L・コの字 / 洞窟風ベジェカーブ）を生成する
+ */
+function buildFloorCorridor(
+  conn: FloorConnectionIR,
+  rFrom: PositionedRoom,
+  rTo: PositionedRoom,
+  defaultRoute?: FloorCorridorRoute
+): PositionedFloorCorridor {
+  const fc = { x: rFrom.cx ?? (rFrom.x + rFrom.width / 2), y: rFrom.cy ?? (rFrom.y + rFrom.height / 2) };
+  const tc = { x: rTo.cx ?? (rTo.x + rTo.width / 2), y: rTo.cy ?? (rTo.y + rTo.height / 2) };
+  const portA = getRoomWallPort(rFrom, tc);
+  const portB = getRoomWallPort(rTo, fc);
+
+  // 壁の太さ (4px) を貫通してシームレスに床が繋がるよう、両端を部屋内側へ 6px 差し込む
+  const inset = 6;
+  const p1: Point2D = {
+    x: portA.pt.x - portA.normal.x * inset,
+    y: portA.pt.y - portA.normal.y * inset
+  };
+  const p2: Point2D = {
+    x: portB.pt.x - portB.normal.x * inset,
+    y: portB.pt.y - portB.normal.y * inset
+  };
+
+  const routeMode: FloorCorridorRoute = conn.route ?? defaultRoute ?? 'auto';
+  const width = conn.kind === 'double' ? 42 : 34;
+
+  const dx = p2.x - p1.x;
+  const dy = p2.y - p1.y;
+  const dist = Math.hypot(dx, dy) || 1;
+
+  if (routeMode === 'curved') {
+    // 洞窟風の滑らかな3次ベジェカーブ（一直線配置でも適度に S 字へうねらせる）
+    const perpX = -dy / dist;
+    const perpY = dx / dist;
+    const wave = Math.max(18, Math.min(44, dist * 0.24));
+    // 接続 ID ベースの決定論的符号で自然な変化を付与
+    const sign = (conn.id.charCodeAt(conn.id.length - 1) % 2 === 0) ? 1 : -1;
+    const c1: Point2D = {
+      x: p1.x + dx * 0.33 + perpX * wave * sign,
+      y: p1.y + dy * 0.33 + perpY * wave * sign
+    };
+    const c2: Point2D = {
+      x: p1.x + dx * 0.67 - perpX * wave * sign,
+      y: p1.y + dy * 0.67 - perpY * wave * sign
+    };
+    return {
+      id: `cor_${conn.id}`,
+      connection: conn,
+      points: [p1, c1, c2, p2],
+      width,
+      curved: true
+    };
+  }
+
+  if (routeMode === 'straight') {
+    return {
+      id: `cor_${conn.id}`,
+      connection: conn,
+      points: [p1, p2],
+      width
+    };
+  }
+
+  // 'ortho' または 'auto'
+  const isNearlyHorizontal = Math.abs(dy) <= 14;
+  const isNearlyVertical = Math.abs(dx) <= 14;
+  // auto で両ポートの法線が一直線に対向している場合（斜め直線上も含む）は直線廊下
+  const dotDirect =
+    (portA.normal.x * (dx / dist) + portA.normal.y * (dy / dist)) +
+    (-portB.normal.x * (dx / dist) - portB.normal.y * (dy / dist));
+
+  if (routeMode === 'auto' && (isNearlyHorizontal || isNearlyVertical || dotDirect > 1.88)) {
+    return {
+      id: `cor_${conn.id}`,
+      connection: conn,
+      points: [p1, p2],
+      width
+    };
+  }
+
+  if (isNearlyHorizontal || isNearlyVertical) {
+    return {
+      id: `cor_${conn.id}`,
+      connection: conn,
+      points: [p1, p2],
+      width
+    };
+  }
+
+  // 直角折れ（L字またはコの字）
+  const startHoriz = Math.abs(portA.normal.x) >= Math.abs(portA.normal.y);
+  const endHoriz = Math.abs(portB.normal.x) >= Math.abs(portB.normal.y);
+
+  if (startHoriz !== endHoriz) {
+    // L 字折れ（1回曲がり）
+    const corner: Point2D = startHoriz ? { x: p2.x, y: p1.y } : { x: p1.x, y: p2.y };
+    return {
+      id: `cor_${conn.id}`,
+      connection: conn,
+      points: [p1, corner, p2],
+      width
+    };
+  }
+
+  // クランク／コの字（2回曲がり）
+  if (startHoriz) {
+    const midX = (p1.x + p2.x) / 2;
+    return {
+      id: `cor_${conn.id}`,
+      connection: conn,
+      points: [p1, { x: midX, y: p1.y }, { x: midX, y: p2.y }, p2],
+      width
+    };
+  }
+  const midY = (p1.y + p2.y) / 2;
+  return {
+    id: `cor_${conn.id}`,
+    connection: conn,
+    points: [p1, { x: p1.x, y: midY }, { x: p2.x, y: midY }, p2],
+    width
+  };
+}
+
+/**
  * 基準部屋に対して指定方角へ接する配置候補グリッド座標の列を生成する
  */
 function findAdjacentGridPlacement(
@@ -125,33 +338,34 @@ function findAdjacentGridPlacement(
   gh: number,
   dir: CardinalDirection,
   placedRects: GridRect[],
-  preferredOffset?: number
+  preferredOffset?: number,
+  gapCells = 0
 ): GridRect | undefined {
   const candidates: GridRect[] = [];
 
   if (dir === 'N') {
-    const gy = anchor.gy - gh;
+    const gy = anchor.gy - gh - gapCells;
     const baseX = preferredOffset ?? anchor.gx;
     for (let dx = 0; dx <= anchor.gw + gw; dx++) {
       candidates.push({ gx: baseX + dx, gy, gw, gh });
       if (dx > 0) candidates.push({ gx: baseX - dx, gy, gw, gh });
     }
   } else if (dir === 'S') {
-    const gy = anchor.gy + anchor.gh;
+    const gy = anchor.gy + anchor.gh + gapCells;
     const baseX = preferredOffset ?? anchor.gx;
     for (let dx = 0; dx <= anchor.gw + gw; dx++) {
       candidates.push({ gx: baseX + dx, gy, gw, gh });
       if (dx > 0) candidates.push({ gx: baseX - dx, gy, gw, gh });
     }
   } else if (dir === 'E') {
-    const gx = anchor.gx + anchor.gw;
+    const gx = anchor.gx + anchor.gw + gapCells;
     const baseY = preferredOffset ?? anchor.gy;
     for (let dy = 0; dy <= anchor.gh + gh; dy++) {
       candidates.push({ gx, gy: baseY + dy, gw, gh });
       if (dy > 0) candidates.push({ gx, gy: baseY - dy, gw, gh });
     }
   } else {
-    const gx = anchor.gx - gw;
+    const gx = anchor.gx - gw - gapCells;
     const baseY = preferredOffset ?? anchor.gy;
     for (let dy = 0; dy <= anchor.gh + gh; dy++) {
       candidates.push({ gx, gy: baseY + dy, gw, gh });
@@ -160,7 +374,7 @@ function findAdjacentGridPlacement(
   }
 
   for (const cand of candidates) {
-    // 少なくとも基準部屋と壁を 1 ユニット以上共有することを確認
+    // gapCells === 0 のときは壁を 1 ユニット以上共有、gapCells > 0 のときは正面投影が 1 ユニット以上重なること
     const sharesWall =
       dir === 'N' || dir === 'S'
         ? Math.min(anchor.gx + anchor.gw, cand.gx + cand.gw) - Math.max(anchor.gx, cand.gx) >= 1
@@ -179,7 +393,8 @@ function findAdjacentGridPlacement(
 function layoutRoomGrid(
   rooms: FloorRoomIR[],
   connections: FloorConnectionIR[],
-  defaultAlign?: FloorAlignMode
+  defaultAlign?: FloorAlignMode,
+  defaultDistance?: string
 ): Map<string, GridRect> {
   const placed = new Map<string, GridRect>();
   if (rooms.length === 0) return placed;
@@ -221,6 +436,8 @@ function layoutRoomGrid(
         : (conn.dir ? oppositeFloorDir(conn.dir) : undefined);
       const primaryDir: CardinalDirection | undefined = rawDir ? floorDirToCardinal(rawDir) : undefined;
       const effectiveAlign = anchorRoom?.align ?? defaultAlign;
+      const connGapPx = parseFloorCorridorDistancePx(conn.distance, defaultDistance);
+      const connGapCells = connGapPx > 0 ? Math.max(1, Math.round(connGapPx / HALF_CELL_W)) : 0;
 
       // align 明示時（center / start / end / even）は同じ親・同じ壁の兄弟部屋をまとめて揃え配置
       if (effectiveAlign && primaryDir) {
@@ -278,7 +495,8 @@ function layoutRoomGrid(
               gh,
               primaryDir,
               Array.from(placed.values()),
-              cursor
+              cursor,
+              connGapCells
             );
             if (!rect) {
               for (const alt of dirs.slice(1)) {
@@ -287,7 +505,9 @@ function layoutRoomGrid(
                   gw,
                   gh,
                   alt,
-                  Array.from(placed.values())
+                  Array.from(placed.values()),
+                  undefined,
+                  connGapCells
                 );
                 if (rect) break;
               }
@@ -310,7 +530,9 @@ function layoutRoomGrid(
           toHalfGrid(targetRoom.gridW),
           toHalfGrid(targetRoom.gridH),
           d,
-          Array.from(placed.values())
+          Array.from(placed.values()),
+          undefined,
+          connGapCells
         );
         if (rect) {
           placed.set(targetRoom.id, rect);
@@ -999,6 +1221,42 @@ function layoutCircularFloorDiagram(
     return Math.hypot(rel.x - closestX, rel.y - closestY) < radius - 1;
   };
 
+  // 円 vs 円の厳密な衝突判定（1px 以上の重複のみ衝突扱い）
+  const circleOverlapsCircle = (
+    c1x: number,
+    c1y: number,
+    r1: number,
+    c2x: number,
+    c2y: number,
+    r2: number
+  ): boolean => Math.hypot(c1x - c2x, c1y - c2y) < r1 + r2 - 1;
+
+  // 候補の円形部屋が既存の全配置済み部屋と重なるか厳密判定
+  const overlapsAnyCircle = (
+    cx: number,
+    cy: number,
+    radius: number,
+    placedRooms: PositionedRoom[],
+    ignoreId?: string
+  ): boolean => {
+    for (const r of placedRooms) {
+      if (ignoreId && r.id === ignoreId) continue;
+      if (r.shape === 'circle' && r.radius !== undefined && r.cx !== undefined && r.cy !== undefined) {
+        if (circleOverlapsCircle(cx, cy, radius, r.cx, r.cy, r.radius)) return true;
+      } else {
+        const otherObb: ObbRect = {
+          cx: r.cx ?? (r.x + r.width / 2),
+          cy: r.cy ?? (r.y + r.height / 2),
+          lw: r.localWidth ?? r.width,
+          lh: r.localHeight ?? r.height,
+          rotDeg: r.rotationDeg ?? 0
+        };
+        if (circleOverlapsObb(cx, cy, radius, otherObb)) return true;
+      }
+    }
+    return false;
+  };
+
   // 円形部屋・回転矩形・直交矩形を問わず既存配置部屋との実質的な重なりを判定
   const overlapsAnyObb = (cand: ObbRect, placedRooms: PositionedRoom[]): boolean => {
     for (const r of placedRooms) {
@@ -1041,7 +1299,9 @@ function layoutCircularFloorDiagram(
   const placeRadialRoom = (
     roomIr: FloorRoomIR,
     angleDeg: number,
-    innerDist: number
+    innerDist: number,
+    originX = 0,
+    originY = 0
   ): PositionedRoom => {
     const rad = (angleDeg * Math.PI) / 180;
     const normA = normalizeDeg180(angleDeg);
@@ -1052,13 +1312,34 @@ function layoutCircularFloorDiagram(
       Math.abs(Math.abs(normA) - 180) < 0.5;
 
     let pos: PositionedRoom;
-    if (isRightAngle) {
+    if (roomIr.shape === 'circle') {
+      const sz = orthoRoomSize(roomIr);
+      const childR = Math.max(72, Math.min(sz.w, sz.h) / 2);
+      const distCenter = innerDist + childR;
+      const cx = originX + Math.cos(rad) * distCenter;
+      const cy = originY + Math.sin(rad) * distCenter;
+      pos = {
+        id: roomIr.id,
+        room: roomIr,
+        x: cx - childR,
+        y: cy - childR,
+        width: childR * 2,
+        height: childR * 2,
+        shape: 'circle',
+        cx,
+        cy,
+        radius: childR,
+        rotationDeg: 0,
+        localWidth: childR * 2,
+        localHeight: childR * 2
+      };
+    } else if (isRightAngle) {
       // 90°倍数の方向は傾けずに比例グリッドサイズの直交矩形として接点に配置
       const { w: effW, h: effH } = orthoRoomSize(roomIr);
       const isHorizRadial = Math.abs(normA) < 0.5 || Math.abs(Math.abs(normA) - 180) < 0.5;
       const distCenter = innerDist + (isHorizRadial ? effW / 2 : effH / 2);
-      const cx = Math.cos(rad) * distCenter;
-      const cy = Math.sin(rad) * distCenter;
+      const cx = originX + Math.cos(rad) * distCenter;
+      const cy = originY + Math.sin(rad) * distCenter;
       pos = {
         id: roomIr.id,
         room: roomIr,
@@ -1066,10 +1347,9 @@ function layoutCircularFloorDiagram(
         y: cy - effH / 2,
         width: effW,
         height: effH,
-        shape: roomIr.shape === 'circle' ? 'circle' : 'rect',
+        shape: 'rect',
         cx,
         cy,
-        radius: roomIr.shape === 'circle' ? Math.min(effW, effH) / 2 : undefined,
         rotationDeg: 0,
         localWidth: effW,
         localHeight: effH
@@ -1079,8 +1359,8 @@ function layoutCircularFloorDiagram(
       // 斜め方向はローカル X 軸（localW）が放射方向へ伸びるよう回転角を決定（-90° < rot <= 90°）
       const rotDeg = normalizeRot90(angleDeg);
       const distCenter = innerDist + localW / 2;
-      const cx = Math.cos(rad) * distCenter;
-      const cy = Math.sin(rad) * distCenter;
+      const cx = originX + Math.cos(rad) * distCenter;
+      const cy = originY + Math.sin(rad) * distCenter;
       const bbox = rotatedRectBBox(localW, localH, rotDeg);
       pos = {
         id: roomIr.id,
@@ -1089,11 +1369,10 @@ function layoutCircularFloorDiagram(
         y: cy - bbox.height / 2,
         width: bbox.width,
         height: bbox.height,
-        shape: roomIr.shape === 'circle' ? 'circle' : 'rect',
+        shape: 'rect',
         cx,
         cy,
-        radius: roomIr.shape === 'circle' ? Math.min(localW, localH) / 2 : undefined,
-        rotationDeg: roomIr.shape === 'circle' ? 0 : rotDeg,
+        rotationDeg: rotDeg,
         localWidth: localW,
         localHeight: localH
       };
@@ -1106,7 +1385,8 @@ function layoutCircularFloorDiagram(
 
   for (const s of slots) {
     if (s.kind === 'room') {
-      placeRadialRoom(s.room, s.angleDeg, hubR);
+      const distPx = parseFloorCorridorDistancePx(s.conn.distance, ir.metadata.distance);
+      placeRadialRoom(s.room, s.angleDeg, hubR + distPx, 0, 0);
     }
   }
 
@@ -1141,13 +1421,35 @@ function layoutCircularFloorDiagram(
     return pos;
   };
 
-  // 親部屋のローカル座標系（回転角 rot を継承）で指定方角の壁に接する OBB 配置候補を探索
+  const registerCircleRoom = (roomIr: FloorRoomIR, cx: number, cy: number, radius: number): PositionedRoom => {
+    const pos: PositionedRoom = {
+      id: roomIr.id,
+      room: roomIr,
+      x: cx - radius,
+      y: cy - radius,
+      width: radius * 2,
+      height: radius * 2,
+      shape: 'circle',
+      cx,
+      cy,
+      radius,
+      rotationDeg: 0,
+      localWidth: radius * 2,
+      localHeight: radius * 2
+    };
+    rooms.push(pos);
+    roomPosMap.set(roomIr.id, pos);
+    return pos;
+  };
+
+  // 親部屋のローカル座標系（回転角 rot を継承）で指定方角の壁に接する（または gapPx 離れた）OBB 配置候補を探索
   const findLocalAdjacentPlacement = (
     anchor: PositionedRoom,
     lw: number,
     lh: number,
     dir: CardinalDirection,
-    preferredLocalOffset?: number
+    preferredLocalOffset?: number,
+    gapPx = 0
   ): ObbRect | undefined => {
     const rot = anchor.rotationDeg ?? 0;
     const acx = anchor.cx ?? (anchor.x + anchor.width / 2);
@@ -1156,23 +1458,24 @@ function layoutCircularFloorDiagram(
     const alh = anchor.localHeight ?? anchor.height;
 
     const localCandidates: Array<{ dx: number; dy: number }> = [];
+    const slideStep = 24;
     if (dir === 'N' || dir === 'S') {
-      const dy = dir === 'N' ? -(alh / 2 + lh / 2) : (alh / 2 + lh / 2);
+      const dy = dir === 'N' ? -(alh / 2 + lh / 2 + gapPx) : (alh / 2 + lh / 2 + gapPx);
       const baseDx = preferredLocalOffset ?? 0;
       localCandidates.push({ dx: baseDx, dy });
-      const maxSteps = Math.ceil((alw + lw) / ORTHO_HALF_W) + 2;
+      const maxSteps = Math.ceil((alw + lw) / slideStep) + 1;
       for (let s = 1; s <= maxSteps; s++) {
-        localCandidates.push({ dx: baseDx + s * ORTHO_HALF_W, dy });
-        localCandidates.push({ dx: baseDx - s * ORTHO_HALF_W, dy });
+        localCandidates.push({ dx: baseDx + s * slideStep, dy });
+        localCandidates.push({ dx: baseDx - s * slideStep, dy });
       }
     } else {
-      const dx = dir === 'W' ? -(alw / 2 + lw / 2) : (alw / 2 + lw / 2);
+      const dx = dir === 'W' ? -(alw / 2 + lw / 2 + gapPx) : (alw / 2 + lw / 2 + gapPx);
       const baseDy = preferredLocalOffset ?? 0;
       localCandidates.push({ dx, dy: baseDy });
-      const maxSteps = Math.ceil((alh + lh) / ORTHO_HALF_H) + 2;
+      const maxSteps = Math.ceil((alh + lh) / slideStep) + 1;
       for (let s = 1; s <= maxSteps; s++) {
-        localCandidates.push({ dx, dy: baseDy + s * ORTHO_HALF_H });
-        localCandidates.push({ dx, dy: baseDy - s * ORTHO_HALF_H });
+        localCandidates.push({ dx, dy: baseDy + s * slideStep });
+        localCandidates.push({ dx, dy: baseDy - s * slideStep });
       }
     }
 
@@ -1191,10 +1494,188 @@ function layoutCircularFloorDiagram(
         rotDeg: rot
       };
       if (!overlapsAnyObb(cand, rooms)) {
+        // 距離を空けて配置する場合、親との間を結ぶ廊下経路が他の既存部屋を貫通しないか確認
+        if (gapPx > 0) {
+          let blocked = false;
+          const pLocal =
+            dir === 'N'
+              ? { x: Math.max(-alw / 2, Math.min(alw / 2, lc.dx)), y: -alh / 2 }
+              : dir === 'S'
+                ? { x: Math.max(-alw / 2, Math.min(alw / 2, lc.dx)), y: alh / 2 }
+                : dir === 'W'
+                  ? { x: -alw / 2, y: Math.max(-alh / 2, Math.min(alh / 2, lc.dy)) }
+                  : { x: alw / 2, y: Math.max(-alh / 2, Math.min(alh / 2, lc.dy)) };
+          const cLocal =
+            dir === 'N'
+              ? { x: lc.dx, y: lc.dy + lh / 2 }
+              : dir === 'S'
+                ? { x: lc.dx, y: lc.dy - lh / 2 }
+                : dir === 'W'
+                  ? { x: lc.dx + lw / 2, y: lc.dy }
+                  : { x: lc.dx - lw / 2, y: lc.dy };
+          for (const t of [0.25, 0.5, 0.75]) {
+            const mx = pLocal.x + (cLocal.x - pLocal.x) * t;
+            const my = pLocal.y + (cLocal.y - pLocal.y) * t;
+            const wm = rotatePoint(mx, my, rot);
+            if (overlapsAnyCircle(acx + wm.x, acy + wm.y, 16, rooms, anchor.id)) {
+              blocked = true;
+              break;
+            }
+          }
+          if (blocked) continue;
+        }
         return cand;
       }
     }
     return undefined;
+  };
+
+  // 矩形親部屋の指定壁から子円形部屋（厳密な円衝突判定）を配置する
+  const findCircleChildFromRect = (
+    anchor: PositionedRoom,
+    childR: number,
+    dir: CardinalDirection,
+    preferredLocalOffset?: number,
+    baseGapPx = 0,
+    strictGapOnly = false
+  ): { cx: number; cy: number } | undefined => {
+    const rot = anchor.rotationDeg ?? 0;
+    const acx = anchor.cx ?? (anchor.x + anchor.width / 2);
+    const acy = anchor.cy ?? (anchor.y + anchor.height / 2);
+    const alw = anchor.localWidth ?? anchor.width;
+    const alh = anchor.localHeight ?? anchor.height;
+
+    const gapTries = strictGapOnly
+      ? [baseGapPx]
+      : (baseGapPx > 0 ? [baseGapPx, baseGapPx + 48, baseGapPx + 96, baseGapPx + 144] : [0, 48, 96, 144, 192]);
+    for (const gap of gapTries) {
+      const localCands: Array<{ dx: number; dy: number }> = [];
+      if (dir === 'N' || dir === 'S') {
+        const dy = dir === 'N' ? -(alh / 2 + childR + gap) : (alh / 2 + childR + gap);
+        const baseDx = preferredLocalOffset ?? 0;
+        localCands.push({ dx: baseDx, dy });
+        localCands.push({ dx: baseDx + ORTHO_HALF_W, dy }, { dx: baseDx - ORTHO_HALF_W, dy });
+      } else {
+        const dx = dir === 'W' ? -(alw / 2 + childR + gap) : (alw / 2 + childR + gap);
+        const baseDy = preferredLocalOffset ?? 0;
+        localCands.push({ dx, dy: baseDy });
+        localCands.push({ dx, dy: baseDy + ORTHO_HALF_H }, { dx, dy: baseDy - ORTHO_HALF_H });
+      }
+      for (const lc of localCands) {
+        const wOff = rotatePoint(lc.dx, lc.dy, rot);
+        const cx = acx + wOff.x;
+        const cy = acy + wOff.y;
+        if (!overlapsAnyCircle(cx, cy, childR, rooms)) {
+          return { cx, cy };
+        }
+      }
+    }
+    return undefined;
+  };
+
+  // 2つ目以降の円形部屋から子部屋を16方位円周配置（親接続角を予約回避・衝突時は距離延長/空き角探索）
+  const placeChildFromCircleRoom = (
+    circleAnchor: PositionedRoom,
+    childIr: FloorRoomIR,
+    explicitDir?: FloorDirection,
+    baseGapPx = 0,
+    strictOnly = false
+  ): boolean => {
+    const acx = circleAnchor.cx!;
+    const acy = circleAnchor.cy!;
+    const ar = circleAnchor.radius!;
+
+    const usedAngles: number[] = [];
+    for (const c of ir.connections) {
+      const otherId = c.from === circleAnchor.id ? c.to : (c.to === circleAnchor.id ? c.from : undefined);
+      if (!otherId) continue;
+      const otherPos = roomPosMap.get(otherId);
+      if (!otherPos) continue;
+      const ox = otherPos.cx ?? (otherPos.x + otherPos.width / 2);
+      const oy = otherPos.cy ?? (otherPos.y + otherPos.height / 2);
+      usedAngles.push((Math.atan2(oy - acy, ox - acx) * 180) / Math.PI);
+    }
+
+    const candidateAngles: number[] = [];
+    if (explicitDir) {
+      const base = floorDirToAngleDeg(explicitDir);
+      candidateAngles.push(base);
+      for (let delta = 15; delta <= 180; delta += 15) {
+        candidateAngles.push(normalizeDeg180(base + delta));
+        candidateAngles.push(normalizeDeg180(base - delta));
+      }
+    } else {
+      const all16 = Array.from({ length: 16 }, (_, k) => normalizeDeg180(-90 + k * 22.5));
+      all16.sort((a, b) => {
+        const minA = usedAngles.length > 0 ? Math.min(...usedAngles.map((u) => angularDistDeg(a, u))) : 180;
+        const minB = usedAngles.length > 0 ? Math.min(...usedAngles.map((u) => angularDistDeg(b, u))) : 180;
+        return minB - minA;
+      });
+      candidateAngles.push(...all16);
+    }
+
+    const gapTries = strictOnly
+      ? [baseGapPx]
+      : (baseGapPx > 0 ? [baseGapPx, baseGapPx + 48, baseGapPx + 96] : [0, 48, 96, 144]);
+
+    const tryAngleAndGap = (ang: number, gap: number): boolean => {
+      const rad = (ang * Math.PI) / 180;
+      const sz = orthoRoomSize(childIr);
+      if (childIr.shape === 'circle') {
+        const childR = Math.max(72, Math.min(sz.w, sz.h) / 2);
+        const cx = acx + Math.cos(rad) * (ar + gap + childR);
+        const cy = acy + Math.sin(rad) * (ar + gap + childR);
+        if (!overlapsAnyCircle(cx, cy, childR, rooms)) {
+          registerCircleRoom(childIr, cx, cy, childR);
+          roomRadialAngle.set(childIr.id, ang);
+          return true;
+        }
+        return false;
+      }
+
+      const normA = normalizeDeg180(ang);
+      const isRightAngle =
+        Math.abs(normA) < 0.5 ||
+        Math.abs(normA - 90) < 0.5 ||
+        Math.abs(normA + 90) < 0.5 ||
+        Math.abs(Math.abs(normA) - 180) < 0.5;
+      const isHoriz = Math.abs(normA) < 0.5 || Math.abs(Math.abs(normA) - 180) < 0.5;
+      const rotDeg = isRightAngle ? 0 : normalizeRot90(ang);
+      const radialHalf = isRightAngle ? (isHoriz ? sz.w / 2 : sz.h / 2) : sz.w / 2;
+      const distCenter = ar + gap + radialHalf;
+      const candObb: ObbRect = {
+        cx: acx + Math.cos(rad) * distCenter,
+        cy: acy + Math.sin(rad) * distCenter,
+        lw: sz.w,
+        lh: sz.h,
+        rotDeg
+      };
+      if (!overlapsAnyObb(candObb, rooms)) {
+        registerObbRoom(childIr, candObb);
+        roomRadialAngle.set(childIr.id, ang);
+        return true;
+      }
+      return false;
+    };
+
+    if (explicitDir) {
+      for (const gap of gapTries) {
+        if (tryAngleAndGap(candidateAngles[0], gap)) return true;
+      }
+      if (strictOnly) return false;
+      for (const ang of candidateAngles.slice(1)) {
+        for (const gap of gapTries) {
+          if (tryAngleAndGap(ang, gap)) return true;
+        }
+      }
+    } else {
+      for (const gap of gapTries) {
+        for (const ang of candidateAngles) {
+          if (tryAngleAndGap(ang, gap)) return true;
+        }
+      }
+    }
+    return false;
   };
 
   // 親部屋から向き省略時のローカル既定拡張方向を決定（斜め部屋はハブの外側方向）
@@ -1210,9 +1691,10 @@ function layoutCircularFloorDiagram(
   };
 
   // ハブの先の部屋（2ホップ目以降）を親部屋のローカル座標系（回転角継承・OBB）で展開
-  let extProgress = true;
-  while (extProgress && roomPosMap.size < ir.rooms.length) {
-    extProgress = false;
+  // 2パス方式: Pass 1 (strictOnly=true) で指定方向・指定距離のまま置ける部屋を優先確定し、
+  // 他部屋の明示 dir 席をフォールバック配置で奪わないようにする。
+  const runExtensionPass = (strictOnly: boolean): boolean => {
+    let progressed = false;
 
     for (const conn of ir.connections) {
       const pFrom = roomPosMap.get(conn.from);
@@ -1227,6 +1709,16 @@ function layoutCircularFloorDiagram(
       const explicitRaw = pFrom
         ? conn.dir
         : (conn.dir ? oppositeFloorDir(conn.dir) : undefined);
+      const connGapPx = parseFloorCorridorDistancePx(conn.distance, ir.metadata.distance);
+
+      // 2つ目以降の円形部屋から接続される子部屋は 16 方位円周スロットで再帰展開
+      if (anchor.shape === 'circle' && anchor.radius !== undefined) {
+        if (placeChildFromCircleRoom(anchor, targetRoom, explicitRaw, connGapPx, strictOnly)) {
+          progressed = true;
+        }
+        continue;
+      }
+
       const explicitDir: CardinalDirection | undefined = explicitRaw
         ? floorDirToCardinal(explicitRaw)
         : undefined;
@@ -1234,8 +1726,34 @@ function layoutCircularFloorDiagram(
       const fallbackDir = resolveLocalFallbackDir(anchor);
       const primaryDir = explicitDir ?? fallbackDir;
 
-      // 同じ親・同じ目標ローカル方角に接続する未配置の兄弟部屋を収集
-      const siblings: FloorRoomIR[] = [];
+      // 矩形親部屋から子円形部屋を接続する場合は厳密な円衝突判定で配置
+      if (targetRoom.shape === 'circle') {
+        const sz = orthoRoomSize(targetRoom);
+        const childR = Math.max(72, Math.min(sz.w, sz.h) / 2);
+        const dirOrder: CardinalDirection[] = [
+          primaryDir,
+          ...(['E', 'W', 'N', 'S'] as CardinalDirection[]).filter((d) => d !== primaryDir)
+        ];
+        let placedCenter = findCircleChildFromRect(anchor, childR, primaryDir, 0, connGapPx, strictOnly);
+        if (!placedCenter && !strictOnly) {
+          for (const altDir of dirOrder.slice(1)) {
+            placedCenter = findCircleChildFromRect(anchor, childR, altDir, 0, connGapPx, false);
+            if (placedCenter) break;
+          }
+        }
+        if (placedCenter) {
+          registerCircleRoom(targetRoom, placedCenter.cx, placedCenter.cy, childR);
+          const parentRad = roomRadialAngle.get(anchor.id);
+          if (parentRad !== undefined) {
+            roomRadialAngle.set(targetRoom.id, parentRad);
+          }
+          progressed = true;
+        }
+        continue;
+      }
+
+      // 同じ親・同じ目標ローカル方角に接続する未配置の矩形兄弟部屋を収集
+      const siblings: Array<{ room: FloorRoomIR; gapPx: number }> = [];
       const seenSibIds = new Set<string>();
       for (const c2 of ir.connections) {
         const f2 = roomPosMap.get(c2.from);
@@ -1249,21 +1767,23 @@ function layoutCircularFloorDiagram(
         const dir2: CardinalDirection = (raw2 ? floorDirToCardinal(raw2) : undefined) ?? fallbackDir;
         if (dir2 !== primaryDir) continue;
         const r2 = roomMap.get(tid2);
-        if (r2) {
+        if (r2 && r2.shape !== 'circle') {
           seenSibIds.add(tid2);
-          siblings.push(r2);
+          siblings.push({
+            room: r2,
+            gapPx: parseFloorCorridorDistancePx(c2.distance, ir.metadata.distance)
+          });
         }
       }
 
       if (siblings.length > 0) {
-        const sizes = siblings.map((r) => orthoRoomSize(r));
+        const sizes = siblings.map((s) => orthoRoomSize(s.room));
         const isNS = primaryDir === 'N' || primaryDir === 'S';
         const parentSpan = isNS ? (anchor.localWidth ?? anchor.width) : (anchor.localHeight ?? anchor.height);
         const totalSpan = sizes.reduce((acc, s) => acc + (isNS ? s.w : s.h), 0);
         const wallAlign: FloorAlignMode = anchor.room.align ?? ir.metadata.align ?? 'center';
         const freeSpace = Math.max(0, parentSpan - totalSpan);
 
-        // ローカル座標系（親中心 0 基準）での開始位置と間隔
         let localEdgeCursor = -totalSpan / 2;
         let gapSpan = 0;
         if (wallAlign === 'start') {
@@ -1281,30 +1801,49 @@ function layoutCircularFloorDiagram(
         ];
 
         for (let idx = 0; idx < siblings.length; idx++) {
-          const sib = siblings[idx];
+          const sib = siblings[idx].room;
+          const sibGap = siblings[idx].gapPx;
           const sz = sizes[idx];
           const span = isNS ? sz.w : sz.h;
           const preferredCenterOffset = localEdgeCursor + span / 2;
 
-          let placedObb = findLocalAdjacentPlacement(anchor, sz.w, sz.h, primaryDir, preferredCenterOffset);
-          if (!placedObb) {
-            for (const altDir of dirOrder.slice(1)) {
-              placedObb = findLocalAdjacentPlacement(anchor, sz.w, sz.h, altDir);
+          let placedObb = findLocalAdjacentPlacement(anchor, sz.w, sz.h, primaryDir, preferredCenterOffset, sibGap);
+          if (!placedObb && !strictOnly) {
+            for (const extraGap of [32, 64, 96, 144]) {
+              placedObb = findLocalAdjacentPlacement(anchor, sz.w, sz.h, primaryDir, preferredCenterOffset, sibGap + extraGap);
+              if (placedObb) break;
+            }
+          }
+          if (!placedObb && !strictOnly) {
+            for (const extraGap of [0, 32, 64, 96]) {
+              for (const altDir of dirOrder.slice(1)) {
+                placedObb = findLocalAdjacentPlacement(anchor, sz.w, sz.h, altDir, undefined, sibGap + extraGap);
+                if (placedObb) break;
+              }
               if (placedObb) break;
             }
           }
           if (placedObb) {
             registerObbRoom(sib, placedObb);
-            // 延長先の部屋も親と同じ放射角を引き継ぐ（さらに先へ繋ぐ際のフォールバック用）
             const parentRad = roomRadialAngle.get(anchor.id);
             if (parentRad !== undefined && Math.abs(placedObb.rotDeg) > 0.5) {
               roomRadialAngle.set(sib.id, parentRad);
             }
-            extProgress = true;
+            progressed = true;
           }
           localEdgeCursor += span + gapSpan;
         }
       }
+    }
+
+    return progressed;
+  };
+
+  let extProgress = true;
+  while (extProgress && roomPosMap.size < ir.rooms.length) {
+    extProgress = runExtensionPass(true);
+    if (!extProgress) {
+      extProgress = runExtensionPass(false);
     }
 
     // 独立コンポーネントが残っていれば右外側へ配置
@@ -1320,9 +1859,10 @@ function layoutCircularFloorDiagram(
     }
   }
 
-  // ドア・窓の仮配置（ハブ原点座標系）
+  // ドア・窓・建築廊下の仮配置（ハブ原点座標系）
   const windows: PositionedFloorWindow[] = [];
   const doors: PositionedFloorDoor[] = [];
+  const corridors: PositionedFloorCorridor[] = [];
   const doorPointByRoomPair = new Map<string, Point2D>();
   const extraEdges: PositionedEdge[] = [];
   const doorArcBoxes: BoxRect[] = [];
@@ -1361,6 +1901,15 @@ function layoutCircularFloorDiagram(
     if (s.kind === 'room') {
       const conn = s.conn;
       if (conn.kind === 'wall') continue;
+      const distPx = parseFloorCorridorDistancePx(conn.distance, ir.metadata.distance);
+      if (distPx > 0) {
+        const rFrom = roomPosMap.get(conn.from);
+        const rTo = roomPosMap.get(conn.to);
+        if (rFrom && rTo) {
+          corridors.push(buildFloorCorridor(conn, rFrom, rTo, ir.metadata.route));
+        }
+        continue;
+      }
       const doorWidth = conn.kind === 'double' ? 44 : 34;
       const hingeSide: 'start' | 'end' = conn.open?.includes('right') ? 'end' : 'start';
       // from === hub のとき、in は外側（接続先部屋）、out は内側（ハブ側）
@@ -1638,21 +2187,51 @@ function layoutCircularFloorDiagram(
     const dx = tc.x - fc.x;
     const dy = tc.y - fc.y;
     const dist = Math.hypot(dx, dy);
-    const maxTouch = Math.max(rFrom.width, rFrom.height) / 2 + Math.max(rTo.width, rTo.height) / 2 + 24;
 
-    if (dist <= maxTouch && dist > 1) {
-      const mx = (fc.x + tc.x) / 2;
-      const my = (fc.y + tc.y) / 2;
-      const toAngle = (Math.atan2(dy, dx) * 180) / Math.PI;
-      const tangentDeg = normalizeDeg180(toAngle + 90);
-      const swingAngleDeg = chooseRadialSwingAngle(conn.open, toAngle, normalizeDeg180(toAngle + 180));
+    // どちらかが円形部屋で密着している場合は円周接点へドア／開口部を配置
+    const circleTouching = (() => {
+      if (rFrom.shape === 'circle' && rFrom.radius !== undefined) {
+        const otherPort = getRoomWallPort(rTo, fc);
+        const dPort = Math.hypot(otherPort.pt.x - fc.x, otherPort.pt.y - fc.y);
+        if (Math.abs(dPort - rFrom.radius) <= 10) {
+          const ang = (Math.atan2(otherPort.pt.y - fc.y, otherPort.pt.x - fc.x) * 180) / Math.PI;
+          return {
+            mx: fc.x + Math.cos((ang * Math.PI) / 180) * rFrom.radius,
+            my: fc.y + Math.sin((ang * Math.PI) / 180) * rFrom.radius,
+            toAngle: ang
+          };
+        }
+      }
+      if (rTo.shape === 'circle' && rTo.radius !== undefined) {
+        const otherPort = getRoomWallPort(rFrom, tc);
+        const dPort = Math.hypot(otherPort.pt.x - tc.x, otherPort.pt.y - tc.y);
+        if (Math.abs(dPort - rTo.radius) <= 10) {
+          const angFromTo = (Math.atan2(tc.y - otherPort.pt.y, tc.x - otherPort.pt.x) * 180) / Math.PI;
+          const angToFrom = normalizeDeg180(angFromTo + 180);
+          return {
+            mx: tc.x + Math.cos((angToFrom * Math.PI) / 180) * rTo.radius,
+            my: tc.y + Math.sin((angToFrom * Math.PI) / 180) * rTo.radius,
+            toAngle: angFromTo
+          };
+        }
+      }
+      return undefined;
+    })();
+
+    if (circleTouching) {
+      const tangentDeg = normalizeDeg180(circleTouching.toAngle + 90);
+      const swingAngleDeg = chooseRadialSwingAngle(
+        conn.open,
+        circleTouching.toAngle,
+        normalizeDeg180(circleTouching.toAngle + 180)
+      );
       const doorWidth = conn.kind === 'double' ? 44 : 34;
       const hingeSide: 'start' | 'end' = conn.open?.includes('right') ? 'end' : 'start';
       doors.push({
         id: conn.id,
         connection: conn,
-        x: mx,
-        y: my,
+        x: circleTouching.mx,
+        y: circleTouching.my,
         width: doorWidth,
         orientation: Math.abs(Math.cos((tangentDeg * Math.PI) / 180)) >= 0.5 ? 'H' : 'V',
         swingDir: angleToCardinal(swingAngleDeg),
@@ -1660,17 +2239,15 @@ function layoutCircularFloorDiagram(
         angleDeg: tangentDeg,
         swingAngleDeg
       });
-      doorPointByRoomPair.set(`${conn.from}::${conn.to}`, { x: mx, y: my });
-      doorPointByRoomPair.set(`${conn.to}::${conn.from}`, { x: mx, y: my });
-    } else {
-      extraEdges.push({
-        id: conn.id,
-        role: 'relation',
-        from: conn.from,
-        to: conn.to,
-        arrow: '-.->',
-        points: [fc, tc]
-      });
+      doorPointByRoomPair.set(`${conn.from}::${conn.to}`, { x: circleTouching.mx, y: circleTouching.my });
+      doorPointByRoomPair.set(`${conn.to}::${conn.from}`, { x: circleTouching.mx, y: circleTouching.my });
+    } else if (dist > 1) {
+      // 離れた部屋間・距離指定・ループ接続は点線ではなく建築廊下（二重壁＋床塗り）で接続
+      const cor = buildFloorCorridor(conn, rFrom, rTo, ir.metadata.route);
+      corridors.push(cor);
+      const midPt = cor.points[Math.floor(cor.points.length / 2)];
+      doorPointByRoomPair.set(`${conn.from}::${conn.to}`, midPt);
+      doorPointByRoomPair.set(`${conn.to}::${conn.from}`, midPt);
     }
   }
 
@@ -1690,6 +2267,12 @@ function layoutCircularFloorDiagram(
     const wy = w.cy ?? w.y;
     minX = Math.min(minX, wx - 36);
     minY = Math.min(minY, wy - 24);
+  }
+  for (const cor of corridors) {
+    for (const pt of cor.points) {
+      minX = Math.min(minX, pt.x - cor.width);
+      minY = Math.min(minY, pt.y - cor.width);
+    }
   }
   if (!Number.isFinite(minX)) {
     minX = 0;
@@ -1725,6 +2308,9 @@ function layoutCircularFloorDiagram(
   }
   for (const e of extraEdges) {
     e.points = e.points.map((p) => ({ x: p.x + shiftX, y: p.y + shiftY }));
+  }
+  for (const cor of corridors) {
+    cor.points = cor.points.map((p) => ({ x: p.x + shiftX, y: p.y + shiftY }));
   }
 
   // 室内要素（家具・人物）の水平パッキング（回転部屋・円形部屋の両方で常に水平 0° 維持）
@@ -2052,6 +2638,12 @@ function layoutCircularFloorDiagram(
     maxX = Math.max(maxX, n.x + n.width + padding);
     maxY = Math.max(maxY, n.y + n.height + padding);
   }
+  for (const cor of corridors) {
+    for (const pt of cor.points) {
+      maxX = Math.max(maxX, pt.x + cor.width + padding);
+      maxY = Math.max(maxY, pt.y + cor.width + padding);
+    }
+  }
 
   const titleOffset = ir.metadata.title ? 28 : 0;
 
@@ -2070,6 +2662,7 @@ function layoutCircularFloorDiagram(
     rooms,
     windows,
     doors,
+    corridors,
     items,
     notes,
     showCompass
@@ -2087,7 +2680,7 @@ export function layoutFloorDiagram(
   if (ir.rooms.some((r) => r.shape === 'circle')) {
     return layoutCircularFloorDiagram(ir, direction, padding);
   }
-  const gridRects = layoutRoomGrid(ir.rooms, ir.connections, ir.metadata.align);
+  const gridRects = layoutRoomGrid(ir.rooms, ir.connections, ir.metadata.align, ir.metadata.distance);
 
   // 最小グリッド座標を (0, 0) に正規化
   let minGx = Infinity;
@@ -2126,6 +2719,7 @@ export function layoutFloorDiagram(
   // 窓・外部ドア配置（各部屋・各壁で複数ある場合は窓と外部ドアをまとめて均等割り）
   const windows: PositionedFloorWindow[] = [];
   const doors: PositionedFloorDoor[] = [];
+  const corridors: PositionedFloorCorridor[] = [];
   const doorPointByRoomPair = new Map<string, Point2D>();
   const extraEdges: PositionedEdge[] = [];
   const roomDoorWalls = new Map<string, Set<CardinalDirection>>();
@@ -2338,18 +2932,12 @@ export function layoutFloorDiagram(
       doorPointByRoomPair.set(`${conn.to}::${conn.from}`, { x: door.x, y: door.y });
       pushDoorArcBox(door);
     } else {
-      // 離れた部屋同士の接続は破線通路エッジにフォールバック
-      extraEdges.push({
-        id: conn.id,
-        role: 'relation',
-        from: conn.from,
-        to: conn.to,
-        arrow: '-.->',
-        points: [
-          { x: rFrom.x + rFrom.width / 2, y: rFrom.y + rFrom.height / 2 },
-          { x: rTo.x + rTo.width / 2, y: rTo.y + rTo.height / 2 }
-        ]
-      });
+      // 離れた部屋同士・distance 指定・ループ接続は建築廊下（二重壁＋床塗り）で接続
+      const cor = buildFloorCorridor(conn, rFrom, rTo, ir.metadata.route);
+      corridors.push(cor);
+      const midPt = cor.points[Math.floor(cor.points.length / 2)];
+      doorPointByRoomPair.set(`${conn.from}::${conn.to}`, midPt);
+      doorPointByRoomPair.set(`${conn.to}::${conn.from}`, midPt);
     }
   }
 
@@ -2759,6 +3347,12 @@ export function layoutFloorDiagram(
       maxY = Math.max(maxY, d.labelBox.y + d.labelBox.height + padding);
     }
   }
+  for (const cor of corridors) {
+    for (const pt of cor.points) {
+      maxX = Math.max(maxX, pt.x + cor.width + padding);
+      maxY = Math.max(maxY, pt.y + cor.width + padding);
+    }
+  }
 
   const titleOffset = ir.metadata.title ? 28 : 0;
 
@@ -2777,6 +3371,7 @@ export function layoutFloorDiagram(
     rooms,
     windows,
     doors,
+    corridors,
     items,
     notes,
     showCompass

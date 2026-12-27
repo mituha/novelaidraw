@@ -1075,4 +1075,143 @@ hall -- s2 : door [dir: T]
     expect(s1Even.x).toBeGreaterThan(hEven.x);
     expect(s2Even.x).toBeGreaterThan(s1Even.x + s1Even.width);
   });
+
+  it('Issue #9: 複数の円形広場を斜め支路の先に連結でき、子部屋群も円周展開されて点線にならない', async () => {
+    const dsl = `---
+title: 円形広場の複数連結テスト
+theme: dark
+---
+floor
+room center "中央広間" [size: 3x3, shape: circle] {}
+room west "西通路" [size: 4x1] {}
+room wn1 "店舗" [size: 1x1] {}
+room ws1 "店舗" [size: 1x1] {}
+room east "東通路" [size: 4x1] {}
+room en1 "店舗" [size: 1x1] {}
+room es1 "店舗" [size: 1x1] {}
+room north "北支路" [size: 1x3] {}
+room nw1 "店舗" [size: 1x1] {}
+room ne1 "店舗" [size: 1x1] {}
+room south "南支路" [size: 1x3] {}
+room sw1 "店舗" [size: 1x1] {}
+room se1 "店舗" [size: 1x1] {}
+room branch1 "北東支路" [size: 2x1] {}
+room b1s "店舗" [size: 1x1] {}
+room branch2 "北西支路" [size: 2x1] {}
+room b2s "店舗" [size: 1x1] {}
+room branch3 "南東支路" [size: 2x1] {}
+room b3s "店舗" [size: 1x1] {}
+room branch4 "南西支路" [size: 2x1] {}
+room b4s "店舗" [size: 1x1] {}
+
+room plaza_ne "北東の小広場" [size: 2x2, shape: circle] {}
+room pne1 "店舗" [size: 1x1] {}
+room pne2 "店舗" [size: 1x1] {}
+room pne3 "小通路" [size: 2x1] {}
+room pne4 "店舗" [size: 1x1] {}
+
+center -- branch4 : opening [dir: SW]
+center -- branch3 : opening [dir: SE]
+center -- branch2 : opening [dir: NW]
+center -- branch1 : opening [dir: NE]
+center -- south : opening [dir: S]
+center -- north : opening [dir: N]
+center -- east : opening [dir: E, label: "東西本通り"]
+center -- west : opening [dir: W, label: "東西本通り"]
+west -- wn1 : opening [dir: T]
+west -- ws1 : opening [dir: B]
+east -- en1 : opening [dir: T]
+east -- es1 : opening [dir: B]
+north -- nw1 : opening [dir: L]
+north -- ne1 : opening [dir: R]
+south -- sw1 : opening [dir: L]
+south -- se1 : opening [dir: R]
+branch1 -- b1s : opening [dir: T]
+branch2 -- b2s : opening [dir: T]
+branch3 -- b3s : opening [dir: T]
+branch4 -- b4s : opening [dir: T]
+branch1 -- plaza_ne : opening [dir: R]
+plaza_ne -- pne1 : opening [dir: NE]
+plaza_ne -- pne2 : opening [dir: E]
+plaza_ne -- pne3 : opening [dir: N]
+pne3 -- pne4 : opening [dir: T]
+`;
+    const ir = parse(dsl);
+    const pos = await layout(ir);
+
+    // 点線フォールバックエッジが発生しないこと
+    expect(pos.edges.length).toBe(0);
+
+    const branch1 = pos.rooms.find((r) => r.id === 'branch1')!;
+    const plazaNe = pos.rooms.find((r) => r.id === 'plaza_ne')!;
+    const pne1 = pos.rooms.find((r) => r.id === 'pne1')!;
+    const pne2 = pos.rooms.find((r) => r.id === 'pne2')!;
+    const pne3 = pos.rooms.find((r) => r.id === 'pne3')!;
+    const pne4 = pos.rooms.find((r) => r.id === 'pne4')!;
+
+    expect(plazaNe).toBeDefined();
+    expect(pne1).toBeDefined();
+    expect(pne2).toBeDefined();
+    expect(pne3).toBeDefined();
+    expect(pne4).toBeDefined();
+
+    // plaza_ne は branch1 の先端（北東方向）に密着配置されること
+    const expectedDist = branch1.width / 2 + Math.min(plazaNe.width, plazaNe.height) / 2;
+    const actualDist = Math.hypot(plazaNe.cx! - branch1.cx!, plazaNe.cy! - branch1.cy!);
+    expect(actualDist).toBeLessThan(expectedDist + 40);
+    expect(plazaNe.cx!).toBeGreaterThan(branch1.cx!);
+    expect(plazaNe.cy!).toBeLessThan(branch1.cy!);
+
+    // plaza_ne の子部屋がそれぞれの指定方位に配置されること
+    expect(pne2.cx!).toBeGreaterThan(plazaNe.cx!);
+    expect(pne3.cy!).toBeLessThan(plazaNe.cy!);
+    expect(pne1.cx!).toBeGreaterThan(plazaNe.cx!);
+    expect(pne1.cy!).toBeLessThan(plazaNe.cy!);
+
+    const svg = await render(dsl);
+    expect(svg).toContain('北東の小広場');
+  });
+
+  it('dir 省略の複数円形部屋連結と、distance / route (curved / ortho) による建築廊下を描画できる', async () => {
+    const dungeonDsl = `---
+title: 洞窟ダンジョン廊下テスト
+distance: 1
+route: curved
+---
+floor
+room start "入口の広間" [size: 2x2, shape: circle]
+room caveA "鍾乳洞" [size: 2x2, shape: circle]
+room boss "最奥の間" [size: 2x2]
+room sub "隠し部屋" [size: 1x1]
+
+start -- caveA : opening
+caveA -- boss : opening [dir: E]
+caveA -- sub : door [dir: N, route: ortho, distance: 1]
+`;
+    const ir = parse(dungeonDsl);
+    expect(String(ir.metadata.distance)).toBe('1');
+    expect(ir.metadata.route).toBe('curved');
+
+    const pos = await layout(ir);
+    expect(pos.edges.length).toBe(0);
+    expect(pos.corridors && pos.corridors.length).toBeGreaterThanOrEqual(3);
+    expect(pos.corridors!.some((c) => c.curved)).toBe(true);
+    expect(pos.corridors!.some((c) => !c.curved)).toBe(true);
+
+    const svg = await render(dungeonDsl);
+    expect(svg).toContain('floor-corridor-wall');
+    expect(svg).toContain('floor-corridor-floor');
+    expect(svg).toMatch(/d="M[^"]+C[^"]+"/);
+
+    // 接続属性でのキー省略 [curved] が矩形間でも有効に機能すること
+    const rectCurvedDsl = `floor
+room a "部屋A" [size: 2x1]
+room b "部屋B" [size: 2x1]
+a -- b : opening [dir: R, distance: 1, curved]
+`;
+    const posRect = await layout(parse(rectCurvedDsl));
+    expect(posRect.edges.length).toBe(0);
+    expect(posRect.corridors?.length).toBe(1);
+    expect(posRect.corridors![0].curved).toBe(true);
+  });
 });

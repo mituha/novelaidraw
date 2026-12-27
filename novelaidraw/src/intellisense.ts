@@ -883,6 +883,23 @@ export function getCompletions(
       );
       return dedupeCompletions(suggestions);
     }
+    if (/(?:route|curve|corridor|廊下|経路)\s*:\s*[^:\n]*$/.test(linePrefix)) {
+      addValueSpecCandidates(
+        suggestions,
+        [
+          { value: 'auto', detail: '自動（一直線なら直線・ずれや回避時は直角折れ）', keywords: '自動' },
+          { value: 'straight', detail: '直線廊下（斜め含む）', keywords: 'line 直線' },
+          { value: 'ortho', detail: '直角折れ廊下（L字・コの字）', keywords: 'bent elbow L 直角 折れ' },
+          { value: 'curved', detail: 'カーブ廊下（洞窟・うねる通路）', keywords: 'curve cave winding 曲線 カーブ 洞窟' }
+        ],
+        '01'
+      );
+      return dedupeCompletions(suggestions);
+    }
+    if (/(?:distance|length|距離|長さ)\s*:\s*[^:\n]*$/.test(linePrefix)) {
+      addValueCandidates(suggestions, ['0', '0.5', '1', '2', '"短い"', '"長い"'], '廊下の標準距離（0で密着）', '01');
+      return dedupeCompletions(suggestions);
+    }
     addPropertyCandidates(
       suggestions,
       [
@@ -897,6 +914,8 @@ export function getCompletions(
         { key: 'padding', detail: '外周余白 (compact / normal / wide / 数値)', keywords: '余白 パディング' },
         { key: 'compass', detail: '間取り図の方位コンパス (auto / true / false)', keywords: '方位 コンパス' },
         { key: 'align', detail: '間取り図の配置揃え (center / start / end / even)', keywords: 'alignment placement 配置 揃え 詰め 均等' },
+        { key: 'distance', detail: '間取り図の既定廊下距離 (0: 密着 / 0.5 / 1 / "長い" 等)', keywords: 'length 距離 長さ 廊下 ダンジョン' },
+        { key: 'route', detail: '間取り図の既定廊下形状 (auto / straight / ortho / curved)', keywords: 'curve corridor 廊下 経路 カーブ 洞窟 直角' },
         { key: 'name', detail: 'レーダーチャート簡易記法の系列名', keywords: '名前 キャラ名' },
         { key: 'color', detail: 'レーダーチャート簡易記法の系列色', keywords: '色 カラー' },
         { key: 'min', detail: 'レーダーチャートの全体最小値', keywords: '最小' },
@@ -1049,6 +1068,19 @@ export function getCompletions(
           '簡易地図の地形種別',
           '01'
         );
+      } else if (key === 'route' || key === 'curve' || key === 'corridor') {
+        addValueSpecCandidates(
+          suggestions,
+          [
+            { value: 'auto', detail: '自動（一直線なら直線・ずれや回避時は直角折れ）', keywords: '自動' },
+            { value: 'straight', detail: '直線廊下（斜め含む）', keywords: 'line 直線' },
+            { value: 'ortho', detail: '直角折れ廊下（L字・コの字）', keywords: 'bent elbow L 直角 折れ' },
+            { value: 'curved', detail: 'カーブ廊下（洞窟・うねる通路）', keywords: 'curve cave winding 曲線 カーブ 洞窟' }
+          ],
+          '01'
+        );
+      } else if (key === 'distance' || key === 'length') {
+        addValueCandidates(suggestions, ['0', '0.5', '1', '2', '"短い"', '"普通"', '"長い"'], '廊下の距離（0で密着）', '01');
       }
       return dedupeCompletions(suggestions);
     }
@@ -1161,14 +1193,25 @@ export function getCompletions(
       addValueSpecCandidates(suggestions, OPEN_DIR_SPECS, '02');
       addValueSpecCandidates(suggestions, STATUS_DOOR_SPECS, '03');
       addValueSpecCandidates(suggestions, DOOR_KIND_SPECS, '04');
+      addValueSpecCandidates(
+        suggestions,
+        [
+          { value: 'curved', detail: '洞窟・カーブ廊下', keywords: 'curve cave 曲線 カーブ 洞窟' },
+          { value: 'ortho', detail: '直角折れ廊下（L字・コの字）', keywords: 'bent elbow 直角 折れ' },
+          { value: 'straight', detail: '直線廊下', keywords: 'line 直線' }
+        ],
+        '04b'
+      );
       addPropertyCandidates(
         suggestions,
         [
-          { key: 'dir', detail: '配置方角 (N/S/E/W)' },
+          { key: 'dir', detail: '配置方角 (16方位 / T/B/L/R)' },
+          { key: 'distance', detail: '廊下の距離 (0: 密着 / 0.5 / 1 / "長い" 等)' },
+          { key: 'route', detail: '廊下形状 (auto / straight / ortho / curved)' },
           { key: 'open', detail: '開き方 (in/out/in-left/in-right/out-left/out-right)' },
           { key: 'status', detail: '施錠状態 (locked)' },
           { key: 'kind', detail: 'ドア種別 (door/sliding/double/secret/opening/wall)' },
-          { key: 'label', detail: 'ドア注記ラベル' }
+          { key: 'label', detail: 'ドア・廊下ラベル' }
         ],
         '05'
       );

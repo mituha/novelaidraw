@@ -2,7 +2,9 @@ import type {
   CardinalDirection,
   CompassPosition,
   DiagramDirection,
+  FloorAlignMode,
   FloorConnectionIR,
+  FloorDirection,
   FloorItemIR,
   FloorRoomIR,
   GraphIR,
@@ -15,6 +17,7 @@ import type {
   PositionedPersonNode,
   PositionedRoom
 } from '../types';
+import { createDiagnostic, NovelaidrawError } from '../parser/error-formatter';
 import { hasRubyOrBouten } from '../utils/novel-text';
 import { layoutNotes, type BoxRect } from './note-layout';
 import { measureTextBlock } from './text-measure';
@@ -63,6 +66,56 @@ function oppositeDir(dir: CardinalDirection): CardinalDirection {
   }
 }
 
+const FLOOR_DIR_ANGLES: Record<FloorDirection, number> = {
+  N: -90,
+  NNE: -67.5,
+  NE: -45,
+  ENE: -22.5,
+  E: 0,
+  ESE: 22.5,
+  SE: 45,
+  SSE: 67.5,
+  S: 90,
+  SSW: 112.5,
+  SW: 135,
+  WSW: 157.5,
+  W: 180,
+  WNW: -157.5,
+  NW: -135,
+  NNW: -112.5
+};
+
+const OPPOSITE_FLOOR_DIR: Record<FloorDirection, FloorDirection> = {
+  N: 'S', NNE: 'SSW', NE: 'SW', ENE: 'WSW',
+  E: 'W', ESE: 'WNW', SE: 'NW', SSE: 'NNW',
+  S: 'N', SSW: 'NNE', SW: 'NE', WSW: 'ENE',
+  W: 'E', WNW: 'ESE', NW: 'SE', NNW: 'SSE'
+};
+
+const INTERMEDIATE_16_DIRS = new Set<FloorDirection>([
+  'NNE', 'ENE', 'ESE', 'SSE', 'SSW', 'WSW', 'WNW', 'NNW'
+]);
+
+function oppositeFloorDir(dir: FloorDirection): FloorDirection {
+  return OPPOSITE_FLOOR_DIR[dir];
+}
+
+function floorDirToAngleDeg(dir: FloorDirection): number {
+  return FLOOR_DIR_ANGLES[dir];
+}
+
+function floorDirToCardinal(dir: FloorDirection): CardinalDirection {
+  const deg = FLOOR_DIR_ANGLES[dir];
+  if (deg >= -45 && deg < 45) return 'E';
+  if (deg >= 45 && deg < 135) return 'S';
+  if (deg >= -135 && deg < -45) return 'N';
+  return 'W';
+}
+
+function sectorHalfWidthDeg(dir: FloorDirection): number {
+  return INTERMEDIATE_16_DIRS.has(dir) ? 22.5 : 45;
+}
+
 /**
  * 基準部屋に対して指定方角へ接する配置候補グリッド座標の列を生成する
  */
@@ -71,33 +124,38 @@ function findAdjacentGridPlacement(
   gw: number,
   gh: number,
   dir: CardinalDirection,
-  placedRects: GridRect[]
+  placedRects: GridRect[],
+  preferredOffset?: number
 ): GridRect | undefined {
   const candidates: GridRect[] = [];
 
   if (dir === 'N') {
     const gy = anchor.gy - gh;
+    const baseX = preferredOffset ?? anchor.gx;
     for (let dx = 0; dx <= anchor.gw + gw; dx++) {
-      candidates.push({ gx: anchor.gx + dx, gy, gw, gh });
-      if (dx > 0) candidates.push({ gx: anchor.gx - dx, gy, gw, gh });
+      candidates.push({ gx: baseX + dx, gy, gw, gh });
+      if (dx > 0) candidates.push({ gx: baseX - dx, gy, gw, gh });
     }
   } else if (dir === 'S') {
     const gy = anchor.gy + anchor.gh;
+    const baseX = preferredOffset ?? anchor.gx;
     for (let dx = 0; dx <= anchor.gw + gw; dx++) {
-      candidates.push({ gx: anchor.gx + dx, gy, gw, gh });
-      if (dx > 0) candidates.push({ gx: anchor.gx - dx, gy, gw, gh });
+      candidates.push({ gx: baseX + dx, gy, gw, gh });
+      if (dx > 0) candidates.push({ gx: baseX - dx, gy, gw, gh });
     }
   } else if (dir === 'E') {
     const gx = anchor.gx + anchor.gw;
+    const baseY = preferredOffset ?? anchor.gy;
     for (let dy = 0; dy <= anchor.gh + gh; dy++) {
-      candidates.push({ gx, gy: anchor.gy + dy, gw, gh });
-      if (dy > 0) candidates.push({ gx, gy: anchor.gy - dy, gw, gh });
+      candidates.push({ gx, gy: baseY + dy, gw, gh });
+      if (dy > 0) candidates.push({ gx, gy: baseY - dy, gw, gh });
     }
   } else {
     const gx = anchor.gx - gw;
+    const baseY = preferredOffset ?? anchor.gy;
     for (let dy = 0; dy <= anchor.gh + gh; dy++) {
-      candidates.push({ gx, gy: anchor.gy + dy, gw, gh });
-      if (dy > 0) candidates.push({ gx, gy: anchor.gy - dy, gw, gh });
+      candidates.push({ gx, gy: baseY + dy, gw, gh });
+      if (dy > 0) candidates.push({ gx, gy: baseY - dy, gw, gh });
     }
   }
 
@@ -120,7 +178,8 @@ function findAdjacentGridPlacement(
  */
 function layoutRoomGrid(
   rooms: FloorRoomIR[],
-  connections: FloorConnectionIR[]
+  connections: FloorConnectionIR[],
+  defaultAlign?: FloorAlignMode
 ): Map<string, GridRect> {
   const placed = new Map<string, GridRect>();
   if (rooms.length === 0) return placed;
@@ -148,45 +207,115 @@ function layoutRoomGrid(
     for (const conn of connections) {
       const fromRect = placed.get(conn.from);
       const toRect = placed.get(conn.to);
+      if ((!fromRect && !toRect) || (fromRect && toRect)) continue;
 
-      if (fromRect && !toRect) {
-        const targetRoom = roomMap.get(conn.to)!;
-        const dirs: CardinalDirection[] = conn.dir
-          ? [conn.dir, 'E', 'S', 'N', 'W']
-          : ['E', 'S', 'N', 'W'];
-        for (const d of dirs) {
-          const rect = findAdjacentGridPlacement(
-            fromRect,
-            toHalfGrid(targetRoom.gridW),
-            toHalfGrid(targetRoom.gridH),
-            d,
-            Array.from(placed.values())
-          );
-          if (rect) {
-            placed.set(targetRoom.id, rect);
-            progress = true;
-            break;
+      const anchorId = fromRect ? conn.from : conn.to;
+      const anchorRect = fromRect ?? toRect!;
+      const anchorRoom = roomMap.get(anchorId);
+      const targetId = fromRect ? conn.to : conn.from;
+      const targetRoom = roomMap.get(targetId);
+      if (!targetRoom || placed.has(targetId)) continue;
+
+      const rawDir = fromRect
+        ? conn.dir
+        : (conn.dir ? oppositeFloorDir(conn.dir) : undefined);
+      const primaryDir: CardinalDirection | undefined = rawDir ? floorDirToCardinal(rawDir) : undefined;
+      const effectiveAlign = anchorRoom?.align ?? defaultAlign;
+
+      // align 明示時（center / start / end / even）は同じ親・同じ壁の兄弟部屋をまとめて揃え配置
+      if (effectiveAlign && primaryDir) {
+        const siblings: FloorRoomIR[] = [];
+        const seen = new Set<string>();
+        for (const c2 of connections) {
+          const f2 = placed.get(c2.from);
+          const t2 = placed.get(c2.to);
+          if ((!f2 && !t2) || (f2 && t2)) continue;
+          const aId2 = f2 ? c2.from : c2.to;
+          if (aId2 !== anchorId) continue;
+          const tId2 = f2 ? c2.to : c2.from;
+          if (placed.has(tId2) || seen.has(tId2)) continue;
+          const d2Raw = f2 ? c2.dir : (c2.dir ? oppositeFloorDir(c2.dir) : undefined);
+          const d2 = d2Raw ? floorDirToCardinal(d2Raw) : undefined;
+          if (d2 !== primaryDir) continue;
+          const r2 = roomMap.get(tId2);
+          if (r2) {
+            seen.add(tId2);
+            siblings.push(r2);
           }
         }
-      } else if (toRect && !fromRect) {
-        const sourceRoom = roomMap.get(conn.from)!;
-        const rev = conn.dir ? oppositeDir(conn.dir) : undefined;
-        const dirs: CardinalDirection[] = rev
-          ? [rev, 'W', 'N', 'S', 'E']
-          : ['W', 'N', 'S', 'E'];
-        for (const d of dirs) {
-          const rect = findAdjacentGridPlacement(
-            toRect,
-            toHalfGrid(sourceRoom.gridW),
-            toHalfGrid(sourceRoom.gridH),
-            d,
-            Array.from(placed.values())
-          );
-          if (rect) {
-            placed.set(sourceRoom.id, rect);
-            progress = true;
-            break;
+
+        if (siblings.length > 0) {
+          const isNS = primaryDir === 'N' || primaryDir === 'S';
+          const parentSpan = isNS ? anchorRect.gw : anchorRect.gh;
+          const parentStart = isNS ? anchorRect.gx : anchorRect.gy;
+          const sibSpans = siblings.map((s) => (isNS ? toHalfGrid(s.gridW) : toHalfGrid(s.gridH)));
+          const totalSpan = sibSpans.reduce((a, b) => a + b, 0);
+          const freeSpace = Math.max(0, parentSpan - totalSpan);
+
+          let cursor = parentStart;
+          let gap = 0;
+          if (effectiveAlign === 'center') {
+            cursor = parentStart + Math.floor(freeSpace / 2);
+          } else if (effectiveAlign === 'end') {
+            cursor = parentStart + parentSpan - totalSpan;
+          } else if (effectiveAlign === 'even') {
+            gap = Math.floor(freeSpace / (siblings.length + 1));
+            cursor = parentStart + gap;
           }
+
+          const dirs: CardinalDirection[] = [
+            primaryDir,
+            ...(['E', 'S', 'N', 'W'] as CardinalDirection[]).filter((d) => d !== primaryDir)
+          ];
+
+          for (let i = 0; i < siblings.length; i++) {
+            const sib = siblings[i];
+            const gw = toHalfGrid(sib.gridW);
+            const gh = toHalfGrid(sib.gridH);
+            let rect = findAdjacentGridPlacement(
+              anchorRect,
+              gw,
+              gh,
+              primaryDir,
+              Array.from(placed.values()),
+              cursor
+            );
+            if (!rect) {
+              for (const alt of dirs.slice(1)) {
+                rect = findAdjacentGridPlacement(
+                  anchorRect,
+                  gw,
+                  gh,
+                  alt,
+                  Array.from(placed.values())
+                );
+                if (rect) break;
+              }
+            }
+            if (rect) {
+              placed.set(sib.id, rect);
+              progress = true;
+            }
+            cursor += sibSpans[i] + gap;
+          }
+          continue;
+        }
+      }
+
+      const fallbackDirs: CardinalDirection[] = fromRect ? ['E', 'S', 'N', 'W'] : ['W', 'N', 'S', 'E'];
+      const dirs: CardinalDirection[] = primaryDir ? [primaryDir, ...fallbackDirs] : fallbackDirs;
+      for (const d of dirs) {
+        const rect = findAdjacentGridPlacement(
+          anchorRect,
+          toHalfGrid(targetRoom.gridW),
+          toHalfGrid(targetRoom.gridH),
+          d,
+          Array.from(placed.values())
+        );
+        if (rect) {
+          placed.set(targetRoom.id, rect);
+          progress = true;
+          break;
         }
       }
     }
@@ -408,19 +537,19 @@ function layoutCircularFloorDiagram(
         kind: 'room';
         room: FloorRoomIR;
         conn: FloorConnectionIR;
-        preferredDir?: CardinalDirection;
+        preferredDir?: FloorDirection;
         angleDeg: number;
       }
     | {
         kind: 'door';
         extDoor: NonNullable<FloorRoomIR['doors']>[number];
-        preferredDir?: CardinalDirection;
+        preferredDir?: FloorDirection;
         angleDeg: number;
       }
     | {
         kind: 'window';
         win: FloorRoomIR['windows'][number];
-        preferredDir?: CardinalDirection;
+        preferredDir?: FloorDirection;
         angleDeg: number;
       };
 
@@ -445,7 +574,7 @@ function layoutCircularFloorDiagram(
           kind: 'room',
           room: source,
           conn,
-          preferredDir: conn.dir ? oppositeDir(conn.dir) : undefined,
+          preferredDir: conn.dir ? oppositeFloorDir(conn.dir) : undefined,
           angleDeg: 0
         });
       }
@@ -468,53 +597,6 @@ function layoutCircularFloorDiagram(
     });
   }
 
-  // 円周スロットの角度を決定（4スロット以下の重複なし明示直交なら直交維持、それ以外は360°/M均等配置）
-  const M = slots.length;
-  if (M > 0) {
-    const allHaveDir = slots.every((s) => s.preferredDir !== undefined);
-    const uniqueDirs = new Set(slots.map((s) => s.preferredDir).filter(Boolean));
-    if (M <= 4 && allHaveDir && uniqueDirs.size === M) {
-      for (const s of slots) {
-        s.angleDeg = dirToAngleDeg(s.preferredDir!);
-      }
-    } else {
-      const step = 360 / M;
-      const candidateAngles = Array.from({ length: M }, (_, k) => normalizeDeg180(-90 + step * k));
-      const usedIndices = new Set<number>();
-
-      // まず方向明示スロットを最も近い等分スロットへアンカー
-      for (const s of slots) {
-        if (!s.preferredDir) continue;
-        const target = dirToAngleDeg(s.preferredDir);
-        let bestIdx = -1;
-        let bestDist = Infinity;
-        for (let i = 0; i < candidateAngles.length; i++) {
-          if (usedIndices.has(i)) continue;
-          const dist = angularDistDeg(target, candidateAngles[i]);
-          if (dist < bestDist) {
-            bestDist = dist;
-            bestIdx = i;
-          }
-        }
-        if (bestIdx >= 0) {
-          usedIndices.add(bestIdx);
-          s.angleDeg = candidateAngles[bestIdx];
-        }
-      }
-      // 残りの未指定スロットを宣言順で空いている等分スロットへ配置
-      for (const s of slots) {
-        if (s.preferredDir) continue;
-        for (let i = 0; i < candidateAngles.length; i++) {
-          if (!usedIndices.has(i)) {
-            usedIndices.add(i);
-            s.angleDeg = candidateAngles[i];
-            break;
-          }
-        }
-      }
-    }
-  }
-
   // 直交・斜め共通の比例グリッドサイズ
   const ORTHO_HALF_W = 68;
   const ORTHO_HALF_H = 56;
@@ -522,6 +604,320 @@ function layoutCircularFloorDiagram(
     w: toHalfGrid(r.gridW) * ORTHO_HALF_W,
     h: toHalfGrid(r.gridH) * ORTHO_HALF_H
   });
+
+  // 各スロットが円周接線方向に占める幅（px）
+  const slotTangentSpan = (s: CircumSlot, angleDegHint?: number): number => {
+    if (s.kind !== 'room') return 48;
+    const sz = orthoRoomSize(s.room);
+    if (angleDegHint !== undefined) {
+      const norm = normalizeDeg180(angleDegHint);
+      if (Math.abs(norm - 90) < 0.5 || Math.abs(norm + 90) < 0.5) {
+        return sz.w;
+      }
+    }
+    return sz.h;
+  };
+
+  // 指定ハブ半径 r 上でスロットが重ならないために必要な半角（度）
+  const slotHalfAngleDeg = (s: CircumSlot, radius: number, angleDegHint?: number): number => {
+    const halfChord = slotTangentSpan(s, angleDegHint) / 2 + 8;
+    const ratio = Math.min(0.999, halfChord / Math.max(1, radius));
+    return (Math.asin(ratio) * 180) / Math.PI;
+  };
+
+  const toAngle360 = (deg: number): number => ((deg % 360) + 360) % 360;
+
+  const slotLabel = (s: CircumSlot): string =>
+    s.kind === 'room'
+      ? (s.room.label || s.room.id)
+      : s.kind === 'door'
+        ? (s.extDoor.label || s.extDoor.id)
+        : (s.win.label || s.win.id);
+
+  const hubExplicitAlign = hub.align ?? ir.metadata.align;
+  // 空き弧の未指定スロット配分は既定 'even'（明示 align 指定時はそれに従う）
+  const freeSlotAlign: FloorAlignMode = hubExplicitAlign ?? 'even';
+  // 同一向き複数固定スロットの詰め揃えは既定 'center'
+  const sameDirAlign: FloorAlignMode = hubExplicitAlign ?? 'center';
+
+  interface SolveResult {
+    ok: boolean;
+    angles?: Map<CircumSlot, number>;
+    errorMessage?: string;
+    errorHint?: string;
+  }
+
+  // 指定半径 r で全スロット（固定優先・同一向き許容範囲詰め・空き弧配分）の非重複配置を試行
+  const trySolveHubAngles = (radius: number): SolveResult => {
+    const solved = new Map<CircumSlot, number>();
+    const fixedSlots = slots.filter((s) => s.preferredDir !== undefined);
+    const freeSlots = slots.filter((s) => s.preferredDir === undefined);
+
+    // 1. 固定スロットを 16 方位ごとにグルーピングして配置
+    const fixedByDir = new Map<FloorDirection, CircumSlot[]>();
+    for (const s of fixedSlots) {
+      const d = s.preferredDir!;
+      const list = fixedByDir.get(d) ?? [];
+      list.push(s);
+      fixedByDir.set(d, list);
+    }
+
+    for (const [dir, group] of fixedByDir.entries()) {
+      const centerAngle = floorDirToAngleDeg(dir);
+      const halfLimit = sectorHalfWidthDeg(dir);
+
+      if (group.length === 1) {
+        solved.set(group[0], centerAngle);
+        continue;
+      }
+
+      const halfAngles = group.map((s) => slotHalfAngleDeg(s, radius, centerAngle));
+      const steps: number[] = [];
+      for (let i = 0; i < group.length - 1; i++) {
+        steps.push(halfAngles[i] + halfAngles[i + 1]);
+      }
+      const totalCenterSpan = steps.reduce((acc, v) => acc + v, 0);
+      const totalOuterSpan = totalCenterSpan + halfAngles[0] + halfAngles[group.length - 1];
+      const maxSectorSpan = halfLimit * 2;
+
+      if (totalOuterSpan > maxSectorSpan - 0.5) {
+        return {
+          ok: false,
+          errorMessage: `円形部屋「${hub.label || hub.id}」の方角 ${dir} に ${group.length} 件の接続が収まりません（許容範囲 ±${halfLimit}° を超過）。`,
+          errorHint: '部屋サイズを小さくする、別の方角へ分散する、または接続数を減らしてください。'
+        };
+      }
+
+      let startCenter: number;
+      let extraGap = 0;
+      if (sameDirAlign === 'start') {
+        startCenter = centerAngle - halfLimit + halfAngles[0] + 0.5;
+      } else if (sameDirAlign === 'end') {
+        startCenter = centerAngle + halfLimit - halfAngles[group.length - 1] - totalCenterSpan - 0.5;
+      } else if (sameDirAlign === 'even') {
+        const freeArc = Math.max(0, maxSectorSpan - totalOuterSpan);
+        extraGap = freeArc / (group.length + 1);
+        startCenter = centerAngle - halfLimit + extraGap + halfAngles[0];
+      } else {
+        // 'center'（既定：基準角を中心に最小間隔で対称詰め）
+        startCenter = centerAngle - totalCenterSpan / 2;
+      }
+
+      let cur = startCenter;
+      for (let i = 0; i < group.length; i++) {
+        const ang = normalizeDeg180(cur);
+        // 許容範囲 (centerAngle - halfLimit, centerAngle + halfLimit) 内にあることを厳密検証
+        if (cur - halfAngles[i] < centerAngle - halfLimit - 0.1 || cur + halfAngles[i] > centerAngle + halfLimit + 0.1) {
+          return {
+            ok: false,
+            errorMessage: `円形部屋「${hub.label || hub.id}」の方角 ${dir} の配置が隣の方角の範囲（±${halfLimit}°）を超えました。`,
+            errorHint: '部屋サイズを小さくする、または別の方角（例: NNW / WNW 等）へ分けて指定してください。'
+          };
+        }
+        solved.set(group[i], ang);
+        if (i < steps.length) {
+          cur += steps[i] + extraGap;
+        }
+      }
+    }
+
+    // 2. すべての固定スロット同士が重なっていないか検証
+    const fixedOrdered = fixedSlots
+      .map((s) => {
+        const ang = solved.get(s)!;
+        return { slot: s, angleDeg: ang, angle360: toAngle360(ang), ha: slotHalfAngleDeg(s, radius, ang) };
+      })
+      .sort((a, b) => a.angle360 - b.angle360);
+
+    if (fixedOrdered.length >= 2) {
+      for (let i = 0; i < fixedOrdered.length; i++) {
+        const a = fixedOrdered[i];
+        const b = fixedOrdered[(i + 1) % fixedOrdered.length];
+        const gapDeg = i + 1 < fixedOrdered.length
+          ? b.angle360 - a.angle360
+          : b.angle360 + 360 - a.angle360;
+        if (gapDeg < a.ha + b.ha - 0.2) {
+          return {
+            ok: false,
+            errorMessage: `円形部屋「${hub.label || hub.id}」の固定接続「${slotLabel(a.slot)}」(${a.slot.preferredDir}) と「${slotLabel(b.slot)}」(${b.slot.preferredDir}) が重なって配置できません。`,
+            errorHint: '隣接する方角の部屋サイズを小さくするか、方角の間隔を空けてください。'
+          };
+        }
+      }
+    }
+
+    // 3. 未指定スロットを固定スロット間の空き弧へ配分
+    if (freeSlots.length > 0) {
+      if (fixedOrdered.length === 0) {
+        const haList = freeSlots.map((s) => slotHalfAngleDeg(s, radius));
+        const totalNeed = haList.reduce((acc, ha) => acc + ha * 2, 0);
+        if (totalNeed > 360 - 0.5) {
+          return {
+            ok: false,
+            errorMessage: `円形部屋「${hub.label || hub.id}」への接続数が多すぎて周囲に重なりなく配置できません（${freeSlots.length} 件）。`,
+            errorHint: '接続数を減らすか、部屋サイズを小さくしてください。'
+          };
+        }
+        if (freeSlotAlign === 'even') {
+          const step = 360 / freeSlots.length;
+          for (let i = 0; i < freeSlots.length; i++) {
+            solved.set(freeSlots[i], normalizeDeg180(-90 + step * i));
+          }
+        } else {
+          const totalCenter = totalNeed - haList[0] - haList[haList.length - 1];
+          let cur = freeSlotAlign === 'start'
+            ? -90 + haList[0]
+            : freeSlotAlign === 'end'
+              ? 270 - haList[haList.length - 1] - totalCenter
+              : -90 - totalCenter / 2;
+          for (let i = 0; i < freeSlots.length; i++) {
+            solved.set(freeSlots[i], normalizeDeg180(cur));
+            if (i < freeSlots.length - 1) {
+              cur += haList[i] + haList[i + 1];
+            }
+          }
+        }
+      } else {
+        interface FreeArc {
+          startLimit: number;
+          endLimit: number;
+          usable: number;
+          assigned: Array<{ slot: CircumSlot; ha: number }>;
+          usedWidth: number;
+        }
+
+        const arcs: FreeArc[] = [];
+        for (let i = 0; i < fixedOrdered.length; i++) {
+          const a = fixedOrdered[i];
+          const b = fixedOrdered[(i + 1) % fixedOrdered.length];
+          const startLimit = a.angle360 + a.ha;
+          const endLimit = (i + 1 < fixedOrdered.length ? b.angle360 : b.angle360 + 360) - b.ha;
+          const usable = Math.max(0, endLimit - startLimit);
+          arcs.push({ startLimit, endLimit, usable, assigned: [], usedWidth: 0 });
+        }
+
+        // 各未指定スロットを残余有効幅が最も大きい空き弧へ貪欲割当
+        for (const fs of freeSlots) {
+          const ha = slotHalfAngleDeg(fs, radius);
+          const needW = ha * 2;
+          let bestArc: FreeArc | undefined;
+          let bestRem = -Infinity;
+          for (const arc of arcs) {
+            const rem = arc.usable - arc.usedWidth - needW;
+            if (rem > bestRem) {
+              bestRem = rem;
+              bestArc = arc;
+            }
+          }
+          if (!bestArc || bestRem < -0.2) {
+            return {
+              ok: false,
+              errorMessage: `円形部屋「${hub.label || hub.id}」の空き角度に「${slotLabel(fs)}」を重なりなく配置できません。`,
+              errorHint: '接続数を減らす、部屋サイズを小さくする、または固定接続の配置を見直してください。'
+            };
+          }
+          bestArc.assigned.push({ slot: fs, ha });
+          bestArc.usedWidth += needW;
+        }
+
+        // 各空き弧内で align に従って角度を確定
+        for (const arc of arcs) {
+          if (arc.assigned.length === 0) continue;
+          const freeSpace = Math.max(0, arc.usable - arc.usedWidth);
+          let cur: number;
+          let extraGap = 0;
+          if (freeSlotAlign === 'start') {
+            cur = arc.startLimit + arc.assigned[0].ha;
+          } else if (freeSlotAlign === 'end') {
+            cur = arc.endLimit - arc.usedWidth + arc.assigned[0].ha;
+          } else if (freeSlotAlign === 'center') {
+            cur = arc.startLimit + freeSpace / 2 + arc.assigned[0].ha;
+          } else {
+            // 'even'（均等分散）
+            extraGap = freeSpace / (arc.assigned.length + 1);
+            cur = arc.startLimit + extraGap + arc.assigned[0].ha;
+          }
+
+          for (let i = 0; i < arc.assigned.length; i++) {
+            const item = arc.assigned[i];
+            solved.set(item.slot, normalizeDeg180(cur));
+            if (i < arc.assigned.length - 1) {
+              cur += item.ha + arc.assigned[i + 1].ha + extraGap;
+            }
+          }
+        }
+      }
+    }
+
+    // 4. 全スロット（固定＋未指定）の確定角度における最終非重複チェック
+    const allOrdered = slots
+      .map((s) => {
+        const ang = solved.get(s) ?? 0;
+        return { slot: s, angle360: toAngle360(ang), ha: slotHalfAngleDeg(s, radius, ang) };
+      })
+      .sort((a, b) => a.angle360 - b.angle360);
+
+    if (allOrdered.length >= 2) {
+      for (let i = 0; i < allOrdered.length; i++) {
+        const a = allOrdered[i];
+        const b = allOrdered[(i + 1) % allOrdered.length];
+        const gapDeg = i + 1 < allOrdered.length
+          ? b.angle360 - a.angle360
+          : b.angle360 + 360 - a.angle360;
+        if (gapDeg < a.ha + b.ha - 0.2) {
+          return {
+            ok: false,
+            errorMessage: `円形部屋「${hub.label || hub.id}」の周囲で「${slotLabel(a.slot)}」と「${slotLabel(b.slot)}」が重なって配置できません。`,
+            errorHint: '部屋サイズを小さくする、または接続数を減らしてください。'
+          };
+        }
+      }
+    }
+
+    return { ok: true, angles: solved };
+  };
+
+  // ハブ半径を最小値から上限 480px まで自動拡大しながら非重複・範囲内の解を探索
+  const baseR = Math.max(116, Math.max(hub.gridW, hub.gridH) * 66);
+  const MAX_HUB_R = 480;
+  let hubR = baseR;
+  let finalSolve: SolveResult = { ok: true, angles: new Map() };
+
+  if (slots.length > 0) {
+    let found = false;
+    for (let r = baseR; r <= MAX_HUB_R; r += 24) {
+      const res = trySolveHubAngles(r);
+      finalSolve = res;
+      if (res.ok) {
+        hubR = r;
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      const lastTry = trySolveHubAngles(MAX_HUB_R);
+      finalSolve = lastTry;
+      if (lastTry.ok) {
+        hubR = MAX_HUB_R;
+        found = true;
+      }
+    }
+    if (!found) {
+      throw new NovelaidrawError([
+        createDiagnostic(
+          '',
+          'semantic',
+          1,
+          1,
+          finalSolve.errorMessage ?? `円形部屋「${hub.label || hub.id}」の周囲に接続を重なりなく配置できません。`,
+          finalSolve.errorHint ?? '部屋サイズを小さくするか、接続数・方角を調整してください。'
+        )
+      ]);
+    }
+    for (const s of slots) {
+      s.angleDeg = finalSolve.angles!.get(s) ?? 0;
+    }
+  }
 
   // 回転角を -90° < deg <= 90° に正規化（部屋の上下反転を防ぐ）
   const normalizeRot90 = (deg: number): number => {
@@ -621,36 +1017,6 @@ function layoutCircularFloorDiagram(
     }
     return false;
   };
-
-  // 円形ハブの半径を自動算出（隣接する周囲部屋同士が重ならない最小半径を確保）
-  const baseR = Math.max(116, Math.max(hub.gridW, hub.gridH) * 66);
-  let neededR = baseR;
-  const roomSlots = slots
-    .filter((s): s is Extract<CircumSlot, { kind: 'room' }> => s.kind === 'room')
-    .sort((a, b) => a.angleDeg - b.angleDeg);
-  if (roomSlots.length >= 2) {
-    for (let i = 0; i < roomSlots.length; i++) {
-      const a = roomSlots[i];
-      const b = roomSlots[(i + 1) % roomSlots.length];
-      let diff = b.angleDeg - a.angleDeg;
-      if (diff <= 0) diff += 360;
-      const diffRad = (diff * Math.PI) / 180;
-      if (diffRad > 0.05 && diffRad < Math.PI - 0.05) {
-        // 接線方向の幅（斜め・東西は localH、南北は localW）
-        const normA = normalizeDeg180(a.angleDeg);
-        const normB = normalizeDeg180(b.angleDeg);
-        const isVertA = Math.abs(normA - 90) < 0.5 || Math.abs(normA + 90) < 0.5;
-        const isVertB = Math.abs(normB - 90) < 0.5 || Math.abs(normB + 90) < 0.5;
-        const sa = orthoRoomSize(a.room);
-        const sb = orthoRoomSize(b.room);
-        const spanA = isVertA ? sa.w : sa.h;
-        const spanB = isVertB ? sb.w : sb.h;
-        const chordNeed = (spanA / 2 + spanB / 2 + 18) / (2 * Math.sin(diffRad / 2));
-        neededR = Math.max(neededR, chordNeed);
-      }
-    }
-  }
-  const hubR = Math.min(380, Math.ceil(neededR));
 
   // 原点 (0, 0) をハブ中心として部屋を仮配置
   const rooms: PositionedRoom[] = [];
@@ -858,9 +1224,12 @@ function layoutCircularFloorDiagram(
       const targetRoom = roomMap.get(targetId);
       if (!targetRoom || roomPosMap.has(targetId)) continue;
 
-      const explicitDir: CardinalDirection | undefined = pFrom
+      const explicitRaw = pFrom
         ? conn.dir
-        : (conn.dir ? oppositeDir(conn.dir) : undefined);
+        : (conn.dir ? oppositeFloorDir(conn.dir) : undefined);
+      const explicitDir: CardinalDirection | undefined = explicitRaw
+        ? floorDirToCardinal(explicitRaw)
+        : undefined;
 
       const fallbackDir = resolveLocalFallbackDir(anchor);
       const primaryDir = explicitDir ?? fallbackDir;
@@ -876,8 +1245,8 @@ function layoutCircularFloorDiagram(
         if (anc2.id !== anchor.id) continue;
         const tid2 = f2 ? c2.to : c2.from;
         if (roomPosMap.has(tid2) || seenSibIds.has(tid2)) continue;
-        const dir2: CardinalDirection =
-          (f2 ? c2.dir : (c2.dir ? oppositeDir(c2.dir) : undefined)) ?? fallbackDir;
+        const raw2 = f2 ? c2.dir : (c2.dir ? oppositeFloorDir(c2.dir) : undefined);
+        const dir2: CardinalDirection = (raw2 ? floorDirToCardinal(raw2) : undefined) ?? fallbackDir;
         if (dir2 !== primaryDir) continue;
         const r2 = roomMap.get(tid2);
         if (r2) {
@@ -889,9 +1258,22 @@ function layoutCircularFloorDiagram(
       if (siblings.length > 0) {
         const sizes = siblings.map((r) => orthoRoomSize(r));
         const isNS = primaryDir === 'N' || primaryDir === 'S';
+        const parentSpan = isNS ? (anchor.localWidth ?? anchor.width) : (anchor.localHeight ?? anchor.height);
         const totalSpan = sizes.reduce((acc, s) => acc + (isNS ? s.w : s.h), 0);
-        // ローカル座標系（親中心 0 基準）での開始位置
+        const wallAlign: FloorAlignMode = anchor.room.align ?? ir.metadata.align ?? 'center';
+        const freeSpace = Math.max(0, parentSpan - totalSpan);
+
+        // ローカル座標系（親中心 0 基準）での開始位置と間隔
         let localEdgeCursor = -totalSpan / 2;
+        let gapSpan = 0;
+        if (wallAlign === 'start') {
+          localEdgeCursor = -parentSpan / 2;
+        } else if (wallAlign === 'end') {
+          localEdgeCursor = parentSpan / 2 - totalSpan;
+        } else if (wallAlign === 'even') {
+          gapSpan = freeSpace / (siblings.length + 1);
+          localEdgeCursor = -parentSpan / 2 + gapSpan;
+        }
 
         const dirOrder: CardinalDirection[] = [
           primaryDir,
@@ -920,7 +1302,7 @@ function layoutCircularFloorDiagram(
             }
             extProgress = true;
           }
-          localEdgeCursor += span;
+          localEdgeCursor += span + gapSpan;
         }
       }
     }
@@ -1061,14 +1443,16 @@ function layoutCircularFloorDiagram(
       | { kind: 'door'; extDoor: NonNullable<FloorRoomIR['doors']>[number] };
     const byWall = new Map<CardinalDirection, LocalFixture[]>();
     for (const w of rPos.room.windows) {
-      const list = byWall.get(w.wall) ?? [];
+      const cw = floorDirToCardinal(w.wall);
+      const list = byWall.get(cw) ?? [];
       list.push({ kind: 'window', win: w });
-      byWall.set(w.wall, list);
+      byWall.set(cw, list);
     }
     for (const d of rPos.room.doors ?? []) {
-      const list = byWall.get(d.wall) ?? [];
+      const cw = floorDirToCardinal(d.wall);
+      const list = byWall.get(cw) ?? [];
       list.push({ kind: 'door', extDoor: d });
-      byWall.set(d.wall, list);
+      byWall.set(cw, list);
     }
 
     for (const [wall, list] of byWall.entries()) {
@@ -1703,7 +2087,7 @@ export function layoutFloorDiagram(
   if (ir.rooms.some((r) => r.shape === 'circle')) {
     return layoutCircularFloorDiagram(ir, direction, padding);
   }
-  const gridRects = layoutRoomGrid(ir.rooms, ir.connections);
+  const gridRects = layoutRoomGrid(ir.rooms, ir.connections, ir.metadata.align);
 
   // 最小グリッド座標を (0, 0) に正規化
   let minGx = Infinity;
@@ -1788,14 +2172,16 @@ export function layoutFloorDiagram(
       | { kind: 'door'; extDoor: NonNullable<typeof rPos.room.doors>[number] };
     const byWall = new Map<CardinalDirection, WallFixture[]>();
     for (const w of rPos.room.windows) {
-      const list = byWall.get(w.wall) ?? [];
+      const cw = floorDirToCardinal(w.wall);
+      const list = byWall.get(cw) ?? [];
       list.push({ kind: 'window', win: w });
-      byWall.set(w.wall, list);
+      byWall.set(cw, list);
     }
     for (const d of rPos.room.doors ?? []) {
-      const list = byWall.get(d.wall) ?? [];
+      const cw = floorDirToCardinal(d.wall);
+      const list = byWall.get(cw) ?? [];
       list.push({ kind: 'door', extDoor: d });
-      byWall.set(d.wall, list);
+      byWall.set(cw, list);
     }
 
     for (const [wall, list] of byWall.entries()) {

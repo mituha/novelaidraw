@@ -31,6 +31,7 @@ export async function layoutGraph(
   const effectiveIR: GraphIR = {
     ...ir,
     metadata: {
+      ...ir.metadata,
       title,
       theme,
       direction,

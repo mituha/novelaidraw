@@ -870,6 +870,19 @@ export function getCompletions(
       addValueSpecCandidates(suggestions, COMPASS_MODE_SPECS, '01');
       return dedupeCompletions(suggestions);
     }
+    if (/(?:align|alignment|placement|配置|揃え)\s*:\s*[^:\n]*$/.test(linePrefix)) {
+      addValueSpecCandidates(
+        suggestions,
+        [
+          { value: 'center', detail: '中央詰め（既定）', keywords: 'packed 中央 詰め' },
+          { value: 'start', detail: '始端（左／上）へ詰めて寄せる', keywords: 'left top 左 上 始端' },
+          { value: 'end', detail: '終端（右／下）へ詰めて寄せる', keywords: 'right bottom 右 下 終端' },
+          { value: 'even', detail: '壁幅・空き弧全体に均等分散', keywords: 'spread 均等 分散' }
+        ],
+        '01'
+      );
+      return dedupeCompletions(suggestions);
+    }
     addPropertyCandidates(
       suggestions,
       [
@@ -883,6 +896,7 @@ export function getCompletions(
         { key: 'order', detail: 'プロット図並び順 (time / appearance)', keywords: '並び順 時系列 出現順' },
         { key: 'padding', detail: '外周余白 (compact / normal / wide / 数値)', keywords: '余白 パディング' },
         { key: 'compass', detail: '間取り図の方位コンパス (auto / true / false)', keywords: '方位 コンパス' },
+        { key: 'align', detail: '間取り図の配置揃え (center / start / end / even)', keywords: 'alignment placement 配置 揃え 詰め 均等' },
         { key: 'name', detail: 'レーダーチャート簡易記法の系列名', keywords: '名前 キャラ名' },
         { key: 'color', detail: 'レーダーチャート簡易記法の系列色', keywords: '色 カラー' },
         { key: 'min', detail: 'レーダーチャートの全体最小値', keywords: '最小' },
@@ -964,6 +978,35 @@ export function getCompletions(
         addValueSpecCandidates(suggestions, specs, '01');
       } else if (key === 'dir' || key === 'wall') {
         addValueSpecCandidates(suggestions, COMPASS_4_SPECS, '01');
+        addValueSpecCandidates(
+          suggestions,
+          [
+            { value: 'NE', detail: '北東 (-45°)', keywords: 'TR 右上 北東' },
+            { value: 'SE', detail: '南東 (+45°)', keywords: 'BR 右下 南東' },
+            { value: 'SW', detail: '南西 (+135°)', keywords: 'BL 左下 南西' },
+            { value: 'NW', detail: '北西 (-135°)', keywords: 'TL 左上 北西' },
+            { value: 'NNE', detail: '北北東 (-67.5°)', keywords: 'TTR 北北東' },
+            { value: 'ENE', detail: '東北東 (-22.5°)', keywords: 'TRR 東北東' },
+            { value: 'ESE', detail: '東南東 (+22.5°)', keywords: 'BRR 東南東' },
+            { value: 'SSE', detail: '南南東 (+67.5°)', keywords: 'BBR 南南東' },
+            { value: 'SSW', detail: '南南西 (+112.5°)', keywords: 'BBL 南南西' },
+            { value: 'WSW', detail: '西南西 (+157.5°)', keywords: 'BLL 西南西' },
+            { value: 'WNW', detail: '西北西 (-157.5°)', keywords: 'TLL 西北西' },
+            { value: 'NNW', detail: '北北西 (-112.5°)', keywords: 'TTL 北北西' }
+          ],
+          '02'
+        );
+      } else if (key === 'align' || key === 'alignment' || key === 'placement') {
+        addValueSpecCandidates(
+          suggestions,
+          [
+            { value: 'center', detail: '中央詰め（既定）', keywords: 'packed 中央 詰め' },
+            { value: 'start', detail: '始端（左／上）詰め', keywords: 'left top 左 上' },
+            { value: 'end', detail: '終端（右／下）詰め', keywords: 'right bottom 右 下' },
+            { value: 'even', detail: '均等分散', keywords: 'spread 均等 分散' }
+          ],
+          '01'
+        );
       } else if (key === 'status') {
         addValueSpecCandidates(suggestions, STATUS_ALL_SPECS, '01');
       } else if (key === 'open') {
@@ -1023,6 +1066,7 @@ export function getCompletions(
         [
           { key: 'size', detail: '部屋サイズ (例: 2x2)' },
           { key: 'shape', detail: '部屋形状 (rect / circle)' },
+          { key: 'align', detail: '接続部屋の配置揃え (center / start / end / even)' },
           { key: 'color', detail: '枠線カラー' },
           { key: 'label', detail: '部屋表示名' }
         ],

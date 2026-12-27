@@ -4,6 +4,7 @@ import type {
   DiagramKind,
   DiagramMetadata,
   DiagramTheme,
+  FloorAlignMode,
   PlotGroupBy,
   PlotOrderMode,
   PlotViewMode,
@@ -96,6 +97,48 @@ const ORDER_ALIAS_MAP: Record<string, PlotOrderMode> = {
   order: 'appearance',
   '出現順': 'appearance'
 };
+const FLOOR_ALIGN_ALIAS_MAP: Record<string, FloorAlignMode> = {
+  center: 'center',
+  middle: 'center',
+  packed: 'center',
+  pack: 'center',
+  tight: 'center',
+  compact: 'center',
+  '中央': 'center',
+  '詰め': 'center',
+  '詰める': 'center',
+  start: 'start',
+  left: 'start',
+  top: 'start',
+  '左': 'start',
+  '上': 'start',
+  '始端': 'start',
+  '左寄せ': 'start',
+  '上寄せ': 'start',
+  end: 'end',
+  right: 'end',
+  bottom: 'end',
+  '右': 'end',
+  '下': 'end',
+  '終端': 'end',
+  '右寄せ': 'end',
+  '下寄せ': 'end',
+  even: 'even',
+  spread: 'even',
+  uniform: 'even',
+  distribute: 'even',
+  'space-evenly': 'even',
+  '均等': 'even',
+  '分散': 'even'
+};
+
+/**
+ * 文字列を間取り図の配置揃えモード (FloorAlignMode) へ正規化する
+ */
+export function normalizeFloorAlign(raw: string): FloorAlignMode | undefined {
+  const key = raw.trim().toLowerCase();
+  return FLOOR_ALIGN_ALIAS_MAP[key];
+}
 
 /**
  * YAMLテキスト内から特定キーを含む行の1始まりオフセットを検索する
@@ -542,6 +585,30 @@ export function extractFrontmatter(input: string): FrontmatterResult {
       ]);
     }
     metadata.ticks = numTicks;
+  }
+
+  const rawAlign =
+    record.align ?? record.alignment ?? record.placement ?? record['配置'] ?? record['揃え'];
+  if (rawAlign !== undefined && rawAlign !== null && String(rawAlign).trim() !== '') {
+    const normalizedAlign = normalizeFloorAlign(String(rawAlign));
+    if (!normalizedAlign) {
+      const alignLine = findYamlKeyLine(
+        yamlText,
+        ['align', 'alignment', 'placement', '配置', '揃え'],
+        yamlStartLine
+      );
+      throw new NovelaidrawError([
+        createDiagnostic(
+          input,
+          'frontmatter',
+          alignLine,
+          1,
+          `未対応の align 指定です: "${String(rawAlign)}"`,
+          'align には center（詰め）/ start（左・上寄せ）/ end（右・下寄せ）/ even（均等）のいずれかを指定してください。'
+        )
+      ]);
+    }
+    metadata.align = normalizedAlign;
   }
 
   return {

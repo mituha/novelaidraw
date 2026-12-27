@@ -936,4 +936,143 @@ diagNE -- shopR : opening [dir: B]
     expect(localDoorR.y).toBeCloseTo(diagNE.localHeight! / 2, 1);
     expect(localDoorR.x).toBeCloseTo(0, 1);
   });
+
+  it('円形広間で向き指定ありの東西本通りは支路数に関わらず完全水平に固定され、未指定支路のみが空き弧へ配置される（Issue #8）', async () => {
+    const dsl = `floor
+room center "中央の丸い広間" [size: 3x3, shape: circle] {}
+room west "西通路" [size: 3x1] {}
+room east "東通路" [size: 3x1] {}
+room branch1 "支路1" [size: 2x1] {}
+room branch2 "支路2" [size: 2x1] {}
+room branch3 "支路3" [size: 2x1] {}
+room branch4 "支路4" [size: 2x1] {}
+room branch5 "支路5" [size: 2x1] {}
+
+center -- west : opening [dir: L, label: "東西本通り"]
+center -- east : opening [dir: R, label: "東西本通り"]
+center -- branch1 : opening
+center -- branch2 : opening
+center -- branch3 : opening
+center -- branch4 : opening
+center -- branch5 : opening
+`;
+    const ir = parse(dsl);
+    const pos = await layout(ir);
+    const center = pos.rooms.find((r) => r.id === 'center')!;
+    const west = pos.rooms.find((r) => r.id === 'west')!;
+    const east = pos.rooms.find((r) => r.id === 'east')!;
+
+    // 支路が5本あっても東西本通りは一切傾かず完全水平固定
+    expect(west.rotationDeg ?? 0).toBe(0);
+    expect(east.rotationDeg ?? 0).toBe(0);
+    expect(west.cy).toBeCloseTo(center.cy!, 1);
+    expect(east.cy).toBeCloseTo(center.cy!, 1);
+    expect(west.cx!).toBeLessThan(center.cx!);
+    expect(east.cx!).toBeGreaterThan(center.cx!);
+  });
+
+  it('16方位（NNW / NW / NNE 等）の角度順序が厳密に保たれ、同一向き複数は許容範囲内に収まり、超過時はエラーとなる', async () => {
+    const dsl16 = `floor
+room center "中央広場" [size: 3x3, shape: circle]
+room rW "西" [size: 1x1]
+room rNW "北西" [size: 1x1]
+room rNNW "北北西" [size: 1x1]
+room rN "北" [size: 1x1]
+room rNNE "北北東" [size: 1x1]
+room rE "東" [size: 1x1]
+
+center -- rW : opening [dir: W]
+center -- rNW : opening [dir: NW]
+center -- rNNW : opening [dir: NNW]
+center -- rN : opening [dir: N]
+center -- rNNE : opening [dir: NNE]
+center -- rE : opening [dir: E]
+`;
+    const ir16 = parse(dsl16);
+    expect(ir16.showCompass).toBe(true);
+    const pos16 = await layout(ir16);
+    const hub = pos16.rooms.find((r) => r.id === 'center')!;
+    const angleOf = (id: string) => {
+      const r = pos16.rooms.find((rm) => rm.id === id)!;
+      const deg = (Math.atan2(r.cy! - hub.cy!, r.cx! - hub.cx!) * 180) / Math.PI;
+      return deg < -175 ? deg + 360 : deg;
+    };
+    expect(angleOf('rNW')).toBeCloseTo(-135, 1);
+    expect(angleOf('rNNW')).toBeCloseTo(-112.5, 1);
+    expect(angleOf('rN')).toBeCloseTo(-90, 1);
+    expect(angleOf('rNNE')).toBeCloseTo(-67.5, 1);
+    expect(angleOf('rE')).toBeCloseTo(0, 1);
+
+    // 同一向き複数（NW に2室）が N(-90°) と W(-180°) の間に収まること
+    const dslSameDir = `floor
+room center "中央広場" [size: 3x3, shape: circle]
+room nw1 "北西1" [size: 1x1]
+room nw2 "北西2" [size: 1x1]
+room rN "北" [size: 1x1]
+room rW "西" [size: 1x1]
+
+center -- rN : opening [dir: N]
+center -- rW : opening [dir: W]
+center -- nw1 : opening [dir: NW]
+center -- nw2 : opening [dir: NW]
+`;
+    const posSame = await layout(parse(dslSameDir));
+    const hubS = posSame.rooms.find((r) => r.id === 'center')!;
+    const aNw1 = (Math.atan2(posSame.rooms.find((r) => r.id === 'nw1')!.cy! - hubS.cy!, posSame.rooms.find((r) => r.id === 'nw1')!.cx! - hubS.cx!) * 180) / Math.PI;
+    const aNw2 = (Math.atan2(posSame.rooms.find((r) => r.id === 'nw2')!.cy! - hubS.cy!, posSame.rooms.find((r) => r.id === 'nw2')!.cx! - hubS.cx!) * 180) / Math.PI;
+    expect(aNw1).toBeGreaterThan(-180);
+    expect(aNw1).toBeLessThan(-90);
+    expect(aNw2).toBeGreaterThan(-180);
+    expect(aNw2).toBeLessThan(-90);
+    expect(Math.abs(aNw2 - aNw1)).toBeGreaterThan(5);
+
+    // 同一向きに収まりきらないほど接続するとエラーを返すこと
+    const dslOverflow = `floor
+room center "中央広場" [size: 2x2, shape: circle]
+room a "A" [size: 2x2]
+room b "B" [size: 2x2]
+room c "C" [size: 2x2]
+room d "D" [size: 2x2]
+room e "E" [size: 2x2]
+center -- a : door [dir: NNW]
+center -- b : door [dir: NNW]
+center -- c : door [dir: NNW]
+center -- d : door [dir: NNW]
+center -- e : door [dir: NNW]
+`;
+    const resErr = await renderResult(dslOverflow);
+    expect(resErr.hasError).toBe(true);
+    expect(resErr.diagnostics[0].message).toContain('NNW');
+  });
+
+  it('align（center / start / end / even）で非円形直交壁沿いの複数部屋の配置揃えを切り替えられる', async () => {
+    const buildRectDsl = (align: string) => `---
+align: ${align}
+---
+floor
+room hall "大廊下" [size: 4x1]
+room s1 "店舗1" [size: 1x1]
+room s2 "店舗2" [size: 1x1]
+hall -- s1 : door [dir: T]
+hall -- s2 : door [dir: T]
+`;
+    const posStart = await layout(parse(buildRectDsl('start')));
+    const hStart = posStart.rooms.find((r) => r.id === 'hall')!;
+    const s1Start = posStart.rooms.find((r) => r.id === 's1')!;
+    const s2Start = posStart.rooms.find((r) => r.id === 's2')!;
+    expect(s1Start.x).toBeCloseTo(hStart.x, 1);
+    expect(s2Start.x).toBeCloseTo(s1Start.x + s1Start.width, 1);
+
+    const posEnd = await layout(parse(buildRectDsl('end')));
+    const hEnd = posEnd.rooms.find((r) => r.id === 'hall')!;
+    const s2End = posEnd.rooms.find((r) => r.id === 's2')!;
+    expect(s2End.x + s2End.width).toBeCloseTo(hEnd.x + hEnd.width, 1);
+
+    const posEven = await layout(parse(buildRectDsl('even')));
+    const hEven = posEven.rooms.find((r) => r.id === 'hall')!;
+    const s1Even = posEven.rooms.find((r) => r.id === 's1')!;
+    const s2Even = posEven.rooms.find((r) => r.id === 's2')!;
+    expect(s1Even.x).toBeGreaterThan(hEven.x);
+    expect(s2Even.x).toBeGreaterThan(s1Even.x + s1Even.width);
+  });
 });

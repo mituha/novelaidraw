@@ -6,6 +6,7 @@ import type {
   DiagramMetadata,
   FamilyUnionIR,
   FloorConnectionIR,
+  FloorDirection,
   FloorDoorKind,
   FloorExteriorDoorIR,
   FloorItemIR,
@@ -48,7 +49,7 @@ import {
   translateLexerError,
   translateParserError
 } from './error-formatter';
-import { extractFrontmatter } from './frontmatter';
+import { extractFrontmatter, normalizeFloorAlign } from './frontmatter';
 import { parseGeoNumber, parseLatLngString } from './map-geo';
 import { parsePlotBody } from './plot-parser';
 import { preprocessDsl } from './preprocess';
@@ -151,9 +152,53 @@ const COMPASS_ALIAS_MAP: Record<string, CompassPosition> = {
   // 中央
   C: 'C', CENTER: 'C', M: 'C', MIDDLE: 'C', 中央: 'C', 中: 'C'
 };
+const FLOOR_DIRECTION_ALIAS_MAP: Record<string, FloorDirection> = {
+  // 東西南北 16 方位
+  N: 'N', 北: 'N',
+  NNE: 'NNE', 北北東: 'NNE',
+  NE: 'NE', 北東: 'NE',
+  ENE: 'ENE', 東北東: 'ENE',
+  E: 'E', 東: 'E',
+  ESE: 'ESE', 東南東: 'ESE',
+  SE: 'SE', 南東: 'SE',
+  SSE: 'SSE', 南南東: 'SSE',
+  S: 'S', 南: 'S',
+  SSW: 'SSW', 南南西: 'SSW',
+  SW: 'SW', 南西: 'SW',
+  WSW: 'WSW', 西南西: 'WSW',
+  W: 'W', 西: 'W',
+  WNW: 'WNW', 西北西: 'WNW',
+  NW: 'NW', 北西: 'NW',
+  NNW: 'NNW', 北北西: 'NNW',
+  // 画面基準（TBLR 16 方位）
+  T: 'N', TOP: 'N', 上: 'N',
+  TTR: 'NNE',
+  TR: 'NE', RT: 'NE', 'TOP-RIGHT': 'NE', 右上: 'NE',
+  TRR: 'ENE',
+  R: 'E', RIGHT: 'E', 右: 'E',
+  BRR: 'ESE',
+  BR: 'SE', RB: 'SE', 'BOTTOM-RIGHT': 'SE', 右下: 'SE',
+  BBR: 'SSE',
+  B: 'S', BOTTOM: 'S', 下: 'S',
+  BBL: 'SSW',
+  BL: 'SW', LB: 'SW', 'BOTTOM-LEFT': 'SW', 左下: 'SW',
+  BLL: 'WSW',
+  L: 'W', LEFT: 'W', 左: 'W',
+  TLL: 'WNW',
+  TL: 'NW', LT: 'NW', 'TOP-LEFT': 'NW', 左上: 'NW',
+  TTL: 'NNW'
+};
+
+function normalizeFloorDirection(val?: string): FloorDirection | undefined {
+  if (!val) return undefined;
+  const trimmed = val.trim();
+  return FLOOR_DIRECTION_ALIAS_MAP[trimmed.toUpperCase()] ?? FLOOR_DIRECTION_ALIAS_MAP[trimmed];
+}
+
 const GEOGRAPHIC_COMPASS_SET = new Set<string>([
-  'N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW',
-  '北', '北東', '東', '南東', '南', '南西', '西', '北西'
+  'N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW',
+  '北', '北北東', '北東', '東北東', '東', '東南東', '南東', '南南東',
+  '南', '南南西', '南西', '西南西', '西', '西北西', '北西', '北北西'
 ]);
 const CARDINAL_SET = new Set<string>(['N', 'S', 'E', 'W']);
 
@@ -261,7 +306,7 @@ function normalizeExplicitAttrValue(
       if (geoTracker && isGeographicCompassRaw(val)) {
         geoTracker.used = true;
       }
-      return normalizeCompass(val) ?? val;
+      return normalizeFloorDirection(val) ?? normalizeCompass(val) ?? val;
     case 'open': {
       const openMapped = OPEN_DIR_MAP[lower] ?? OPEN_DIR_MAP[val];
       if (openMapped) return openMapped;
@@ -310,13 +355,17 @@ function extractAttributes(
       result.size = val;
       continue;
     }
-    // 2. 方位 (N..C / 北..中央 / T..BR / 上..右下)
+    // 2. 方位 (16方位 / N..C / 北..中央 / T..BR / 上..右下)
     const compass = normalizeCompass(val);
-    if (compass) {
+    const floorDir = normalizeFloorDirection(val);
+    if (compass || floorDir) {
       if (geoTracker && isGeographicCompassRaw(val)) {
         geoTracker.used = true;
       }
-      result[context === 'connection' || context === 'room' ? 'dir' : 'at'] = compass;
+      result[context === 'connection' || context === 'room' ? 'dir' : 'at'] =
+        context === 'connection' || context === 'window' || context === 'door'
+          ? (floorDir ?? compass!)
+          : (compass ?? floorDir!);
       continue;
     }
     // 2b. 階段昇降方向 (up / down / 上り / 下り)
@@ -1227,6 +1276,11 @@ function buildFloorIR(
         const roomFlow = STAIR_FLOW_EXPLICIT_MAP[attrs.flow.toLowerCase()] ?? STAIR_FLOW_EXPLICIT_MAP[attrs.flow];
         if (roomFlow) room.flow = roomFlow;
       }
+      const rawRoomAlign = attrs.align ?? attrs.alignment ?? attrs.placement ?? attrs['配置'] ?? attrs['揃え'];
+      if (rawRoomAlign !== undefined) {
+        const mappedAlign = normalizeFloorAlign(rawRoomAlign);
+        if (mappedAlign) room.align = mappedAlign;
+      }
       const size = parseGridSize(attrs.size);
       if (size) {
         room.gridW = size.gridW;
@@ -1245,8 +1299,8 @@ function buildFloorIR(
     const targetRoomId = attrs.in ?? roomId;
     if (!targetRoomId) return;
     const room = ensureRoom(targetRoomId);
-    const explicitWall = normalizeCardinal(attrs.at ?? attrs.wall);
-    const wall = explicitWall ?? 'N';
+    const explicitWall = normalizeFloorDirection(attrs.at ?? attrs.wall);
+    const wall: FloorDirection = explicitWall ?? 'N';
 
     let winId: string | undefined;
     let finalLabel: string | undefined = attrs.label;
@@ -1290,8 +1344,8 @@ function buildFloorIR(
     const targetRoomId = attrs.in ?? roomId;
     if (!targetRoomId) return;
     const room = ensureRoom(targetRoomId);
-    const explicitWall = normalizeCardinal(attrs.at ?? attrs.wall ?? attrs.dir);
-    const wall = explicitWall ?? 'S';
+    const explicitWall = normalizeFloorDirection(attrs.at ?? attrs.wall ?? attrs.dir);
+    const wall: FloorDirection = explicitWall ?? 'S';
 
     let doorId: string | undefined;
     let finalLabel: string | undefined = attrs.label;
@@ -1527,7 +1581,7 @@ function buildFloorIR(
           from: fromRoom.id,
           to: toRoom.id,
           kind,
-          dir: normalizeCardinal(edgeAttrs.dir),
+          dir: normalizeFloorDirection(edgeAttrs.dir),
           open: resolvedOpen,
           status: edgeAttrs.status,
           label: rawEdgeLabel ?? edgeAttrs.label ?? fallbackConnLabel,

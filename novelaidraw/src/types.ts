@@ -59,9 +59,36 @@ export type ParentChildKind = '->' | '-.->';
 export type CompassPosition = 'N' | 'NE' | 'E' | 'SE' | 'S' | 'SW' | 'W' | 'NW' | 'C';
 
 /**
- * 上下左右の4方位（壁・接続方向用）
+ * 上下左右の4方位（壁・直交接続方向用）
  */
 export type CardinalDirection = 'N' | 'S' | 'E' | 'W';
+
+/**
+ * 間取り図の16方位（接続方向・円形部屋スロット用）
+ */
+export type FloorDirection =
+  | 'N'
+  | 'NNE'
+  | 'NE'
+  | 'ENE'
+  | 'E'
+  | 'ESE'
+  | 'SE'
+  | 'SSE'
+  | 'S'
+  | 'SSW'
+  | 'SW'
+  | 'WSW'
+  | 'W'
+  | 'WNW'
+  | 'NW'
+  | 'NNW';
+
+/**
+ * 間取り図の複数部屋・空き弧における配置揃えモード
+ * ('center': 中央詰め [既定], 'start': 始端/左/上詰め, 'end': 終端/右/下詰め, 'even': 均等分散)
+ */
+export type FloorAlignMode = 'center' | 'start' | 'end' | 'even';
 
 /**
  * 間取り図のドア・通路種別
@@ -116,6 +143,8 @@ export interface DiagramMetadata {
   padding?: number;
   /** 間取り図の方位コンパス表示設定 ('auto': 東西南北表記使用時のみ表示 [既定], true: 強制表示, false: 非表示) */
   compass?: 'auto' | boolean;
+  /** 間取り図の配置揃えモード ('center' | 'start' | 'end' | 'even') */
+  align?: FloorAlignMode;
   /** 簡易地図の縮尺・距離注記（例: "距離はおおよそ"） */
   scale?: string;
   /** 簡易地図の惑星半径（km・省略時は地球半径 6371.0088 km） */
@@ -209,7 +238,7 @@ export interface FloorWindowIR {
   roomId: string;
   label?: string;
   aliases?: string[];
-  wall: CardinalDirection;
+  wall: FloorDirection;
   /** ユーザーが wall / at を明示指定したかどうか（円形部屋の円周スロット配置判定用） */
   explicitWall?: boolean;
   status?: string;
@@ -224,7 +253,7 @@ export interface FloorExteriorDoorIR {
   roomId: string;
   label?: string;
   aliases?: string[];
-  wall: CardinalDirection;
+  wall: FloorDirection;
   /** ユーザーが wall / at を明示指定したかどうか */
   explicitWall?: boolean;
   kind: FloorDoorKind;
@@ -274,6 +303,8 @@ export interface FloorRoomIR {
   dir?: CardinalDirection;
   /** 階段部屋の昇降方向 ('up' | 'down') */
   flow?: FloorStairFlow;
+  /** 部屋単位の接続配置揃え上書き ('center' | 'start' | 'end' | 'even') */
+  align?: FloorAlignMode;
   color?: string;
   windows: FloorWindowIR[];
   doors?: FloorExteriorDoorIR[];
@@ -290,7 +321,7 @@ export interface FloorConnectionIR {
   from: string;
   to: string;
   kind: FloorDoorKind;
-  dir?: CardinalDirection;
+  dir?: FloorDirection;
   open?: string;
   status?: string;
   label?: string;

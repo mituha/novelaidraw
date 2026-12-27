@@ -515,11 +515,36 @@ function layoutCircularFloorDiagram(
     }
   }
 
-  // 各周囲部屋のローカルサイズを計算
+  // 各周囲部屋のローカルサイズを計算（斜め回転部屋用）
   const roomLocalSize = (r: FloorRoomIR): { w: number; h: number } => ({
     w: Math.min(260, Math.max(152, r.gridW * 88)),
     h: Math.min(210, Math.max(126, r.gridH * 68))
   });
+
+  // 直交配置される部屋（ハブ直結の直交部屋＆ハブの先の格子部屋）の比例グリッドサイズ
+  const ORTHO_HALF_W = 68;
+  const ORTHO_HALF_H = 56;
+  const orthoRoomSize = (r: FloorRoomIR): { w: number; h: number } => ({
+    w: toHalfGrid(r.gridW) * ORTHO_HALF_W,
+    h: toHalfGrid(r.gridH) * ORTHO_HALF_H
+  });
+
+  // 円形部屋・矩形部屋を問わず既存配置部屋との実質的な重なりを判定（1px 以上の重複のみ衝突扱い）
+  const overlapsAnyRoom = (cand: BoxRect, placedRooms: PositionedRoom[]): boolean => {
+    for (const r of placedRooms) {
+      if (r.shape === 'circle' && r.radius !== undefined && r.cx !== undefined && r.cy !== undefined) {
+        const closestX = Math.max(cand.x, Math.min(r.cx, cand.x + cand.width));
+        const closestY = Math.max(cand.y, Math.min(r.cy, cand.y + cand.height));
+        const dist = Math.hypot(r.cx - closestX, r.cy - closestY);
+        if (dist < r.radius - 1) return true;
+      } else {
+        if (boxesOverlap(cand, { x: r.x, y: r.y, width: r.width, height: r.height }, -1)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
 
   // 円形ハブの半径を自動算出（隣接する周囲部屋同士が重ならない最小半径を確保）
   const baseR = Math.max(116, Math.max(hub.gridW, hub.gridH) * 66);
@@ -569,7 +594,6 @@ function layoutCircularFloorDiagram(
     angleDeg: number,
     innerDist: number
   ): PositionedRoom => {
-    const { w: localW, h: localH } = roomLocalSize(roomIr);
     const rad = (angleDeg * Math.PI) / 180;
     const normA = normalizeDeg180(angleDeg);
     const isRightAngle =
@@ -580,10 +604,9 @@ function layoutCircularFloorDiagram(
 
     let pos: PositionedRoom;
     if (isRightAngle) {
-      // 90°倍数の方向は傾けずに直交矩形として接点に配置
+      // 90°倍数の方向は傾けずに比例グリッドサイズの直交矩形として接点に配置
+      const { w: effW, h: effH } = orthoRoomSize(roomIr);
       const isHorizRadial = Math.abs(normA) < 0.5 || Math.abs(Math.abs(normA) - 180) < 0.5;
-      const effW = isHorizRadial ? localW : localW;
-      const effH = isHorizRadial ? localH : localH;
       const distCenter = innerDist + (isHorizRadial ? effW / 2 : effH / 2);
       const cx = Math.cos(rad) * distCenter;
       const cy = Math.sin(rad) * distCenter;
@@ -598,9 +621,12 @@ function layoutCircularFloorDiagram(
         cx,
         cy,
         radius: roomIr.shape === 'circle' ? Math.min(effW, effH) / 2 : undefined,
-        rotationDeg: 0
+        rotationDeg: 0,
+        localWidth: effW,
+        localHeight: effH
       };
     } else {
+      const { w: localW, h: localH } = roomLocalSize(roomIr);
       // 斜め方向は底辺が円周接線に接するよう回転角を決定（-90° < rot <= 90° に正規化）
       const rawRot = normalizeDeg180(angleDeg + 90);
       const rotDeg = rawRot > 90 ? rawRot - 180 : (rawRot <= -90 ? rawRot + 180 : rawRot);
@@ -636,51 +662,172 @@ function layoutCircularFloorDiagram(
     }
   }
 
-  // ハブ周囲の部屋からさらに外側へ繋がる部屋を放射角を継承して配置
+  const angleToCardinalQuick = (deg: number): CardinalDirection => {
+    const n = normalizeDeg180(deg);
+    if (n >= -45 && n < 45) return 'E';
+    if (n >= 45 && n < 135) return 'S';
+    if (n >= -135 && n < -45) return 'N';
+    return 'W';
+  };
+
+  const registerOrthoRoom = (roomIr: FloorRoomIR, box: BoxRect): PositionedRoom => {
+    const pos: PositionedRoom = {
+      id: roomIr.id,
+      room: roomIr,
+      x: box.x,
+      y: box.y,
+      width: box.width,
+      height: box.height,
+      shape: roomIr.shape === 'circle' ? 'circle' : 'rect',
+      cx: box.x + box.width / 2,
+      cy: box.y + box.height / 2,
+      radius: roomIr.shape === 'circle' ? Math.min(box.width, box.height) / 2 : undefined,
+      rotationDeg: 0,
+      localWidth: box.width,
+      localHeight: box.height
+    };
+    rooms.push(pos);
+    roomPosMap.set(roomIr.id, pos);
+    return pos;
+  };
+
+  const findOrthoPlacement = (
+    anchor: PositionedRoom,
+    w: number,
+    h: number,
+    dir: CardinalDirection,
+    preferredOffset?: number
+  ): BoxRect | undefined => {
+    const candidates: BoxRect[] = [];
+    if (dir === 'N' || dir === 'S') {
+      const y = dir === 'N' ? anchor.y - h : anchor.y + anchor.height;
+      const baseX = preferredOffset ?? (anchor.x + (anchor.width - w) / 2);
+      candidates.push({ x: baseX, y, width: w, height: h });
+      const maxSteps = Math.ceil((anchor.width + w) / ORTHO_HALF_W) + 2;
+      for (let s = 1; s <= maxSteps; s++) {
+        candidates.push({ x: baseX + s * ORTHO_HALF_W, y, width: w, height: h });
+        candidates.push({ x: baseX - s * ORTHO_HALF_W, y, width: w, height: h });
+      }
+    } else {
+      const x = dir === 'W' ? anchor.x - w : anchor.x + anchor.width;
+      const baseY = preferredOffset ?? (anchor.y + (anchor.height - h) / 2);
+      candidates.push({ x, y: baseY, width: w, height: h });
+      const maxSteps = Math.ceil((anchor.height + h) / ORTHO_HALF_H) + 2;
+      for (let s = 1; s <= maxSteps; s++) {
+        candidates.push({ x, y: baseY + s * ORTHO_HALF_H, width: w, height: h });
+        candidates.push({ x, y: baseY - s * ORTHO_HALF_H, width: w, height: h });
+      }
+    }
+
+    for (const cand of candidates) {
+      const sharesWall =
+        dir === 'N' || dir === 'S'
+          ? Math.min(anchor.x + anchor.width, cand.x + cand.width) - Math.max(anchor.x, cand.x) >= 24
+          : Math.min(anchor.y + anchor.height, cand.y + cand.height) - Math.max(anchor.y, cand.y) >= 24;
+      if (sharesWall && !overlapsAnyRoom(cand, rooms)) {
+        return cand;
+      }
+    }
+    return undefined;
+  };
+
+  // ハブの先の部屋（2ホップ目以降）を接続の向き指定を尊重した直交格子配置で展開
   let extProgress = true;
   while (extProgress && roomPosMap.size < ir.rooms.length) {
     extProgress = false;
+
+    // 親部屋と目標方角ごとに未配置の子部屋をグルーピング（同一壁への複数店舗並列対応）
     for (const conn of ir.connections) {
       const pFrom = roomPosMap.get(conn.from);
       const pTo = roomPosMap.get(conn.to);
-      if (pFrom && !pTo) {
-        const target = roomMap.get(conn.to)!;
-        const baseAngle = roomRadialAngle.get(pFrom.id) ?? (conn.dir ? dirToAngleDeg(conn.dir) : 0);
-        const parentOuter = Math.hypot(pFrom.cx ?? 0, pFrom.cy ?? 0) + (pFrom.localHeight ?? pFrom.height) / 2;
-        placeRadialRoom(target, baseAngle, parentOuter);
+      if ((!pFrom && !pTo) || (pFrom && pTo)) continue;
+
+      const anchor = pFrom ?? pTo!;
+      const targetId = pFrom ? conn.to : conn.from;
+      const targetRoom = roomMap.get(targetId);
+      if (!targetRoom || roomPosMap.has(targetId)) continue;
+
+      const explicitDir: CardinalDirection | undefined = pFrom
+        ? conn.dir
+        : (conn.dir ? oppositeDir(conn.dir) : undefined);
+
+      // 親が斜め回転しており、かつ向き指定がない場合のみ従来の放射継承を維持
+      const parentIsRotated = Math.abs(anchor.rotationDeg ?? 0) > 1;
+      if (parentIsRotated && !explicitDir) {
+        const baseAngle = roomRadialAngle.get(anchor.id) ?? 0;
+        const parentOuter = Math.hypot(anchor.cx ?? 0, anchor.cy ?? 0) + (anchor.localHeight ?? anchor.height) / 2;
+        placeRadialRoom(targetRoom, baseAngle, parentOuter);
         extProgress = true;
-      } else if (pTo && !pFrom) {
-        const source = roomMap.get(conn.from)!;
-        const baseAngle = roomRadialAngle.get(pTo.id) ?? (conn.dir ? dirToAngleDeg(oppositeDir(conn.dir)) : 180);
-        const parentOuter = Math.hypot(pTo.cx ?? 0, pTo.cy ?? 0) + (pTo.localHeight ?? pTo.height) / 2;
-        placeRadialRoom(source, baseAngle, parentOuter);
-        extProgress = true;
+        continue;
+      }
+
+      const fallbackDir: CardinalDirection =
+        roomRadialAngle.has(anchor.id)
+          ? angleToCardinalQuick(roomRadialAngle.get(anchor.id)!)
+          : 'E';
+      const primaryDir = explicitDir ?? fallbackDir;
+
+      // 同じ親・同じ目標方角に接続する未配置の兄弟部屋を収集
+      const siblings: FloorRoomIR[] = [];
+      const seenSibIds = new Set<string>();
+      for (const c2 of ir.connections) {
+        const f2 = roomPosMap.get(c2.from);
+        const t2 = roomPosMap.get(c2.to);
+        if ((!f2 && !t2) || (f2 && t2)) continue;
+        const anc2 = f2 ?? t2!;
+        if (anc2.id !== anchor.id) continue;
+        const tid2 = f2 ? c2.to : c2.from;
+        if (roomPosMap.has(tid2) || seenSibIds.has(tid2)) continue;
+        const dir2: CardinalDirection =
+          (f2 ? c2.dir : (c2.dir ? oppositeDir(c2.dir) : undefined)) ?? fallbackDir;
+        if (dir2 !== primaryDir) continue;
+        const r2 = roomMap.get(tid2);
+        if (r2) {
+          seenSibIds.add(tid2);
+          siblings.push(r2);
+        }
+      }
+
+      if (siblings.length > 0) {
+        const sizes = siblings.map((r) => orthoRoomSize(r));
+        const isNS = primaryDir === 'N' || primaryDir === 'S';
+        const totalSpan = sizes.reduce((acc, s) => acc + (isNS ? s.w : s.h), 0);
+        let cursor = isNS
+          ? anchor.x + (anchor.width - totalSpan) / 2
+          : anchor.y + (anchor.height - totalSpan) / 2;
+
+        const dirOrder: CardinalDirection[] = [
+          primaryDir,
+          ...(['E', 'W', 'N', 'S'] as CardinalDirection[]).filter((d) => d !== primaryDir)
+        ];
+
+        for (let idx = 0; idx < siblings.length; idx++) {
+          const sib = siblings[idx];
+          const sz = sizes[idx];
+          let placedBox = findOrthoPlacement(anchor, sz.w, sz.h, primaryDir, cursor);
+          if (!placedBox) {
+            for (const altDir of dirOrder.slice(1)) {
+              placedBox = findOrthoPlacement(anchor, sz.w, sz.h, altDir);
+              if (placedBox) break;
+            }
+          }
+          if (placedBox) {
+            registerOrthoRoom(sib, placedBox);
+            extProgress = true;
+          }
+          cursor += isNS ? sz.w : sz.h;
+        }
       }
     }
+
     // 独立コンポーネントが残っていれば右外側へ配置
     if (!extProgress && roomPosMap.size < ir.rooms.length) {
       const unplaced = ir.rooms.find((r) => !roomPosMap.has(r.id));
       if (unplaced) {
         let maxRx = hubR;
         for (const r of rooms) maxRx = Math.max(maxRx, r.x + r.width);
-        const { w, h } = roomLocalSize(unplaced);
-        const cx = maxRx + 36 + w / 2;
-        const cy = 0;
-        const pos: PositionedRoom = {
-          id: unplaced.id,
-          room: unplaced,
-          x: cx - w / 2,
-          y: cy - h / 2,
-          width: w,
-          height: h,
-          shape: unplaced.shape === 'circle' ? 'circle' : 'rect',
-          cx,
-          cy,
-          radius: unplaced.shape === 'circle' ? Math.min(w, h) / 2 : undefined,
-          rotationDeg: 0
-        };
-        rooms.push(pos);
-        roomPosMap.set(unplaced.id, pos);
+        const { w, h } = orthoRoomSize(unplaced);
+        registerOrthoRoom(unplaced, { x: maxRx + 36, y: -h / 2, width: w, height: h });
         extProgress = true;
       }
     }
@@ -910,6 +1057,77 @@ function layoutCircularFloorDiagram(
     const rFrom = roomPosMap.get(conn.from);
     const rTo = roomPosMap.get(conn.to);
     if (!rFrom || !rTo) continue;
+
+    // 両部屋が直交矩形の場合は共有壁セグメントの中点へ正確にドア／開口部を配置
+    const bothOrthoRect =
+      Math.abs(rFrom.rotationDeg ?? 0) < 0.5 &&
+      Math.abs(rTo.rotationDeg ?? 0) < 0.5 &&
+      rFrom.shape !== 'circle' &&
+      rTo.shape !== 'circle';
+
+    if (bothOrthoRect) {
+      const doorWidth = conn.kind === 'double' ? 44 : 34;
+      const hingeSide: 'start' | 'end' = conn.open?.includes('right') ? 'end' : 'start';
+
+      // 水平共有壁（上下隣接）
+      const fromBottomToTop = Math.abs(rFrom.y + rFrom.height - rTo.y) <= 4;
+      const toBottomFromTop = Math.abs(rTo.y + rTo.height - rFrom.y) <= 4;
+      if (fromBottomToTop || toBottomFromTop) {
+        const ovStart = Math.max(rFrom.x, rTo.x);
+        const ovEnd = Math.min(rFrom.x + rFrom.width, rTo.x + rTo.width);
+        if (ovEnd - ovStart >= 24) {
+          const mx = (ovStart + ovEnd) / 2;
+          const my = fromBottomToTop ? rTo.y : rFrom.y;
+          const toAngle = fromBottomToTop ? 90 : -90;
+          const swingAngleDeg = chooseRadialSwingAngle(conn.open, toAngle, -toAngle);
+          doors.push({
+            id: conn.id,
+            connection: conn,
+            x: mx,
+            y: my,
+            width: doorWidth,
+            orientation: 'H',
+            swingDir: angleToCardinal(swingAngleDeg),
+            hingeSide,
+            angleDeg: 0,
+            swingAngleDeg
+          });
+          doorPointByRoomPair.set(`${conn.from}::${conn.to}`, { x: mx, y: my });
+          doorPointByRoomPair.set(`${conn.to}::${conn.from}`, { x: mx, y: my });
+          continue;
+        }
+      }
+
+      // 垂直共有壁（左右隣接）
+      const fromRightToLeft = Math.abs(rFrom.x + rFrom.width - rTo.x) <= 4;
+      const toRightFromLeft = Math.abs(rTo.x + rTo.width - rFrom.x) <= 4;
+      if (fromRightToLeft || toRightFromLeft) {
+        const ovStart = Math.max(rFrom.y, rTo.y);
+        const ovEnd = Math.min(rFrom.y + rFrom.height, rTo.y + rTo.height);
+        if (ovEnd - ovStart >= 24) {
+          const mx = fromRightToLeft ? rTo.x : rFrom.x;
+          const my = (ovStart + ovEnd) / 2;
+          const toAngle = fromRightToLeft ? 0 : 180;
+          const swingAngleDeg = chooseRadialSwingAngle(conn.open, toAngle, normalizeDeg180(toAngle + 180));
+          doors.push({
+            id: conn.id,
+            connection: conn,
+            x: mx,
+            y: my,
+            width: doorWidth,
+            orientation: 'V',
+            swingDir: angleToCardinal(swingAngleDeg),
+            hingeSide,
+            angleDeg: 90,
+            swingAngleDeg
+          });
+          doorPointByRoomPair.set(`${conn.from}::${conn.to}`, { x: mx, y: my });
+          doorPointByRoomPair.set(`${conn.to}::${conn.from}`, { x: mx, y: my });
+          continue;
+        }
+      }
+    }
+
     const fc = { x: rFrom.cx ?? (rFrom.x + rFrom.width / 2), y: rFrom.cy ?? (rFrom.y + rFrom.height / 2) };
     const tc = { x: rTo.cx ?? (rTo.x + rTo.width / 2), y: rTo.cy ?? (rTo.y + rTo.height / 2) };
     const dx = tc.x - fc.x;

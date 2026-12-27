@@ -768,4 +768,100 @@ room ホール [shape: circle, size: 2x2] {
     expect(bodyPos).toBeDefined();
     expect(Math.abs((bedPos!.x + bedPos!.width / 2) - (bodyPos!.x + bodyPos!.width / 2))).toBeLessThan(0.5);
   });
+
+  it('円形広間＋東西通路＋通路南北の店舗部屋（商店街構造）が重なりなく直交配置され、共有壁に開口部が乗る', async () => {
+    const dsl = `floor
+
+room center "中央の丸い広間" [size: 3x3, shape: circle] {}
+room w1 "西通路" [size: 2x1] {}
+room w2 "西通路" [size: 2x1] {}
+room e1 "東通路" [size: 2x1] {}
+room e2 "東通路" [size: 2x1] {}
+room w1n "店舗" [size: 1x1] {}
+room w1s "店舗" [size: 1x1] {}
+room e1n "店舗" [size: 1x1] {}
+room e1s "店舗" [size: 1x1] {}
+
+center -- w1 : opening [dir: L]
+w1 -- w2 : opening [dir: L]
+center -- e1 : opening [dir: R]
+e1 -- e2 : opening [dir: R]
+w1 -- w1n : opening [dir: T]
+w1 -- w1s : opening [dir: B]
+e1 -- e1n : opening [dir: T]
+e1 -- e1s : opening [dir: B]
+`;
+    const ir = parse(dsl);
+    const pos = await layout(ir);
+    const byId = new Map(pos.rooms.map((r) => [r.id, r]));
+
+    const center = byId.get('center')!;
+    const w1 = byId.get('w1')!;
+    const w2 = byId.get('w2')!;
+    const e1 = byId.get('e1')!;
+    const e2 = byId.get('e2')!;
+    const w1n = byId.get('w1n')!;
+    const w1s = byId.get('w1s')!;
+    const e1n = byId.get('e1n')!;
+    const e1s = byId.get('e1s')!;
+
+    // 東西通路の順序: w2 < w1 < center < e1 < e2
+    expect(w2.x + w2.width).toBeCloseTo(w1.x, 1);
+    expect(w1.x + w1.width).toBeCloseTo(center.cx! - center.radius!, 1);
+    expect(e1.x).toBeCloseTo(center.cx! + center.radius!, 1);
+    expect(e2.x).toBeCloseTo(e1.x + e1.width, 1);
+
+    // 南北店舗が通路の上下にぴったり接していること
+    expect(w1n.y + w1n.height).toBeCloseTo(w1.y, 1);
+    expect(w1s.y).toBeCloseTo(w1.y + w1.height, 1);
+    expect(e1n.y + e1n.height).toBeCloseTo(e1.y, 1);
+    expect(e1s.y).toBeCloseTo(e1.y + e1.height, 1);
+
+    // 全部屋が直交維持（rotationDeg === 0）で互いに重ならないこと
+    for (const r of pos.rooms) {
+      expect(r.rotationDeg ?? 0).toBe(0);
+    }
+    const rectRooms = pos.rooms.filter((r) => r.shape !== 'circle');
+    for (let i = 0; i < rectRooms.length; i++) {
+      for (let j = i + 1; j < rectRooms.length; j++) {
+        const a = rectRooms[i];
+        const b = rectRooms[j];
+        const overlapX = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+        const overlapY = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+        expect(overlapX > 1 && overlapY > 1).toBe(false);
+      }
+    }
+
+    // w1 -- w1n の開口部が共有壁 (y === w1.y) 上の中央にあること
+    const w1nDoor = pos.doors.find(
+      (d) => (d.connection.from === 'w1' && d.connection.to === 'w1n') || (d.connection.from === 'w1n' && d.connection.to === 'w1')
+    )!;
+    expect(w1nDoor).toBeDefined();
+    expect(w1nDoor.y).toBeCloseTo(w1.y, 1);
+    expect(w1nDoor.x).toBeCloseTo(w1n.x + w1n.width / 2, 1);
+  });
+
+  it('円形広間先の 2x1 通路の北側に 1x1 店舗を 2 軒並列接続しても重ならず横並びになる', async () => {
+    const dsl = `floor
+room center "中央広場" [size: 3x3, shape: circle]
+room w1 "西通路" [size: 2x1]
+room shopA "パン屋" [size: 1x1]
+room shopB "花屋" [size: 1x1]
+
+center -- w1 : opening [dir: L]
+w1 -- shopA : door [dir: T]
+w1 -- shopB : door [dir: T]
+`;
+    const ir = parse(dsl);
+    const pos = await layout(ir);
+    const w1 = pos.rooms.find((r) => r.id === 'w1')!;
+    const shopA = pos.rooms.find((r) => r.id === 'shopA')!;
+    const shopB = pos.rooms.find((r) => r.id === 'shopB')!;
+
+    expect(shopA.y + shopA.height).toBeCloseTo(w1.y, 1);
+    expect(shopB.y + shopB.height).toBeCloseTo(w1.y, 1);
+    expect(shopA.x).toBeCloseTo(w1.x, 1);
+    expect(shopB.x).toBeCloseTo(shopA.x + shopA.width, 1);
+    expect(shopB.x + shopB.width).toBeCloseTo(w1.x + w1.width, 1);
+  });
 });

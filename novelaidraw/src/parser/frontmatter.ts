@@ -5,6 +5,7 @@ import type {
   DiagramMetadata,
   DiagramTheme,
   FloorAlignMode,
+  FloorCorridorRoute,
   PlotGroupBy,
   PlotOrderMode,
   PlotViewMode,
@@ -138,6 +139,39 @@ const FLOOR_ALIGN_ALIAS_MAP: Record<string, FloorAlignMode> = {
 export function normalizeFloorAlign(raw: string): FloorAlignMode | undefined {
   const key = raw.trim().toLowerCase();
   return FLOOR_ALIGN_ALIAS_MAP[key];
+}
+
+const FLOOR_ROUTE_ALIAS_MAP: Record<string, FloorCorridorRoute> = {
+  auto: 'auto',
+  '自動': 'auto',
+  straight: 'straight',
+  line: 'straight',
+  direct: 'straight',
+  '直線': 'straight',
+  ortho: 'ortho',
+  orthogonal: 'ortho',
+  bent: 'ortho',
+  elbow: 'ortho',
+  l: 'ortho',
+  '直角': 'ortho',
+  '折れ': 'ortho',
+  '直角折れ': 'ortho',
+  curved: 'curved',
+  curve: 'curved',
+  cave: 'curved',
+  winding: 'curved',
+  organic: 'curved',
+  '曲線': 'curved',
+  'カーブ': 'curved',
+  '洞窟': 'curved'
+};
+
+/**
+ * 文字列を間取り図の廊下経路形状 (FloorCorridorRoute) へ正規化する
+ */
+export function normalizeFloorRoute(raw: string): FloorCorridorRoute | undefined {
+  const key = raw.trim().toLowerCase();
+  return FLOOR_ROUTE_ALIAS_MAP[key];
 }
 
 /**
@@ -609,6 +643,36 @@ export function extractFrontmatter(input: string): FrontmatterResult {
       ]);
     }
     metadata.align = normalizedAlign;
+  }
+
+  const rawDistance =
+    record.distance ?? record.length ?? record['距離'] ?? record['長さ'];
+  if (rawDistance !== undefined && rawDistance !== null && String(rawDistance).trim() !== '') {
+    metadata.distance = String(rawDistance).trim();
+  }
+
+  const rawRoute =
+    record.route ?? record.curve ?? record.corridor ?? record['廊下'] ?? record['経路'];
+  if (rawRoute !== undefined && rawRoute !== null && String(rawRoute).trim() !== '') {
+    const normalizedRoute = normalizeFloorRoute(String(rawRoute));
+    if (!normalizedRoute) {
+      const routeLine = findYamlKeyLine(
+        yamlText,
+        ['route', 'curve', 'corridor', '廊下', '経路'],
+        yamlStartLine
+      );
+      throw new NovelaidrawError([
+        createDiagnostic(
+          input,
+          'frontmatter',
+          routeLine,
+          1,
+          `未対応の route 指定です: "${String(rawRoute)}"`,
+          'route には auto / straight（直線）/ ortho（直角折れ）/ curved（カーブ・洞窟）のいずれかを指定してください。'
+        )
+      ]);
+    }
+    metadata.route = normalizedRoute;
   }
 
   return {

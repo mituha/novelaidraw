@@ -49,7 +49,7 @@ import {
   translateLexerError,
   translateParserError
 } from './error-formatter';
-import { extractFrontmatter, normalizeFloorAlign } from './frontmatter';
+import { extractFrontmatter, normalizeFloorAlign, normalizeFloorRoute } from './frontmatter';
 import { parseGeoNumber, parseLatLngString } from './map-geo';
 import { parsePlotBody } from './plot-parser';
 import { preprocessDsl } from './preprocess';
@@ -381,6 +381,14 @@ function extractAttributes(
     if (openDir) {
       result.open = openDir;
       continue;
+    }
+    // 3b. 接続の廊下経路形状（キー省略時: [curved] / [ortho] / [straight] / [洞窟] 等）
+    if (context === 'connection') {
+      const routeMode = normalizeFloorRoute(val);
+      if (routeMode) {
+        result.route = routeMode;
+        continue;
+      }
     }
     // 4. 状態キーワード (故人 / 施錠 / 破損 等)
     const statusVal = STATUS_ALIAS_MAP[lower] ?? STATUS_ALIAS_MAP[val];
@@ -1576,12 +1584,17 @@ function buildFloorIR(
         }
 
         const rawEdgeLabel = stmt.edgeLabel !== undefined ? normalizeAttrValue(stmt.edgeLabel) : undefined;
+        const rawRoute = edgeAttrs.route ?? edgeAttrs.curve ?? edgeAttrs.corridor ?? edgeAttrs['廊下'] ?? edgeAttrs['経路'];
+        const connRoute = rawRoute ? normalizeFloorRoute(rawRoute) : undefined;
+        const connDistance = edgeAttrs.distance ?? edgeAttrs.length ?? edgeAttrs['距離'] ?? edgeAttrs['長さ'];
         connections.push({
           id: `c_${connSeq++}`,
           from: fromRoom.id,
           to: toRoom.id,
           kind,
           dir: normalizeFloorDirection(edgeAttrs.dir),
+          distance: connDistance,
+          route: connRoute,
           open: resolvedOpen,
           status: edgeAttrs.status,
           label: rawEdgeLabel ?? edgeAttrs.label ?? fallbackConnLabel,

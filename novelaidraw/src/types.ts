@@ -91,6 +91,12 @@ export type FloorDirection =
 export type FloorAlignMode = 'center' | 'start' | 'end' | 'even';
 
 /**
+ * 間取り図の建築廊下（離れた部屋間の配線）の経路形状
+ * ('auto': 自動 [直線/直角折れ], 'straight': 直線, 'ortho': 直角折れ, 'curved': 洞窟風ベジェカーブ)
+ */
+export type FloorCorridorRoute = 'auto' | 'straight' | 'ortho' | 'curved';
+
+/**
  * 間取り図のドア・通路種別
  */
 export type FloorDoorKind = 'door' | 'sliding' | 'double' | 'secret' | 'opening' | 'wall';
@@ -145,6 +151,10 @@ export interface DiagramMetadata {
   compass?: 'auto' | boolean;
   /** 間取り図の配置揃えモード ('center' | 'start' | 'end' | 'even') */
   align?: FloorAlignMode;
+  /** 間取り図の既定廊下距離（数値グリッド単位または "短い"/"長い"/"20m" 等、省略時は 0 = 密着） */
+  distance?: string;
+  /** 間取り図の既定廊下形状 ('auto' | 'straight' | 'ortho' | 'curved') */
+  route?: FloorCorridorRoute;
   /** 簡易地図の縮尺・距離注記（例: "距離はおおよそ"） */
   scale?: string;
   /** 簡易地図の惑星半径（km・省略時は地球半径 6371.0088 km） */
@@ -322,6 +332,10 @@ export interface FloorConnectionIR {
   to: string;
   kind: FloorDoorKind;
   dir?: FloorDirection;
+  /** 部屋間の廊下距離指定（グリッド単位数値または定性／物理距離、省略時はフロントマター既定または 0） */
+  distance?: string;
+  /** 廊下の経路形状指定 ('auto' | 'straight' | 'ortho' | 'curved') */
+  route?: FloorCorridorRoute;
   open?: string;
   status?: string;
   label?: string;
@@ -971,6 +985,20 @@ export interface PositionedFloorItem {
 }
 
 /**
+ * レイアウト後の建築廊下情報（離れた部屋同士を結ぶ二重壁＋床塗り通路）
+ */
+export interface PositionedFloorCorridor {
+  id: string;
+  connection: FloorConnectionIR;
+  /** 廊下中心線の点列（直線: 2点、L字: 3点、コの字: 4点、カーブ: 制御点列） */
+  points: Point2D[];
+  /** 廊下幅 (px、既定 34) */
+  width: number;
+  /** 洞窟風の滑らかなベジェカーブ描画を使うか */
+  curved?: boolean;
+}
+
+/**
  * レイアウト後の吹き出し・注釈情報（全ダイアグラム共通）
  */
 export interface PositionedNote {
@@ -1369,6 +1397,7 @@ export interface PositionedGraph {
   rooms: PositionedRoom[];
   windows: PositionedFloorWindow[];
   doors: PositionedFloorDoor[];
+  corridors?: PositionedFloorCorridor[];
   items: PositionedFloorItem[];
   notes: PositionedNote[];
   plot?: PositionedPlot;

@@ -60,6 +60,15 @@ async function launchBrowser() {
   throw new Error('Playwright で利用可能な Chromium/Chrome/Edge ブラウザを起動できませんでした。');
 }
 
+/**
+ * 新しいサンプルギャラリー（SamplePicker）経由で指定プリセットを選択する
+ */
+async function selectSamplePreset(page, presetId) {
+  await page.locator('[data-testid="sample-picker-trigger"]').click();
+  await page.locator('[data-testid="sample-picker-popover"] .sample-tab', { hasText: 'すべて' }).click();
+  await page.locator(`[data-testid="sample-picker-popover"] [data-preset-id="${presetId}"]`).click();
+}
+
 async function capture() {
   if (!fs.existsSync(path.join(distDir, 'index.html'))) {
     throw new Error('novelaidraw-editor/dist が見つかりません。先に "npm run build -w novelaidraw-editor" を実行してください。');
@@ -119,7 +128,7 @@ async function capture() {
 
     // 4. 家系図（DSL既定 sepia テーマ）への切り替え・撮影
     await page.selectOption('#theme-select', 'auto');
-    await page.locator('.editor-toolbar button.btn', { hasText: '家系図' }).click();
+    await selectSamplePreset(page, 'family');
     const familySvg = page.locator('.novelaidraw-svg.nd-theme-sepia');
     await familySvg.waitFor({ state: 'visible', timeout: 10000 });
     await page.waitForTimeout(300);
@@ -137,7 +146,7 @@ async function capture() {
 
     // 6. 間取り図（DSL既定 sepia テーマ）への切り替え・撮影
     await page.selectOption('#theme-select', 'auto');
-    await page.locator('.editor-toolbar button.btn', { hasText: '間取り図（現場）' }).click();
+    await selectSamplePreset(page, 'floor');
     const floorSvg = page.locator('.novelaidraw-svg.nd-theme-sepia');
     await floorSvg.locator('.nd-floor-window').first().waitFor({ state: 'visible', timeout: 10000 });
     await page.waitForTimeout(300);
@@ -169,7 +178,7 @@ alice <--> kuro : "《《宿敵》》" [type: rival]
 note for "猫乃わん太" "ルビ省略呼称で紐付け"`;
 
     await page.selectOption('#theme-select', 'auto');
-    await page.locator('.editor-toolbar button.btn', { hasText: '人物相関図' }).click();
+    await selectSamplePreset(page, 'relation');
     await page.fill('.code-textarea', rubyDsl);
     const rubySvg = page.locator('.novelaidraw-svg.nd-theme-dark');
     await rubySvg.locator('.nd-bouten').first().waitFor({ state: 'visible', timeout: 10000 });
@@ -286,7 +295,7 @@ note for わん太 : "魚に目がない/n《《特にマグロ》》が大好�
     console.log('Verified: Tab / Shift+Tab / Enter auto-indent & } auto-outdent in textarea.');
 
     // 図種に応じたチートシート自動切り替え＆クリック挿入確認
-    await page.locator('.editor-toolbar button.btn', { hasText: '間取り図（現場）' }).click();
+    await selectSamplePreset(page, 'floor');
     const kindBadge = page.locator('.cheatsheet-kind-badge');
     await kindBadge.waitFor({ state: 'visible', timeout: 5000 });
     const badgeText = await kindBadge.textContent();
@@ -325,7 +334,7 @@ note for わん太 : "魚に目がない/n《《特にマグロ》》が大好�
     console.log('Verified: Cheatsheet auto-switching, English keyword chips + Japanese tooltips, and click insertion.');
 
     // サンプル状態に戻し、間取り図での常時表示チートシート全体スクリーンショットを撮影
-    await page.locator('.editor-toolbar button.btn', { hasText: '間取り図（現場）' }).click();
+    await selectSamplePreset(page, 'floor');
     const floorCheatsheetSvg = page.locator('.novelaidraw-svg.nd-theme-sepia');
     await floorCheatsheetSvg.locator('.nd-floor-window').first().waitFor({ state: 'visible', timeout: 10000 });
     await page.waitForTimeout(300);
@@ -371,7 +380,7 @@ note for ルーカス : "養子縁組により/n王家へ迎え入れ"`;
 
     // 15. ズーム／パン操作 ＆ PNG ダウンロード E2E 検証
     await page.selectOption('#theme-select', 'auto');
-    await page.locator('.editor-toolbar button.btn', { hasText: '人物相関図' }).click();
+    await selectSamplePreset(page, 'relation');
     const zoomTargetSvg = page.locator('.novelaidraw-svg.nd-theme-dark');
     await zoomTargetSvg.waitFor({ state: 'visible', timeout: 10000 });
     await page.waitForTimeout(300);
@@ -490,7 +499,7 @@ note for ルーカス : "養子縁組により/n王家へ迎え入れ"`;
 
     // 15. プロット図（plot）プリセットの撮影・表示切替検証
     await page.selectOption('#theme-select', 'auto');
-    await page.locator('.editor-toolbar button.btn', { hasText: 'プロット図' }).click();
+    await selectSamplePreset(page, 'plot');
     await page.locator('.plot-controls-bar').waitFor({ state: 'visible', timeout: 10000 });
     const plotSvg = page.locator('.novelaidraw-svg.nd-theme-dark');
     await plotSvg.waitFor({ state: 'visible', timeout: 10000 });

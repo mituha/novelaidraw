@@ -11,7 +11,8 @@ import {
 } from 'novelaidraw';
 import { NovelaidrawDiagram, type NovelaidrawDiagramHandle } from 'novelaidraw-react';
 import { Cheatsheet } from './Cheatsheet';
-import { SAMPLE_PRESETS } from './samples';
+import { SamplePicker } from './SamplePicker';
+import { SAMPLE_PRESETS, type SamplePreset } from './samples';
 import { insertSnippetAtCursor, useIndentKeys } from './useIndentKeys';
 import './App.css';
 
@@ -50,13 +51,15 @@ export function App() {
     return () => clearTimeout(timer);
   }, [code]);
 
-  const handleSelectPreset = (presetId: string) => {
-    const found = SAMPLE_PRESETS.find((p) => p.id === presetId);
-    if (!found) return;
+  const handleSelectPreset = (found: SamplePreset) => {
     setActivePresetId(found.id);
     setCode(found.code);
     setDebouncedCode(found.code);
     setLayoutOverride('auto');
+    setPlotView('auto');
+    setPlotDirection('auto');
+    setPlotGroupBy('auto');
+    setPlotOrder('auto');
   };
 
   const canExport = Boolean(code.trim() && latestSvg && !hasError);
@@ -100,22 +103,16 @@ export function App() {
       <header className="editor-header">
         <div className="editor-brand">
           <h1>novelaidraw-editor</h1>
-          <span>人物相関図・家系図・間取り図・プロット図 ライブプレビュー</span>
+          <span className="version-badge" title={`novelaidraw-editor v${__APP_VERSION__}`}>
+            v{__APP_VERSION__}
+          </span>
+          <span className="brand-subtitle">小説執筆向けダイアグラム ライブプレビュー</span>
         </div>
 
         <div className="editor-toolbar">
           <div className="toolbar-group">
             <span className="toolbar-label">サンプル:</span>
-            {SAMPLE_PRESETS.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                className={`btn${activePresetId === preset.id ? ' active' : ''}`}
-                onClick={() => handleSelectPreset(preset.id)}
-              >
-                {preset.label}
-              </button>
-            ))}
+            <SamplePicker activePresetId={activePresetId} onSelect={handleSelectPreset} />
           </div>
 
           <div className="toolbar-group">

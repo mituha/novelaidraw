@@ -39,6 +39,8 @@ direction: RIGHT   # DOWN | RIGHT | UP | LEFT (階層レイアウト・家系図
 | `padding` | `0`〜`120` または `compact` / `normal` / `wide` | 外周余白 px（省略時は `14`、`compact` = 8、`wide` = 24） |
 | `compass` | `auto` / `true` / `false` | 間取り図の方位コンパス表示（既定 `auto`：東西南北表記を使ったときのみ表示し、TBLR / 上下左右のみのときは非表示） |
 | `align` | `center` / `start` / `end` / `even`（別名: `alignment`, `placement`, `配置`, `揃え`） | 間取り図の複数部屋・空き弧の配置揃え（`center`/`packed`: 中央詰め [既定]、`start`/`left`/`top`: 始端詰め、`end`/`right`/`bottom`: 終端詰め、`even`/`均等`: 均等分散。部屋属性でも個別上書き可） |
+| `distance` | `0` / `0.5` / `1` / `"長い"` / `"20m"` 等（別名: `length`, `距離`, `長さ`） | 間取り図の部屋間標準廊下距離（既定 `0`: 壁密着。`0.5` や `1` を指定すると全部屋間を建築廊下で結ぶダンジョン風マップになります。個別接続でも上書き可） |
+| `route` | `auto` / `straight` / `ortho` / `curved`（別名: `curve`, `corridor`, `廊下`, `経路`） | 間取り図の建築廊下形状（`auto`: 自動、`straight`: 直線、`ortho`: 直角折れ、`curved`: 洞窟風カーブ。個別接続でもキー省略 `[curved]` / `[ortho]` 等で上書き可） |
 
 #### テーマ比較イメージ（`light` テーマの例）
 
@@ -454,6 +456,49 @@ room 寝室 [size: 2x2] {
 ```
 
 ![重ね描きプレビュー](./images/21_間取り図_重ね描き_プレビュー.png)
+
+### 5.8 複数円形広場の迷路連結とダンジョン廊下（`distance` / `route`）
+
+複数の円形部屋（`shape: circle`）を通路や部屋の先へ連結させ、さらにその先へ 16 方位・空き弧へ分岐を広げることができます。また、`map` 図と共通の `distance`（距離・長さ）と `route`（`auto` / `straight` / `ortho` / `curved`）をフロントマターや接続属性へ指定することで、部屋間を二重壁・床塗りの建築廊下で結ぶローグライク風ダンジョンマップや洞窟マップを描画できます。
+
+* **複数円形広場の連結（斜め支路の先に第 2 の円形広場と店舗・小通路を展開）:**
+
+![複数円形広場と迷路連結のプレビュー](./images/32_間取り図_複数円形広場と迷路連結_プレビュー.png)
+
+* **洞窟・ローグライク風ダンジョン廊下（フロントマター `distance: 1`, `route: curved` と個別 `route: ortho` の併用）:**
+
+```text
+---
+title: 地下洞窟ダンジョン（距離・カーブ・折れ廊下）
+theme: dark
+distance: 1
+route: curved
+---
+floor
+room entrance "入口の広間" [size: 2x2, shape: circle] {
+  door "地上へ" [at: B, open: in]
+}
+room cave_w "西の鍾乳洞" [size: 2x2, shape: circle] {
+  item "宝箱" [at: NW, shape: rect]
+}
+room cave_e "東の祭壇" [size: 2x2] {
+  item "祭壇" [at: C, shape: circle]
+}
+room treasury "隠し宝物庫" [size: 1x1] {
+  item "鍵" [at: C, shape: evidence]
+}
+room boss "最奥の円形広間" [size: 3x3, shape: circle] {
+  person hero "探索者" [at: S]
+}
+
+entrance -- cave_w : opening [dir: NW]
+entrance -- cave_e : opening [dir: E, route: ortho]
+cave_w -- boss : opening [dir: NE]
+cave_e -- boss : opening [dir: N, route: curved]
+cave_e -- treasury : secret [dir: S, route: ortho, distance: 0.5]
+```
+
+![ダンジョン廊下と洞窟カーブのプレビュー](./images/33_間取り図_ダンジョン廊下と洞窟カーブ_プレビュー.png)
 
 ---
 

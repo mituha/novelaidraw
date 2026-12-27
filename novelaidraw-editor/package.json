@@ -10,8 +10,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "novelaidraw": "^0.24.0",
-    "novelaidraw-react": "^0.24.0",
+    "novelaidraw": "^0.24.1",
+    "novelaidraw-react": "^0.24.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },

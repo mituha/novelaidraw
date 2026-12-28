@@ -112,6 +112,66 @@ export function measureTextBlock(text: string, fontSize: number, lineSpacing = 1
 }
 
 /**
+ * カクヨム式ルビ・傍点および既存の明示改行（`/n`・`\n`・実改行）を保持したまま、
+ * 指定した最大表示幅 (px) を超える行を自動折り返しした文字列を返す
+ */
+export function wrapTextToWidth(text: string, fontSize: number, maxWidth: number): string {
+  if (!text || maxWidth <= 0) return text;
+
+  const rawLines = splitDisplayLines(text);
+  const outLines: string[] = [];
+
+  for (const rawLine of rawLines) {
+    if (!rawLine || estimateSingleLineWidth(rawLine, fontSize) <= maxWidth) {
+      outLines.push(rawLine);
+      continue;
+    }
+
+    // ルビ・傍点は1塊のトークンとして分割禁止、通常テキストは1文字単位で扱う
+    const tokens: string[] = [];
+    for (const seg of parseNovelRichText(rawLine)) {
+      if (seg.kind === 'ruby') {
+        tokens.push(`|${seg.base}《${seg.ruby}》`);
+      } else if (seg.kind === 'bouten') {
+        tokens.push(`《《${seg.text}》》`);
+      } else {
+        for (const ch of seg.text) {
+          tokens.push(ch);
+        }
+      }
+    }
+
+    let current = '';
+    for (const tok of tokens) {
+      if (!current && (tok === ' ' || tok === '　')) continue;
+      const candidate = current + tok;
+      if (current && estimateSingleLineWidth(candidate, fontSize) > maxWidth) {
+        // 直前に空白区切りがあり、1行目が十分な幅を保てる場合は空白位置で綺麗に折り返す
+        const lastSpace = Math.max(current.lastIndexOf(' '), current.lastIndexOf('　'));
+        if (lastSpace > 0) {
+          const head = current.slice(0, lastSpace).trimEnd();
+          const tail = current.slice(lastSpace + 1);
+          if (head && estimateSingleLineWidth(head, fontSize) >= maxWidth * 0.45) {
+            outLines.push(head);
+            current = (tail + tok).trimStart();
+            continue;
+          }
+        }
+        outLines.push(current.trimEnd());
+        current = tok === ' ' || tok === '　' ? '' : tok;
+      } else {
+        current = candidate;
+      }
+    }
+    if (current) {
+      outLines.push(current.trimEnd());
+    }
+  }
+
+  return outLines.join('\n');
+}
+
+/**
  * エッジ・グループラベルの推定サイズを算出する
  */
 export function measureLabelSize(text: string, fontSize = 12): { width: number; height: number } {

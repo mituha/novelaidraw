@@ -72,17 +72,17 @@ export function hasRubyOrBouten(text: string): boolean {
 }
 
 /**
- * 表示用テキスト内の `/n` および実際の改行コードを行配列へ分割する
+ * 表示用テキスト内の `/n`、`\n` および実際の改行コードを行配列へ分割する
  */
 export function splitDisplayLines(text: string): string[] {
   if (!text) return [''];
-  return text.split(/\/n|\r?\n/);
+  return text.split(/\\n|\/n|\r?\n/);
 }
 
 /**
- * 文字列に表示上の改行（`/n` または改行コード）が含まれているかを判定する
+ * 文字列に表示上の改行（`/n`、`\n` または改行コード）が含まれているかを判定する
  */
 export function hasLineBreak(text: string): boolean {
   if (!text) return false;
-  return text.includes('/n') || text.includes('\n');
+  return text.includes('\\n') || text.includes('/n') || text.includes('\n');
 }

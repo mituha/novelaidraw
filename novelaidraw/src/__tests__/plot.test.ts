@@ -652,4 +652,67 @@ scene 舞台未定の幕間 {
     expect(formatPlotTimeDiff(r5, r6)).toBe('2028 春');
     expect(formatPlotTimeDiff(d1, d2)).toBe('夕方');
   });
+
+  it('長文イベントの自動折り返し・\\n改行時の正常な高さ・同一#イベント複数行記述の統合表示が機能する', async () => {
+    // 1. 同一 #遅刻 で2行に分けて書いた場合、1イベントに統合され flag も保持される
+    const mergedDsl = `---
+view: scene
+---
+plot
+scene ギルドへ向かう朝 {
+  when: 2053/04/05 08:50
+  who: arius, boys, girls, ran
+  where: @ホテルからギルドへの道
+  thread: 試験
+  "先生の飲みすぎ遅刻(必須)" flag: 酒 #遅刻
+  "剛は朝食バイキング全種制覇" #遅刻
+  "ギルドはダンジョンの傍、地上商店街内" #立地
+}
+`;
+    const irMerged = parse(mergedDsl);
+    expect(irMerged.plot!.mergedEvents).toHaveLength(2);
+    const chikoku = irMerged.plot!.mergedEvents.find((e) => e.eventKey === '遅刻')!;
+    expect(chikoku.whats).toEqual(['先生の飲みすぎ遅刻(必須)', '剛は朝食バイキング全種制覇']);
+    expect(chikoku.flags).toContain('酒');
+
+    // シーン図で2行とも表示され、かつ高さが異常に膨らまないこと（旧バグでは行間16倍で200px以上膨張していた）
+    const posScene = await layout(irMerged, { view: 'scene' });
+    const sceneNode = posScene.plot!.sceneGraph!.scenes[0];
+    const sceneChikoku = sceneNode.events.find((e) => e.eventKey === '遅刻')!;
+    expect(sceneChikoku.title).toContain('先生の飲みすぎ遅刻(必須)');
+    expect(sceneChikoku.title).toContain('剛は朝食バイキング全種制覇');
+    expect(sceneChikoku.title.split('\n').length).toBeGreaterThanOrEqual(2);
+    expect(sceneNode.height).toBeLessThan(260);
+
+    const svgScene = await render(mergedDsl, { view: 'scene' });
+    expect(svgScene).toContain('先生の飲みすぎ遅刻(必須)');
+    expect(svgScene).toContain('剛は朝食バイキング全種制覇');
+
+    // スイムレーンでも2行統合表示され、カード高さが正常であること
+    const posSwim = await layout(irMerged, { view: 'swimlane' });
+    const swimCard = posSwim.plot!.cards.find((c) => c.eventKey === '遅刻')!;
+    expect(swimCard.title).toContain('先生の飲みすぎ遅刻(必須)');
+    expect(swimCard.title).toContain('剛は朝食バイキング全種制覇');
+    expect(swimCard.height).toBeLessThan(140);
+
+    // 2. 1行の長文および \n 明示改行が折り返され、異常な上下マージンが生じないこと
+    const longLineDsl = `plot
+scene ギルドへ向かう朝 {
+  when: 2053/04/05 08:50
+  who: arius
+  where: @ホテルからギルドへの道
+  "先生の飲みすぎ遅刻(必須) 剛は朝食バイキング全種制覇" flag: 酒 #遅刻
+  "1行目\\n2行目" #改行テスト
+}
+`;
+    const posLongSwim = await layout(parse(longLineDsl), { view: 'swimlane' });
+    const longCard = posLongSwim.plot!.cards.find((c) => c.eventKey === '遅刻')!;
+    expect(longCard.title.split('\n').length).toBeGreaterThanOrEqual(2);
+    expect(longCard.width).toBeLessThanOrEqual(260);
+    expect(longCard.height).toBeLessThan(140);
+
+    const nlCard = posLongSwim.plot!.cards.find((c) => c.eventKey === '改行テスト')!;
+    expect(nlCard.title.split('\n')).toEqual(['1行目', '2行目']);
+    expect(nlCard.height).toBeLessThan(120);
+  });
 });

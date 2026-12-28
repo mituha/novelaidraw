@@ -21,7 +21,7 @@ import type {
   RelationLayoutMode
 } from '../types';
 import { stripNovelSyntax } from '../utils/novel-text';
-import { estimateTextWidth, measureTextBlock } from './text-measure';
+import { estimateTextWidth, measureTextBlock, wrapTextToWidth } from './text-measure';
 
 const DEFAULT_PARTICIPANT_COLORS = ['#38bdf8', '#22c55e', '#f97316', '#e879f9', '#facc15', '#fb7185'];
 const DEFAULT_THREAD_COLORS = ['#a855f7', '#06b6d4', '#f59e0b', '#ec4899', '#10b981'];
@@ -439,16 +439,30 @@ export async function layoutPlotSceneView(
   }
 
   // 5. 各シーンカードの幅・高さ・参加ピル相対座標を計測（isIsolated バッジも考慮）
+  const wrappedEventTitlesByScene = new Map<string, Map<string, string>>();
   for (const d of drafts) {
     const badgeExtraW = (d.scene.isAuto ? 54 : 0) + (d.isIsolated ? 46 : 0);
     const headerTitleW = estimateTextWidth(stripNovelSyntax(d.scene.name), 13.5) + 46 + badgeExtraW;
     let cardW = Math.max(216, Math.min(320, headerTitleW + 24));
 
+    const eventExtraTagW = new Map<string, number>();
+    const rawEventTitle = new Map<string, string>();
     for (const ev of d.events) {
-      const title = ev.whats[0] ?? (ev.eventKey ? `#${ev.eventKey}` : '（イベント）');
-      const tb = measureTextBlock(title, 12, 16);
+      const title = ev.whats.length > 0 ? ev.whats.join('\n') : (ev.eventKey ? `#${ev.eventKey}` : '（イベント）');
+      rawEventTitle.set(ev.id, title);
+      const tb = measureTextBlock(title, 12);
       const extraTagW = (ev.eventKey ? estimateTextWidth(`#${ev.eventKey}`, 9.5) + 18 : 0) + (ev.hasConflict ? 48 : 0);
-      cardW = Math.max(cardW, Math.min(320, tb.width + extraTagW + 34));
+      eventExtraTagW.set(ev.id, extraTagW);
+      cardW = Math.max(cardW, Math.min(320, tb.width + extraTagW + 38));
+    }
+
+    const wrappedMap = new Map<string, string>();
+    wrappedEventTitlesByScene.set(d.scene.id, wrappedMap);
+    for (const ev of d.events) {
+      const raw = rawEventTitle.get(ev.id) ?? '（イベント）';
+      const extraTagW = eventExtraTagW.get(ev.id) ?? 0;
+      const maxTextW = Math.max(110, cardW - 36 - extraTagW);
+      wrappedMap.set(ev.id, wrapTextToWidth(raw, 12, maxTextW));
     }
 
     let curY = 38;
@@ -483,8 +497,8 @@ export async function layoutPlotSceneView(
       curY += 22;
     } else {
       for (const ev of d.events) {
-        const title = ev.whats[0] ?? (ev.eventKey ? `#${ev.eventKey}` : '（イベント）');
-        const tb = measureTextBlock(title, 12, 16);
+        const title = wrappedMap.get(ev.id) ?? (ev.eventKey ? `#${ev.eventKey}` : '（イベント）');
+        const tb = measureTextBlock(title, 12);
         curY += Math.max(22, tb.height + 6);
       }
     }
@@ -615,7 +629,9 @@ export async function layoutPlotSceneView(
       threadLabels: d.threadLabels,
       events: d.events.map((ev) => ({
         eventId: ev.id,
-        title: ev.whats[0] ?? (ev.eventKey ? `#${ev.eventKey}` : '（イベント）'),
+        title:
+          wrappedEventTitlesByScene.get(d.scene.id)?.get(ev.id) ??
+          (ev.whats.length > 0 ? ev.whats.join('\n') : (ev.eventKey ? `#${ev.eventKey}` : '（イベント）')),
         timeLabel: ev.when?.displayLabel,
         eventKey: ev.eventKey,
         hasConflict: ev.hasConflict

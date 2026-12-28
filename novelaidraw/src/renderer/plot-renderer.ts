@@ -34,8 +34,8 @@ function renderEventCard(card: PositionedPlotEventCard, palette: ThemePalette): 
     `  <rect x="${(card.x + 1).toFixed(1)}" y="${(card.y + 1).toFixed(1)}" width="${(card.width - 2).toFixed(1)}" height="4" rx="2" ry="2" fill="${accent}" />`
   );
 
-  // メイン本文（ルビ・傍点・/n 改行対応）
-  const titleBlock = measureTextBlock(card.title, 13, 18);
+  // メイン本文（ルビ・傍点・/n・\n 改行対応）
+  const titleBlock = measureTextBlock(card.title, 13);
   let curY = card.y + 12 + titleBlock.height / 2;
   parts.push(
     `  ${renderRichTextSvg(card.title, {
@@ -51,9 +51,9 @@ function renderEventCard(card: PositionedPlotEventCard, palette: ThemePalette): 
   );
   curY = card.y + 14 + titleBlock.height;
 
-  // 追加行（別視点の what / why / how）
+  // 追加行（why / how）
   for (const extra of card.extraLines) {
-    const eb = measureTextBlock(extra, 11, 15);
+    const eb = measureTextBlock(extra, 11);
     parts.push(
       `  ${renderRichTextSvg(extra, {
         x: card.x + 10,
@@ -236,12 +236,13 @@ function renderSceneCard(scene: PositionedPlotSceneNode, palette: ThemePalette):
     curY += 22;
   }
   for (const ev of scene.events) {
-    const tb = measureTextBlock(ev.title, 12, 16);
+    const tb = measureTextBlock(ev.title, 12);
     const rowH = Math.max(22, tb.height + 6);
     const dotColor = ev.hasConflict ? palette.plotWarningBorder : accent;
+    const dotY = tb.lines.length > 1 ? curY + 10 : curY + rowH / 2 - 1;
 
     parts.push(
-      `  <circle cx="${(scene.x + 16).toFixed(1)}" cy="${(curY + rowH / 2 - 1).toFixed(1)}" r="3" fill="${dotColor}" />`,
+      `  <circle cx="${(scene.x + 16).toFixed(1)}" cy="${dotY.toFixed(1)}" r="3" fill="${dotColor}" />`,
       `  ${renderRichTextSvg(ev.title, {
         x: scene.x + 25,
         y: curY + rowH / 2 - 1,

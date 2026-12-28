@@ -20,7 +20,7 @@ import type {
 } from '../types';
 import { hasRubyOrBouten } from '../utils/novel-text';
 import { layoutPlotSceneView } from './plot-scene-layout';
-import { estimateTextWidth, measureTextBlock } from './text-measure';
+import { estimateTextWidth, measureTextBlock, wrapTextToWidth } from './text-measure';
 
 interface TimeSlotSpec {
   id: string;
@@ -81,12 +81,12 @@ function measureEventCard(
   flagLabels: string[],
   hasConflict: boolean
 ): { width: number; height: number } {
-  const titleBlock = measureTextBlock(title, 13, 18);
+  const titleBlock = measureTextBlock(title, 13);
   let contentW = Math.max(132, Math.min(260, titleBlock.width + 24));
   let contentH = 14 + titleBlock.height;
 
   for (const extra of extraLines) {
-    const eb = measureTextBlock(extra, 11.5, 16);
+    const eb = measureTextBlock(extra, 11);
     contentW = Math.max(contentW, Math.min(260, eb.width + 24));
     contentH += eb.height + 3;
   }
@@ -341,21 +341,19 @@ export async function layoutPlotDiagram(
       }
     }
 
-    const titleText =
+    const rawTitleText =
       ev.whats.length > 0
-        ? ev.whats[0]
+        ? ev.whats.join('\n')
         : ev.eventKey
           ? `#${ev.eventKey}`
           : '（内容未記入）';
+    const titleText = wrapTextToWidth(rawTitleText, 13, 236);
     const extraLines: string[] = [];
-    if (ev.whats.length > 1) {
-      extraLines.push(...ev.whats.slice(1));
-    }
     if (ev.whys.length > 0) {
-      extraLines.push(`理由: ${ev.whys.join(' / ')}`);
+      extraLines.push(wrapTextToWidth(`理由: ${ev.whys.join(' / ')}`, 11, 236));
     }
     if (ev.hows.length > 0) {
-      extraLines.push(`手段: ${ev.hows.join(' / ')}`);
+      extraLines.push(wrapTextToWidth(`手段: ${ev.hows.join(' / ')}`, 11, 236));
     }
 
     const timeLabel =
